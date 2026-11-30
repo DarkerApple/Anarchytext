@@ -1,4 +1,4 @@
-import { html, useState, useEffect, useRef } from '../lib.js';
+import { html, raw, useState, useEffect, useRef } from '../lib.js';
 import { Icon } from '../icons.js';
 import { PageHeader, Segmented, Toggle, Field, cx, Empty, Avatar, UserRow, Mascot } from '../components/common.js';
 import { PostCard } from '../components/PostCard.js';
@@ -9,14 +9,17 @@ import {
   validateHandle, storage, flushSave, REMOTE,
 } from '../store.js';
 import { useRoute } from '../router.js';
-import { THEMES, FONTS, ACCENT_SWATCHES, applyAppearance, loadDeviceAppearance, themeVars } from '../themes.js';
+import { THEMES, FONTS, ACCENT_SWATCHES, applyAppearance, loadDeviceAppearance, themeVars, DEFAULT_APPEARANCE } from '../themes.js';
 import { toast, errorToast, confirmDialog } from '../ui.js';
 import { downloadText, compact } from '../utils.js';
 import { useTitle } from './util.js';
+import { LANGUAGES, getLangPref, setLanguage, deviceLanguage, locale } from '../i18n.js';
+import { t } from '../lib.js';
 
 const SECTIONS = [
   { id: 'account', label: 'Account', icon: 'user', desc: 'Handle, password, accounts on this device' },
   { id: 'appearance', label: 'Appearance', icon: 'palette', desc: 'Themes, colors, fonts and layout' },
+  { id: 'language', label: 'Language', icon: 'globe', desc: 'Language, dates and numbers' },
   { id: 'content', label: 'Content & safety', icon: 'shield', desc: 'NSFW, muted words, muted & blocked accounts' },
   { id: 'notifications', label: 'Notifications', icon: 'bell', desc: 'Choose what you hear about' },
   { id: 'demo', label: 'Demo community', icon: 'bot', desc: 'Let demo accounts react to your activity' },
@@ -44,7 +47,7 @@ export function SettingsPage({ section }) {
       </nav>
     </div>`;
   }
-  const Body = { account: AccountSettings, appearance: AppearanceSettings, content: ContentSettings, notifications: NotifSettings, demo: DemoSettings, data: DataSettings, shortcuts: Shortcuts, about: About }[s.id];
+  const Body = { account: AccountSettings, appearance: AppearanceSettings, language: LanguageSettings, content: ContentSettings, notifications: NotifSettings, demo: DemoSettings, data: DataSettings, shortcuts: Shortcuts, about: About }[s.id];
   return html`<div class="settings-page">
     <${PageHeader} title=${s.label} backTo="#/settings"/>
     <div class="settings-body"><${Body}/></div>
@@ -52,7 +55,7 @@ export function SettingsPage({ section }) {
 }
 
 function NeedLogin({ what }) {
-  return html`<${Empty} title=${'Log in to change ' + what} action=${html`<a class="btn btn-primary" href="#/login">Log in</a>`}/>`;
+  return html`<${Empty} title=${t('Log in to change {what}', { what: t(what) })} action=${html`<a class="btn btn-primary" href="#/login">Log in</a>`}/>`;
 }
 
 // ------------------------------------------------------------ account ---
@@ -69,7 +72,7 @@ function AccountSettings() {
   const others = sessionAccounts().filter((a) => a.id !== u.id);
   return html`<div class="stack">
     <section class="card pad">
-      <div class="row-gap"><${Avatar} user=${u} size=${48} link=${false}/><div><strong>${u.name}</strong><div class="muted">@${u.handle}</div></div></div>
+      <div class="row-gap"><${Avatar} user=${u} size=${48} link=${false}/><div><strong>${raw(u.name)}</strong><div class="muted">${raw('@' + u.handle)}</div></div></div>
       <a class="btn btn-outline btn-sm mt" href=${'#/u/' + u.handle}>View profile</a>
     </section>
     <section class="card pad">
@@ -95,7 +98,7 @@ function AccountSettings() {
       <button class="btn btn-outline btn-sm" onClick=${() => { logout(); toast('Logged out', { icon: 'logout' }); navigate('#/', { replace: true }); }}><${Icon} name="logout" size=${16}/> Log out</button>
     </section>` : html`<section class="card pad">
       <h2 class="card-title">Accounts on this device</h2>
-      ${others.length ? others.map((a) => html`<${UserRow} user=${a} sub=${null} action=${html`<button class="btn btn-outline btn-sm" onClick=${() => { switchAccount(a.id); toast(`Switched to @${a.handle}`, { icon: 'userCheck' }); }}>Switch</button>`}/>`) : html`<p class="muted small-text">Only this account is signed in here.</p>`}
+      ${others.length ? others.map((a) => html`<${UserRow} user=${a} sub=${null} action=${html`<button class="btn btn-outline btn-sm" onClick=${() => { switchAccount(a.id); toast(t('Switched to @{handle}', { handle: a.handle }), { icon: 'userCheck' }); }}>Switch</button>`}/>`) : html`<p class="muted small-text">Only this account is signed in here.</p>`}
       <div class="row-gap mt">
         <a class="btn btn-soft btn-sm" href="#/login?add=1"><${Icon} name="userPlus" size=${16}/> Add account</a>
         <button class="btn btn-outline btn-sm" onClick=${() => { logout(); toast('Logged out', { icon: 'logout' }); navigate('#/', { replace: true }); }}><${Icon} name="logout" size=${16}/> Log out</button>
@@ -103,7 +106,7 @@ function AccountSettings() {
     </section>`}
     <section class="card pad danger-zone">
       <h2 class="card-title">Delete account</h2>
-      <p class="muted small-text">Removes your profile, posts, threads, comments and votes${REMOTE ? ' for good' : ' from this browser'}. This can’t be undone.</p>
+      <p class="muted small-text">${REMOTE ? 'Removes your profile, posts, threads, comments and votes for good. This can’t be undone.' : 'Removes your profile, posts, threads, comments and votes from this browser. This can’t be undone.'}</p>
       <${Field} label="Confirm with your password"><input class="input" type="password" value=${delPw} onInput=${(e) => setDelPw(e.currentTarget.value)}/></${Field}>
       <button class="btn btn-danger btn-sm" disabled=${!delPw} onClick=${async () => {
         if (await confirmDialog({ title: 'Delete your account?', body: 'Everything you made will be removed.', confirm: 'Delete forever', danger: true })) {
@@ -136,7 +139,7 @@ const keepAuto = (app, pickedDark) => app.mode === 'system' && systemDark() === 
 function AppearanceSettings() {
   const [app, setApp] = useState(loadDeviceAppearance);
   const set = (patch) => {
-    const next = applyAppearance({ ...app, ...patch });
+    const next = applyAppearance({ ...app, ...patch, customized: true });
     setApp(next);
     saveAppearance(next);
     document.documentElement.dataset.cute = next.cute ? 'on' : 'off';
@@ -161,7 +164,7 @@ function AppearanceSettings() {
       <h2 class="card-title">Accent color</h2>
       <div class="swatches">
         <button type="button" class=${cx('swatch theme-default', !app.accent && 'on')} onClick=${() => set({ accent: null })} title="Theme default" aria-label="Theme default"><${Icon} name="palette" size=${14}/></button>
-        ${ACCENT_SWATCHES.map((c) => html`<button type="button" class=${cx('swatch', app.accent === c && 'on')} style=${{ background: c }} onClick=${() => set({ accent: c })} aria-label=${'Accent ' + c}></button>`)}
+        ${ACCENT_SWATCHES.map((c) => html`<button type="button" class=${cx('swatch', app.accent === c && 'on')} style=${{ background: c }} onClick=${() => set({ accent: c })} aria-label=${t('Color {c}', { c })}></button>`)}
         <label class="swatch custom" title="Pick any color" style=${{ background: app.accent && !ACCENT_SWATCHES.includes(app.accent) ? app.accent : undefined }}>
           <input type="color" value=${app.accent || '#ec5f93'} onInput=${(e) => set({ accent: e.currentTarget.value })} aria-label="Custom accent"/>
           ${app.accent && !ACCENT_SWATCHES.includes(app.accent) ? null : html`<${Icon} name="plus" size=${14}/>`}
@@ -191,7 +194,41 @@ function AppearanceSettings() {
       <${Toggle} checked=${app.navLabels} onChange=${(v) => set({ navLabels: v })} label="Labels in the bottom bar" desc="On phones"/>
       <${Toggle} checked=${app.cute} onChange=${(v) => set({ cute: v })} label="Mascot in empty states" desc="Turn off for a plainer look"/>
     </section>
-    <button class="btn btn-ghost" onClick=${() => { localStorage.removeItem('anarchytext:appearance'); set({ ...loadDeviceAppearance() }); toast('Appearance reset', { icon: 'refresh' }); }}>Reset to defaults</button>
+    <button class="btn btn-ghost" onClick=${() => { const d = applyAppearance({ ...DEFAULT_APPEARANCE }); setApp(d); saveAppearance(d); document.documentElement.dataset.cute = 'on'; toast('Appearance reset', { icon: 'refresh' }); }}>Reset to defaults</button>
+  </div>`;
+}
+
+// ----------------------------------------------------------- language ---
+export function LanguageList({ onDone }) {
+  const [pref, setPref] = useState(getLangPref());
+  const [busy, setBusy] = useState(null);
+  const device = LANGUAGES.find((l) => l.code === deviceLanguage());
+  const pick = async (code) => {
+    if (busy) return;
+    setPref(code);
+    setBusy(code);
+    await setLanguage(code);
+    setBusy(null);
+    onDone && onDone(code);
+  };
+  const row = (code, name, sub) => html`<button type="button" role="radio" aria-checked=${pref === code} class=${cx('lang-row', pref === code && 'on')} onClick=${() => pick(code)} lang=${code === 'auto' ? undefined : code}>
+    <span class="lang-text"><span class="lang-name">${name}</span>${sub ? html`<span class="lang-sub">${sub}</span>` : null}</span>
+    ${busy === code ? html`<span class="spinner small"></span>` : pref === code ? html`<${Icon} name="check" size=${18}/>` : null}
+  </button>`;
+  return html`<div class="lang-list" role="radiogroup" aria-label="Language">
+    ${row('auto', t('Same as this device'), device ? device.name : 'English')}
+    ${LANGUAGES.map((l) => row(l.code, raw(l.name), l.en ? raw(l.en) : null))}
+  </div>`;
+}
+
+function LanguageSettings() {
+  return html`<div class="stack">
+    <section class="card pad">
+      <h2 class="card-title">Language</h2>
+      <p class="field-hint">Menus, buttons, dates and numbers follow this setting. Posts and threads stay in the language people wrote them in.</p>
+      <${LanguageList}/>
+    </section>
+    <p class="muted small-text center">Saved on this device.</p>
   </div>`;
 }
 
@@ -221,7 +258,7 @@ function ContentSettings() {
       <h2 class="card-title">Muted words</h2>
       <p class="muted small-text">Posts, threads and comments containing these are hidden from your feeds.</p>
       <div class="row-gap"><input class="input" value=${word} maxLength="40" placeholder="Add a word or phrase" onInput=${(e) => setWord(e.currentTarget.value)} onKeyDown=${(e) => { if (e.key === 'Enter') addWord(); }}/><button class="btn btn-soft btn-sm" onClick=${addWord}>Mute</button></div>
-      <div class="chip-row wrap mt-sm">${u.mutedWords.map((w) => html`<span class="tag-chip">${w}<button aria-label=${'Unmute ' + w} onClick=${() => setMutedWords(u.mutedWords.filter((x) => x !== w))}><${Icon} name="x" size=${12}/></button></span>`)}</div>
+      <div class="chip-row wrap mt-sm">${u.mutedWords.map((w) => html`<span class="tag-chip">${raw(w)}<button aria-label=${t('Unmute {word}', { word: w })} onClick=${() => setMutedWords(u.mutedWords.filter((x) => x !== w))}><${Icon} name="x" size=${12}/></button></span>`)}</div>
     </section>
     <section class="card pad">
       <h2 class="card-title">Muted accounts</h2>
@@ -304,7 +341,7 @@ function DataSettings() {
       <div class="stat-row">
         <span><strong>${counts.users}</strong> local accounts</span><span><strong>${counts.posts}</strong> posts</span><span><strong>${counts.threads}</strong> threads</span><span><strong>${counts.images}</strong> images</span>
       </div>
-      ${usage ? html`<p class="muted small-text">Using about ${compact(Math.round((usage.usage || 0) / 1024))} KB of ${compact(Math.round((usage.quota || 0) / 1048576))} MB available.</p>` : null}
+      ${usage ? html`<p class="muted small-text">${t('Using about {used} KB of {total} MB available.', { used: Math.round((usage.usage || 0) / 1024).toLocaleString(locale()), total: Math.round((usage.quota || 0) / 1048576).toLocaleString(locale()) })}</p>` : null}
     </section>
     <section class="card pad">
       <h2 class="card-title">Backup & restore</h2>

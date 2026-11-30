@@ -1,5 +1,6 @@
-import { html, useState, useEffect } from '../lib.js';
-import { Icon, Logo } from '../icons.js';
+import { html, raw, t, tx, useState, useEffect } from '../lib.js';
+import { LANGUAGES, getLangPref, setLanguage } from '../i18n.js';
+import { Icon, Wordmark } from '../icons.js';
 import { Avatar, Field, cx, Mascot, FollowButton, ClubIcon } from '../components/common.js';
 import { Creature, randomAvatar } from '../avatar.js';
 import { useRoute, navigate } from '../router.js';
@@ -24,7 +25,7 @@ export function AuthPage({ mode }) {
         <div class="auth-bubbles">
           ${[1, 2, 3, 4, 5].map((i) => html`<div class=${'auth-bubble b' + i}><${Creature} a=${randomAvatar(i * 7)} size=${i === 1 ? 92 : 58}/></div>`)}
         </div>
-        <h2>Posts, threads & clubs<br/>for your people.</h2>
+        <h2>${tx('Posts, threads & clubs{br}for your people.', { br: html`<br/>` })}</h2>
         <ul>
           <li><${Icon} name="feather" size=${18}/> Quick posts with polls and photos</li>
           <li><${Icon} name="threads" size=${18}/> Boards with categories, tags and up/down votes</li>
@@ -33,9 +34,10 @@ export function AuthPage({ mode }) {
       </div>
     </div>
     <div class="auth-panel">
-      <a class="auth-brand" href="#/"><${Logo} size=${36}/><span>anarchytext</span></a>
+      <a class="auth-brand" href="#/" aria-label="Anarchytext"><${Wordmark} size=${40}/></a>
       ${mode === 'signup' ? html`<${SignupForm} adding=${adding}/>` : html`<${LoginForm} adding=${adding}/>`}
       <a class="link small-text auth-skip" href="#/">${u ? 'Back to Anarchytext' : 'Browse as a guest'} →</a>
+      <div class="auth-lang"><${LanguageSelect}/></div>
     </div>
   </div>`;
 }
@@ -55,7 +57,7 @@ function LoginForm({ adding }) {
     setBusy(true); setError(null);
     try {
       const u = await login(handle, password);
-      toast(`Welcome back, ${u.name}!`, { icon: 'sparkle' });
+      toast(t('Welcome back, {name}!', { name: u.name }), { icon: 'sparkle' });
       navigate('#/', { replace: true });
     } catch (err) { setError(err.message); }
     setBusy(false);
@@ -68,7 +70,7 @@ function LoginForm({ adding }) {
     return html`<div class="auth-form">
       <${Mascot} size=${80}/>
       <h1>Check your inbox</h1>
-      <p class="muted">If an account uses <strong>${handle}</strong>, we sent a link to set a new password. Open it in this browser.</p>
+      <p class="muted">${tx('If an account uses {email}, we sent a link to set a new password. Open it in this browser.', { email: html`<strong>${raw(handle)}</strong>` })}</p>
       <button class="btn btn-outline btn-lg btn-block" onClick=${() => setResetSent(false)}>Back to log in</button>
     </div>`;
   }
@@ -77,15 +79,15 @@ function LoginForm({ adding }) {
     <p class="muted">${adding ? 'Log in to another account on this device.' : 'Log in to keep posting.'}</p>
     ${signedIn.filter((a) => a.id !== cur?.id).length ? html`<div class="saved-accounts">
       <span class="field-label">Signed in on this device</span>
-      ${signedIn.filter((a) => a.id !== cur?.id).map((a) => html`<button type="button" class="saved-account" onClick=${() => { switchAccount(a.id); toast(`Switched to @${a.handle}`, { icon: 'userCheck' }); navigate('#/', { replace: true }); }}>
-        <${Avatar} user=${a} size=${36} link=${false}/><span><strong>${a.name}</strong><span class="muted">@${a.handle}</span></span><${Icon} name="chevronRight" size=${18}/></button>`)}
+      ${signedIn.filter((a) => a.id !== cur?.id).map((a) => html`<button type="button" class="saved-account" onClick=${() => { switchAccount(a.id); toast(t('Switched to @{handle}', { handle: a.handle }), { icon: 'userCheck' }); navigate('#/', { replace: true }); }}>
+        <${Avatar} user=${a} size=${36} link=${false}/><span><strong>${raw(a.name)}</strong><span class="muted">${raw('@' + a.handle)}</span></span><${Icon} name="chevronRight" size=${18}/></button>`)}
     </div>` : null}
     ${REMOTE ? html`<${Field} label="Email">
       <input class="input" type="email" value=${handle} autocomplete="email" autocapitalize="none" spellcheck="false" onInput=${(e) => setHandle(e.currentTarget.value)} autofocus required/>
     </${Field}>` : html`<${Field} label="Handle">
       <div class="input-prefix"><span>@</span><input class="input" value=${handle} autocomplete="username" autocapitalize="none" spellcheck="false" onInput=${(e) => setHandle(e.currentTarget.value.replace(/^@/, ''))} autofocus required/></div>
     </${Field}>`}
-    ${others.length && !handle ? html`<div class="chip-row wrap">${others.filter((a) => a.id !== cur?.id).slice(0, 4).map((a) => html`<button type="button" class="chip" onClick=${() => setHandle(a.handle)}><${Avatar} user=${a} size=${18} link=${false}/> @${a.handle}</button>`)}</div>` : null}
+    ${others.length && !handle ? html`<div class="chip-row wrap">${others.filter((a) => a.id !== cur?.id).slice(0, 4).map((a) => html`<button type="button" class="chip" onClick=${() => setHandle(a.handle)}><${Avatar} user=${a} size=${18} link=${false}/> ${raw('@' + a.handle)}</button>`)}</div>` : null}
     <${Field} label="Password" error=${error}>
       <div class="input-suffix"><input class="input" type=${show ? 'text' : 'password'} value=${password} autocomplete="current-password" onInput=${(e) => setPassword(e.currentTarget.value)} required/>
       <button type="button" class="icon-btn sm" onClick=${() => setShow(!show)} aria-label=${show ? 'Hide password' : 'Show password'}><${Icon} name=${show ? 'eyeOff' : 'eye'} size=${18}/></button></div>
@@ -128,7 +130,7 @@ function SignupForm({ adding }) {
     return html`<div class="auth-form">
       <${Mascot} size=${80}/>
       <h1>Confirm your email</h1>
-      <p class="muted">We sent a link to <strong>${sentTo}</strong>. Open it to finish creating <strong>@${eff}</strong>, then log in.</p>
+      <p class="muted">${tx('We sent a link to {email}. Open it to finish creating {handle}, then log in.', { email: html`<strong>${raw(sentTo)}</strong>`, handle: html`<strong>${raw('@' + eff)}</strong>` })}</p>
       <a class="btn btn-primary btn-lg btn-block" href="#/login">Go to log in</a>
       <p class="center muted small-text">No email? Check spam, or wait a minute and try again.</p>
     </div>`;
@@ -141,7 +143,7 @@ function SignupForm({ adding }) {
       <span class="muted small-text">Tap to shuffle. You can fine-tune it later.</span>
     </div>
     <${Field} label="Display name" count=${name.length} max=${40}><input class="input" value=${name} maxLength="40" onInput=${(e) => setName(e.currentTarget.value)} placeholder="What should we call you?" autofocus required/></${Field}>
-    <${Field} label="Handle" error=${eff && handleErr} hint=${eff && !handleErr ? html`<span class="ok-text"><${Icon} name="check" size=${14}/> @${eff} is available</span>` : 'Letters, numbers and _'}>
+    <${Field} label="Handle" error=${eff && handleErr} hint=${eff && !handleErr ? html`<span class="ok-text"><${Icon} name="check" size=${14}/> ${t('@{handle} is available', { handle: eff })}</span>` : 'Letters, numbers and _'}>
       <div class="input-prefix"><span>@</span><input class="input" value=${eff} maxLength="20" autocapitalize="none" spellcheck="false" autocomplete="username"
         onInput=${(e) => { setTouched(true); setHandle(e.currentTarget.value.toLowerCase().replace(/[^a-z0-9_]/g, '')); }} required/></div>
     </${Field}>
@@ -158,32 +160,46 @@ function SignupForm({ adding }) {
   </form>`;
 }
 
+// Compact language menu for the log-in and sign-up pages.
+function LanguageSelect() {
+  const [pref, setPref] = useState(getLangPref());
+  return html`<label class="auth-lang-label"><span class="sr-only">Language</span>
+    <select value=${pref} aria-label="Language" onChange=${(e) => { const v = e.currentTarget.value; setPref(v); setLanguage(v); }}>
+      <option value="auto">${t('Language')}: ${t('Auto')}</option>
+      ${LANGUAGES.map((l) => html`<option value=${l.code}>${raw(l.name)}</option>`)}
+    </select></label>`;
+}
+
 export function Onboarding({ layerId }) {
   const [step, setStep] = useState(0);
   const [app, setApp] = useState(loadDeviceAppearance);
   const [clubs] = useState(() => Object.values(state.db.clubs).sort((a, b) => memberCount(b) - memberCount(a)).slice(0, 6));
   const [people] = useState(() => suggestedUsers(5));
-  const pick = (patch) => { const next = applyAppearance({ ...app, ...patch }); setApp(next); saveAppearance(next); };
-  const steps = ['Pick a vibe', 'Join a club or two', 'Follow some people'];
+  const pick = (patch) => { const next = applyAppearance({ ...app, ...patch, customized: true }); setApp(next); saveAppearance(next); };
+  // Skip the clubs step while there are no clubs to join.
+  const steps = ['vibe', clubs.length ? 'clubs' : null, people.length ? 'people' : null].filter(Boolean);
+  const titles = { vibe: 'Pick a vibe', clubs: 'Join a club or two', people: 'Follow some people' };
+  const cur = steps[step];
+  const last = step >= steps.length - 1;
   return html`<div class="onboarding">
     <div class="ob-progress">${steps.map((_, i) => html`<span class=${cx(i <= step && 'on')}></span>`)}</div>
-    <h2>${steps[step]}</h2>
-    ${step === 0 ? html`<div>
+    <h2>${titles[cur]}</h2>
+    ${cur === 'vibe' ? html`<div>
       <p class="muted">You can change this any time in Settings → Appearance.</p>
       <div class="theme-grid compact">${Object.entries(THEMES).map(([id, t]) => html`<button type="button" class=${cx('theme-dot', (t.dark ? app.dark === id && app.mode === 'dark' : app.light === id && app.mode !== 'dark') && 'on')}
         style=${{ background: t.bg, borderColor: t.border }} onClick=${() => pick(t.dark ? { dark: id, mode: 'dark' } : { light: id, mode: 'light' })} title=${t.name}>
         <span style=${{ background: t.accent }}></span><em style=${{ color: t.text }}>${t.name}</em></button>`)}</div>
     </div>` : null}
-    ${step === 1 ? html`<div class="ob-list">${clubs.map((c) => html`<div class="ob-row">
-      <${ClubIcon} club=${c} size=${40}/><div class="ob-row-main"><strong>${c.name}</strong><span class="muted small-text">${compact(memberCount(c))} members</span></div>
+    ${cur === 'clubs' ? html`<div class="ob-list">${clubs.map((c) => html`<div class="ob-row">
+      <${ClubIcon} club=${c} size=${40}/><div class="ob-row-main"><strong>${raw(c.name)}</strong><span class="muted small-text">${compact(memberCount(c))} members</span></div>
       <button class=${cx('btn btn-sm', isMember(c) ? 'btn-outline' : 'btn-primary')} onClick=${() => { try { toggleJoin(c.id); } catch (e) { errorToast(e); } }}>${isMember(c) ? 'Joined' : 'Join'}</button>
     </div>`)}</div>` : null}
-    ${step === 2 ? html`<div class="ob-list">${people.map((p) => html`<div class="ob-row">
-      <${Avatar} user=${p} size=${40} link=${false}/><div class="ob-row-main"><strong>${p.name}</strong><span class="muted small-text">${p.bio}</span></div><${FollowButton} user=${p} small/>
+    ${cur === 'people' ? html`<div class="ob-list">${people.map((p) => html`<div class="ob-row">
+      <${Avatar} user=${p} size=${40} link=${false}/><div class="ob-row-main"><strong>${raw(p.name)}</strong><span class="muted small-text">${raw(p.bio)}</span></div><${FollowButton} user=${p} small/>
     </div>`)}</div>` : null}
     <div class="ob-foot">
       <button class="btn btn-ghost" onClick=${() => closeLayer(layerId)}>Skip</button>
-      <button class="btn btn-primary" onClick=${() => (step < 2 ? setStep(step + 1) : (closeLayer(layerId), toast('You’re all set!', { icon: 'sparkle' })))}>${step < 2 ? 'Next' : 'Done'}</button>
+      <button class="btn btn-primary" onClick=${() => (!last ? setStep(step + 1) : (closeLayer(layerId), toast('You’re all set!', { icon: 'sparkle' })))}>${!last ? 'Next' : 'Done'}</button>
     </div>
   </div>`;
 }

@@ -1,6 +1,6 @@
-import { html, useState, useRef, useEffect } from '../lib.js';
+import { html, raw, t, tx, useState, useRef, useEffect } from '../lib.js';
 import { Icon } from '../icons.js';
-import { Avatar, AutoTextarea, CharRing, cx, UserName, RichText, Time } from './common.js';
+import { Avatar, AutoTextarea, CharRing, cx, UserName, RichText, Time, Pic } from './common.js';
 import {
   me, getPost, getUser, createPost, editPost, addMedia, userClubs, getClub, POST_LIMIT, allTags, state,
 } from '../store.js';
@@ -74,7 +74,7 @@ export function MentionTextarea({ value, setValue, inputRef, onSubmit, ...rest }
     ${sug ? html`<div class="suggest" role="listbox">
       ${sug.items.map((it, i) => html`<button type="button" role="option" aria-selected=${i === sug.active} class=${cx('suggest-item', i === sug.active && 'active')}
         onMouseDown=${(e) => { e.preventDefault(); choose(it); }}>
-        ${it.user ? html`<${Avatar} user=${it.user} size=${28} link=${false}/><span class="suggest-name">${it.user.name}</span><span class="muted">@${it.user.handle}</span>`
+        ${it.user ? html`<${Avatar} user=${it.user} size=${28} link=${false}/><span class="suggest-name">${raw(it.user.name)}</span><span class="muted">${raw('@' + it.user.handle)}</span>`
           : html`<span class="suggest-hash">#</span><span class="suggest-name">${it.value}</span><span class="muted">${it.count} posts</span>`}
       </button>`)}
     </div>` : null}
@@ -92,7 +92,7 @@ export function insertAtCursor(el, value, text, setValue) {
 export async function pickImages(files, current, max) {
   const out = [];
   const list = Array.from(files || []).slice(0, Math.max(0, max - current));
-  if (files && files.length > max - current) toast(`You can add up to ${max} images`, { icon: 'image' });
+  if (files && files.length > max - current) toast(t('You can add up to {n} images', { n: max }), { icon: 'image' });
   for (const f of list) {
     try { out.push(await compressImage(f)); } catch (e) { errorToast(e); }
   }
@@ -168,7 +168,7 @@ export function Composer({ replyTo = null, quoteOf = null, clubId = null, inline
   const chooseAudience = (e) => {
     openMenu(e.currentTarget, [
       { label: 'Everyone', icon: 'globe', checked: !audience, onClick: () => setAudience(null) },
-      ...myClubs.map((c) => ({ label: c.name, emoji: c.icon, checked: audience === c.id, onClick: () => setAudience(c.id) })),
+      ...myClubs.map((c) => ({ label: c.name, pic: c, checked: audience === c.id, onClick: () => setAudience(c.id) })),
       myClubs.length ? null : { label: 'Join a club to post there', icon: 'users', onClick: () => navigate('#/clubs') },
     ].filter(Boolean), { align: 'left', title: 'Choose audience' });
   };
@@ -181,7 +181,7 @@ export function Composer({ replyTo = null, quoteOf = null, clubId = null, inline
       <${Avatar} user=${u} size=${42} link=${false}/>
       <div class="composer-main">
         ${!replyTo && expanded ? html`<button type="button" class="audience-btn" onClick=${chooseAudience}>
-          ${audienceClub ? html`<span>${audienceClub.icon}</span> ${audienceClub.name}` : html`<${Icon} name="globe" size=${14}/> Everyone`}<${Icon} name="chevronDown" size=${14}/>
+          ${audienceClub ? html`<${Pic} item=${audienceClub} size=${16}/> ${raw(audienceClub.name)}` : html`<${Icon} name="globe" size=${14}/> Everyone`}<${Icon} name="chevronDown" size=${14}/>
         </button>` : null}
         <${MentionTextarea} value=${text} setValue=${setText} inputRef=${taRef} onSubmit=${submit}
           placeholder=${placeholder || (replyTo ? 'Post your reply' : quoteOf ? 'Add a comment' : 'What’s happening?')}
@@ -244,7 +244,7 @@ export function ComposeModal({ replyTo, quoteOf, clubId, layerId }) {
       <div>
         <div class="post-head"><${UserName} user=${pa} link=${false}/><span class="dot">·</span><${Time} ts=${parent.createdAt}/></div>
         <${RichText} text=${parent.text.length > 280 ? parent.text.slice(0, 280) + '…' : parent.text} class="post-text"/>
-        <div class="replying">Replying to <strong>@${pa.handle}</strong></div>
+        <div class="replying">${tx('Replying to {handle}', { handle: html`<strong>${raw('@' + pa.handle)}</strong>` })}</div>
       </div>
     </div>` : null}
     <${Composer} replyTo=${replyTo} quoteOf=${quoteOf} clubId=${clubId} autoFocus layerId=${layerId} draftKey=${!replyTo && !quoteOf ? 'post' : null}/>

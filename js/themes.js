@@ -3,6 +3,7 @@ import { contrast, ensureContrast, mix, isHex } from './utils.js';
 // Each theme only defines a few base colours; everything else is derived so
 // custom accents stay readable on any background.
 export const THEMES = {
+  graphite: { name: 'Graphite', dark: false, bg: '#f6f6f7', surface: '#ffffff', sunken: '#efeff1', border: '#e3e3e7', text: '#18181b', text2: '#67676f', accent: '#3f3f46' },
   marshmallow: { name: 'Marshmallow', dark: false, bg: '#fff8fb', surface: '#ffffff', sunken: '#fdeff5', border: '#f2dce6', text: '#34262e', text2: '#84707a', accent: '#ec5f93' },
   mint: { name: 'Mint Soda', dark: false, bg: '#f5fcf9', surface: '#ffffff', sunken: '#e8f6f0', border: '#d3ebe2', text: '#1f3530', text2: '#5c7a72', accent: '#1fa584' },
   peach: { name: 'Peach Cream', dark: false, bg: '#fffaf5', surface: '#ffffff', sunken: '#ffefe3', border: '#f3dfd0', text: '#3a2a22', text2: '#8a7163', accent: '#f0743f' },
@@ -10,6 +11,7 @@ export const THEMES = {
   lavender: { name: 'Lavender Milk', dark: false, bg: '#faf9ff', surface: '#ffffff', sunken: '#f0eefb', border: '#e1ddf4', text: '#2b2740', text2: '#6f698b', accent: '#7a64e4' },
   lemon: { name: 'Lemon Tart', dark: false, bg: '#fffdf2', surface: '#ffffff', sunken: '#fbf5d9', border: '#eee4bd', text: '#33301b', text2: '#7b7452', accent: '#f2c12e' },
   paper: { name: 'Paper', dark: false, bg: '#fbfaf8', surface: '#ffffff', sunken: '#f2f1ee', border: '#e4e2dd', text: '#1f1e1c', text2: '#6d6a64', accent: '#2b2a28' },
+  charcoal: { name: 'Charcoal', dark: true, bg: '#111113', surface: '#18181b', sunken: '#0c0c0e', border: '#2a2a2f', text: '#ececef', text2: '#9d9da6', accent: '#d4d4d8' },
   midnight: { name: 'Midnight', dark: true, bg: '#14141e', surface: '#1b1b28', sunken: '#10101a', border: '#2b2b3d', text: '#edecf6', text2: '#9c9ab3', accent: '#ff8fb8' },
   cocoa: { name: 'Cocoa', dark: true, bg: '#1b1512', surface: '#231c18', sunken: '#16110e', border: '#3a2f28', text: '#f4eae3', text2: '#b19e91', accent: '#f4b07a' },
   matcha: { name: 'Matcha Night', dark: true, bg: '#111915', surface: '#17211c', sunken: '#0d1410', border: '#263a30', text: '#e5f2e9', text2: '#91ac9c', accent: '#86d4a2' },
@@ -17,7 +19,7 @@ export const THEMES = {
   oled: { name: 'Pure Black', dark: true, bg: '#000000', surface: '#0a0a0c', sunken: '#000000', border: '#232327', text: '#f2f2f3', text2: '#8c8c93', accent: '#ff8fb8' },
 };
 
-export const ACCENT_SWATCHES = ['#ec5f93', '#ff7a6b', '#f0743f', '#f2c12e', '#8bc34a', '#1fa584', '#26b4c9', '#2f8be0', '#5b6cf0', '#7a64e4', '#b55fd6', '#8a6a55'];
+export const ACCENT_SWATCHES = ['#3f3f46', '#ec5f93', '#ff7a6b', '#f0743f', '#f2c12e', '#8bc34a', '#1fa584', '#26b4c9', '#2f8be0', '#5b6cf0', '#7a64e4', '#b55fd6', '#8a6a55'];
 
 export const FONTS = {
   rounded: { name: 'Rounded', sample: 'Soft & friendly', stack: '"Nunito", "Pretendard Variable", Pretendard, system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif', css: ['https://fonts.googleapis.com/css2?family=Nunito:ital,wght@0,400..900;1,400..700&display=swap', PRETENDARD()] },
@@ -32,8 +34,8 @@ function PRETENDARD() {
 
 export const DEFAULT_APPEARANCE = {
   mode: 'system',
-  light: 'marshmallow',
-  dark: 'midnight',
+  light: 'graphite',
+  dark: 'charcoal',
   accent: null,
   font: 'rounded',
   textSize: 15,
@@ -47,8 +49,15 @@ export const DEFAULT_APPEARANCE = {
 
 const STORE_KEY = 'anarchytext:appearance';
 
+// Only looks someone actually picked are kept; untouched (or older) saved
+// settings follow the current defaults.
+export function normalizeAppearance(saved) {
+  if (!saved || !saved.customized) return { ...DEFAULT_APPEARANCE };
+  return { ...DEFAULT_APPEARANCE, ...saved };
+}
+
 export function loadDeviceAppearance() {
-  try { return { ...DEFAULT_APPEARANCE, ...JSON.parse(localStorage.getItem(STORE_KEY) || '{}') }; } catch { return { ...DEFAULT_APPEARANCE }; }
+  try { return normalizeAppearance(JSON.parse(localStorage.getItem(STORE_KEY) || 'null')); } catch { return { ...DEFAULT_APPEARANCE }; }
 }
 
 const systemDark = () => window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
@@ -57,7 +66,7 @@ const systemReduce = () => window.matchMedia && window.matchMedia('(prefers-redu
 export function resolveTheme(app) {
   const dark = app.mode === 'dark' || (app.mode === 'system' && systemDark());
   const key = dark ? app.dark : app.light;
-  return { key, theme: THEMES[key] || (dark ? THEMES.midnight : THEMES.marshmallow) };
+  return { key, theme: THEMES[key] || (dark ? THEMES.charcoal : THEMES.graphite) };
 }
 
 export function themeVars(theme, accentOverride) {
@@ -121,6 +130,8 @@ export function applyAppearance(app, { persist = true } = {}) {
   const a = { ...DEFAULT_APPEARANCE, ...app };
   const { key, theme } = resolveTheme(a);
   const vars = themeVars(theme, a.accent);
+  vars['--brand'] = theme.dark ? '#f4f4f5' : '#1d1d21';
+  vars['--brand-ink'] = theme.dark ? '#18181b' : '#ffffff';
   const root = document.documentElement;
   for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v);
   const font = FONTS[a.font] || FONTS.rounded;

@@ -95,13 +95,19 @@ export function Icon({ name, size = 20, stroke = 2, class: cls = '', filled = fa
     ${title ? html`<title>${title}</title>` : null}${body}</svg>`;
 }
 
+// Brand mark: a circled "A" whose crossbar runs edge to edge.
 export function Logo({ size = 32 }) {
   return html`<svg class="logo-mark" width=${size} height=${size} viewBox="0 0 48 48" aria-hidden="true">
-    <path d="M24 5c11.6 0 20 7.4 20 17.2S35.6 39.4 24 39.4c-2.1 0-4.1-.2-5.9-.7L9.5 43.6c-.9.5-1.9-.3-1.6-1.3l1.9-6.6C6 32.6 4 27.7 4 22.2 4 12.4 12.4 5 24 5z" style="fill:var(--accent)"/>
-    <circle cx="17.5" cy="22" r="2.7" style="fill:var(--on-accent)"/>
-    <circle cx="30.5" cy="22" r="2.7" style="fill:var(--on-accent)"/>
-    <path d="M20.6 27.6c1.9 1.8 4.9 1.8 6.8 0" style="stroke:var(--on-accent)" stroke-width="2.4" fill="none" stroke-linecap="round"/>
-    <ellipse cx="12.6" cy="27" rx="2.6" ry="1.6" style="fill:var(--on-accent)" opacity=".28"/>
-    <ellipse cx="35.4" cy="27" rx="2.6" ry="1.6" style="fill:var(--on-accent)" opacity=".28"/>
+    <circle cx="24" cy="24" r="22" style="fill:var(--brand, var(--text))"/>
+    <path d="M15.5 34 24 13.5 32.5 34" fill="none" style="stroke:var(--brand-ink, var(--surface))" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M11 26.5h26" style="stroke:var(--brand-ink, var(--surface))" stroke-width="4" stroke-linecap="round"/>
   </svg>`;
+}
+
+// Mark + name, for places with room to say who we are.
+export function Wordmark({ size = 30, mark = true }) {
+  return html`<span class="wordmark" style=${{ fontSize: Math.round(size * 0.72) + 'px' }}>
+    ${mark ? html`<${Logo} size=${size}/>` : null}
+    <span class="wordmark-text">anarchy<span class="wordmark-light">text</span></span>
+  </span>`;
 }

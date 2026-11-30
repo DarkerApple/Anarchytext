@@ -1,4 +1,4 @@
-import { html, useEffect, useState } from '../lib.js';
+import { html, t, useEffect, useState } from '../lib.js';
 import { PageHeader, Empty, Segmented } from '../components/common.js';
 import { PostCard } from '../components/PostCard.js';
 import { Composer } from '../components/Composer.js';
@@ -10,7 +10,7 @@ export function PostPage({ id }) {
   const p = getPost(id);
   const author = p ? getUser(p.authorId) : null;
   const [sort, setSort] = useState('top');
-  useTitle(p && author ? `${author.name}: “${(p.text || 'Post').slice(0, 40)}”` : 'Post');
+  useTitle(p && author ? `${author.name}: “${(p.text || t('Post')).slice(0, 40)}”` : 'Post');
   useEffect(() => { if (p && !p.deleted) markViewed('post', id); }, [id]);
   usePageRefresh(() => null);
 

@@ -1,4 +1,5 @@
 // Small, dependency-free helpers shared across the app.
+import { t, locale, getLang } from './i18n.js';
 
 export const MIN = 60 * 1000;
 export const HOUR = 60 * MIN;
@@ -57,25 +58,34 @@ export function shuffle(arr, rnd = Math.random) {
 }
 
 // ---------- time & numbers ----------
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+// Formatting follows the selected language (Intl); English keeps the short
+// "5m" / "Mar 3" style.
+const fmtCache = new Map();
+function fmt(kind, opts) {
+  const key = locale() + '|' + kind;
+  let f = fmtCache.get(key);
+  if (!f) {
+    try { f = kind === 'num' || kind === 'compact' || kind.startsWith('unit:') ? new Intl.NumberFormat(locale(), opts) : new Intl.DateTimeFormat(locale(), opts); }
+    catch { f = kind === 'num' || kind === 'compact' || kind.startsWith('unit:') ? new Intl.NumberFormat('en-US', opts) : new Intl.DateTimeFormat('en-US', opts); }
+    fmtCache.set(key, f);
+  }
+  return f;
+}
+const JA_UNITS = { minute: '分', hour: '時間', day: '日' };
+const unit = (u, n) => (getLang() === 'ja' ? n + JA_UNITS[u] : fmt('unit:' + u, { style: 'unit', unit: u, unitDisplay: 'narrow' }).format(n));
 
 export function timeAgo(ts, now = Date.now()) {
   const d = now - ts;
-  if (d < 45 * 1000) return 'now';
-  if (d < HOUR) return Math.max(1, Math.round(d / MIN)) + 'm';
-  if (d < DAY) return Math.floor(d / HOUR) + 'h';
-  if (d < 7 * DAY) return Math.floor(d / DAY) + 'd';
-  const dt = new Date(ts);
-  const sameYear = dt.getFullYear() === new Date(now).getFullYear();
-  return `${MONTHS[dt.getMonth()]} ${dt.getDate()}${sameYear ? '' : ', ' + dt.getFullYear()}`;
+  if (d < 45 * 1000) return t('now');
+  if (d < HOUR) return unit('minute', Math.max(1, Math.round(d / MIN)));
+  if (d < DAY) return unit('hour', Math.floor(d / HOUR));
+  if (d < 7 * DAY) return unit('day', Math.floor(d / DAY));
+  const sameYear = new Date(ts).getFullYear() === new Date(now).getFullYear();
+  return fmt(sameYear ? 'md' : 'ymd', sameYear ? { month: 'short', day: 'numeric' } : { year: 'numeric', month: 'short', day: 'numeric' }).format(ts);
 }
 
 export function fullDate(ts) {
-  const d = new Date(ts);
-  let h = d.getHours();
-  const ampm = h >= 12 ? 'PM' : 'AM';
-  h = h % 12 || 12;
-  return `${h}:${String(d.getMinutes()).padStart(2, '0')} ${ampm} · ${MONTHS[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`;
+  return fmt('time', { hour: 'numeric', minute: '2-digit' }).format(ts) + ' · ' + fmt('ymd', { year: 'numeric', month: 'short', day: 'numeric' }).format(ts);
 }
 
 // DC-style list date: time if today, MM.DD this year, YY.MM.DD otherwise.
@@ -88,13 +98,13 @@ export function boardDate(ts, now = Date.now()) {
 }
 
 export function monthYear(ts) {
-  const d = new Date(ts);
-  return `${['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][d.getMonth()]} ${d.getFullYear()}`;
+  return fmt('my', { month: 'long', year: 'numeric' }).format(ts);
 }
 
 export function compact(n) {
   n = n || 0;
   if (n < 1000) return String(n);
+  if (getLang() !== 'en') return fmt('compact', { notation: 'compact', maximumFractionDigits: 1, roundingMode: 'floor' }).format(n);
   if (n < 10000) return (Math.floor(n / 100) / 10).toFixed(1).replace(/\.0$/, '') + 'K';
   if (n < 1e6) return Math.floor(n / 1000) + 'K';
   return (Math.floor(n / 1e5) / 10).toFixed(1).replace(/\.0$/, '') + 'M';

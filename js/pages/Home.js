@@ -1,4 +1,4 @@
-import { html, useState, useMemo } from '../lib.js';
+import { html, t, useState, useMemo } from '../lib.js';
 import { Icon } from '../icons.js';
 import { PageHeader, Tabs, InfiniteList, Empty, Avatar, Mascot } from '../components/common.js';
 import { PostCard } from '../components/PostCard.js';
@@ -39,7 +39,7 @@ export function HomePage() {
     feedState.seed = (Math.random() * 1e9) | 0;
     feedState.snapshot = Date.now();
     bump((x) => x + 1);
-    return n ? `${n} new ${n === 1 ? 'post' : 'posts'}` : null;
+    return n ? t(n === 1 ? '{n} new post' : '{n} new posts', { n }) : null;
   };
   usePageRefresh(refresh);
 
@@ -49,14 +49,14 @@ export function HomePage() {
   };
 
   return html`<div class="home">
-    <${PageHeader} title="Home" class="home-header">
+    <${PageHeader} title="Home" class="home-header" brand>
       ${u ? html`<${Tabs} tabs=${[{ id: 'foryou', label: 'For you' }, { id: 'following', label: 'Following' }]} active=${tab}
         onChange=${(t) => { setQuery({ tab: t === 'foryou' ? '' : t }); window.scrollTo(0, 0); }}/>` : null}
     </${PageHeader}>
     ${othersNew.length ? html`<button class="new-pill" onClick=${showNew}>
       <${Icon} name="arrowUp" size=${16}/>
       <span class="new-pill-avatars">${[...new Set(othersNew.map((p) => p.authorId))].slice(0, 3).map((id) => html`<${Avatar} user=${getUser(id)} size=${22} link=${false}/>`)}</span>
-      ${othersNew.length} new ${othersNew.length === 1 ? 'post' : 'posts'}
+      ${t(othersNew.length === 1 ? '{n} new post' : '{n} new posts', { n: othersNew.length })}
     </button>` : null}
     ${u ? html`<div class="home-composer desktop-only"><${Composer} inline draftKey="post"/></div>` : html`<${WelcomeCard}/>`}
     <${InfiniteList} items=${items} cacheKey=${'home-' + tab}

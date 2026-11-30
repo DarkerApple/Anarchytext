@@ -1,6 +1,6 @@
-import { html, useState, useEffect, useRef } from '../lib.js';
+import { html, raw, t as tt, tx, useState, useEffect, useRef } from '../lib.js';
 import { Icon } from '../icons.js';
-import { PageHeader, Tabs, Empty, Avatar, InfiniteList, UserRow, cx, ClubIcon, Time } from '../components/common.js';
+import { PageHeader, Tabs, Empty, Avatar, InfiniteList, UserRow, cx, ClubIcon, Time, Pic } from '../components/common.js';
 import { PostCard } from '../components/PostCard.js';
 import { ThreadCard } from '../components/ThreadBits.js';
 import { usePageRefresh } from '../components/PullToRefresh.js';
@@ -26,7 +26,7 @@ export function ExplorePage() {
   const [recent, setRecent] = useState(loadRecent);
   const inputRef = useRef();
   const tab = ['top', 'posts', 'threads', 'people', 'clubs'].includes(route.query.tab) ? route.query.tab : 'top';
-  useTitle(q ? `${q} - Search` : 'Explore');
+  useTitle(q ? tt('{q} - Search', { q }) : 'Explore');
   usePageRefresh(() => null);
   useEffect(() => { setInput(q); }, [q]);
   useEffect(() => { if (route.query.focus) inputRef.current?.focus(); }, []);
@@ -69,12 +69,12 @@ function Discover({ recent, clearRecent }) {
   return html`<div class="discover">
     ${recent.length ? html`<section class="section">
       <div class="section-head"><h2 class="section-title">Recent searches</h2><button class="link-btn small-text" onClick=${clearRecent}>Clear</button></div>
-      <div class="chip-row wrap">${recent.map((r) => html`<a class="chip" href=${'#/explore?q=' + encodeURIComponent(r)}><${Icon} name="clock" size=${14}/> ${r}</a>`)}</div>
+      <div class="chip-row wrap">${recent.map((r) => html`<a class="chip" href=${'#/explore?q=' + encodeURIComponent(r)}><${Icon} name="clock" size=${14}/> ${raw(r)}</a>`)}</div>
     </section>` : null}
     <section class="section">
       <h2 class="section-title"><${Icon} name="hash" size=${18}/> Trending tags</h2>
       <div class="trend-list">${tags.map(([t, n], i) => html`<a class="trend-row" href=${'#/explore?q=' + encodeURIComponent('#' + t)}>
-        <span class="trend-num">${i + 1}</span><span class="trend-main"><span class="trend-tag">#${t}</span><span class="muted small-text">${n} ${n === 1 ? 'post' : 'posts'}</span></span><${Icon} name="chevronRight" size=${18}/></a>`)}</div>
+        <span class="trend-num">${i + 1}</span><span class="trend-main"><span class="trend-tag">${raw('#' + t)}</span><span class="muted small-text">${tt(n === 1 ? '{n} post' : '{n} posts', { n })}</span></span><${Icon} name="chevronRight" size=${18}/></a>`)}</div>
     </section>
     <section class="section">
       <div class="section-head"><h2 class="section-title"><${Icon} name="flame" size=${18}/> Hot threads</h2><a class="link small-text" href="#/threads?tab=hot">More</a></div>
@@ -86,7 +86,7 @@ function Discover({ recent, clearRecent }) {
     </section>
     <section class="section">
       <div class="section-head"><h2 class="section-title"><${Icon} name="users" size=${18}/> Popular clubs</h2><a class="link small-text" href="#/clubs">All clubs</a></div>
-      <div class="mini-clubs">${clubs.map((c) => html`<a class="mini-club" href=${'#/c/' + c.slug} style=${{ '--club': c.color }}><${ClubIcon} club=${c} size=${40}/><span><strong>${c.name}</strong><span class="muted small-text">${compact(memberCount(c))} members</span></span></a>`)}</div>
+      <div class="mini-clubs">${clubs.map((c) => html`<a class="mini-club" href=${'#/c/' + c.slug} style=${{ '--club': c.color }}><${ClubIcon} club=${c} size=${40}/><span><strong>${raw(c.name)}</strong><span class="muted small-text">${tt('{n} members', { n: compact(memberCount(c)) })}</span></span></a>`)}</div>
     </section>
   </div>`;
 }
@@ -94,13 +94,13 @@ function Discover({ recent, clearRecent }) {
 function Results({ res, tab, q, nsfwOk }) {
   const threads = res.threads.filter(nsfwOk);
   const none = !res.posts.length && !threads.length && !res.users.length && !res.clubs.length;
-  if (none) return html`<${Empty} mood="sad" title=${`No results for “${q}”`} body="Try a different word, or check the spelling."/>`;
+  if (none) return html`<${Empty} mood="sad" title=${tt('No results for “{q}”', { q })} body="Try a different word, or check the spelling."/>`;
   if (tab === 'posts') return html`<${InfiniteList} items=${res.posts.map((p) => ({ key: p.id, postId: p.id }))} cacheKey=${'s-posts-' + q} render=${(it) => html`<${PostCard} key=${it.key} postId=${it.postId}/>`} empty=${html`<${Empty} title="No posts match"/>`}/>`;
   if (tab === 'threads') return threads.length ? html`<div class="tcards">${threads.map((t) => html`<${ThreadCard} key=${t.id} t=${t} showBoard/>`)}</div>` : html`<${Empty} title="No threads match"/>`;
   if (tab === 'people') return res.users.length ? html`<div class="list">${res.users.map((u) => html`<${UserRow} key=${u.id} user=${u}/>`)}</div>` : html`<${Empty} title="No people match"/>`;
   if (tab === 'clubs') return res.clubs.length || res.boards.length ? html`<div class="mini-clubs pad">
-      ${res.clubs.map((c) => html`<a class="mini-club" href=${'#/c/' + c.slug} style=${{ '--club': c.color }}><${ClubIcon} club=${c} size=${40}/><span><strong>${c.name}</strong><span class="muted small-text">Club · ${compact(memberCount(c))} members</span></span></a>`)}
-      ${res.boards.map((b) => html`<a class="mini-club" href=${'#/b/' + b.slug} style=${{ '--club': b.color }}><span class="club-icon" style=${{ background: b.color, width: 40, height: 40, fontSize: '20px' }}>${b.icon}</span><span><strong>${b.name}</strong><span class="muted small-text">Board</span></span></a>`)}
+      ${res.clubs.map((c) => html`<a class="mini-club" href=${'#/c/' + c.slug} style=${{ '--club': c.color }}><${ClubIcon} club=${c} size=${40}/><span><strong>${raw(c.name)}</strong><span class="muted small-text">${tt('Club · {n} members', { n: compact(memberCount(c)) })}</span></span></a>`)}
+      ${res.boards.map((b) => html`<a class="mini-club" href=${'#/b/' + b.slug} style=${{ '--club': b.color }}><${Pic} item=${b} size=${40}/><span><strong>${b.name}</strong><span class="muted small-text">Board</span></span></a>`)}
     </div>` : html`<${Empty} title="No clubs match"/>`;
   return html`<div>
     ${res.users.length ? html`<section class="section"><div class="section-head"><h2 class="section-title">People</h2>${res.users.length > 3 ? html`<button class="link-btn small-text" onClick=${() => setQuery({ tab: 'people' })}>View all</button>` : null}</div>
@@ -114,17 +114,17 @@ function Results({ res, tab, q, nsfwOk }) {
 
 // ------------------------------------------------------------ notifications ---
 const N_META = {
-  like: { icon: 'heart', cls: 'like', text: 'liked your post' },
-  repost: { icon: 'repost', cls: 'repost', text: 'reposted your post' },
-  reply: { icon: 'reply', cls: 'accent', text: 'replied to your post' },
-  quote: { icon: 'quote', cls: 'accent', text: 'quoted your post' },
-  mention: { icon: 'at', cls: 'accent', text: 'mentioned you' },
-  follow: { icon: 'userPlus', cls: 'accent', text: 'followed you' },
-  comment: { icon: 'reply', cls: 'accent', text: 'commented on your thread' },
-  comment_reply: { icon: 'reply', cls: 'accent', text: 'replied to your comment' },
-  thread_vote: { icon: 'up', cls: 'up', text: 'upvoted your thread' },
-  club_join: { icon: 'users', cls: 'accent', text: 'joined your club' },
-  board_sub: { icon: 'bell', cls: 'accent', text: 'subscribed to your board' },
+  like: { icon: 'heart', cls: 'like', text: '{who} liked your post' },
+  repost: { icon: 'repost', cls: 'repost', text: '{who} reposted your post' },
+  reply: { icon: 'reply', cls: 'accent', text: '{who} replied to your post' },
+  quote: { icon: 'quote', cls: 'accent', text: '{who} quoted your post' },
+  mention: { icon: 'at', cls: 'accent', text: '{who} mentioned you' },
+  follow: { icon: 'userPlus', cls: 'accent', text: '{who} followed you' },
+  comment: { icon: 'reply', cls: 'accent', text: '{who} commented on your thread' },
+  comment_reply: { icon: 'reply', cls: 'accent', text: '{who} replied to your comment' },
+  thread_vote: { icon: 'up', cls: 'up', text: '{who} upvoted your thread' },
+  club_join: { icon: 'users', cls: 'accent', text: '{who} joined your club' },
+  board_sub: { icon: 'bell', cls: 'accent', text: '{who} subscribed to your board' },
 };
 
 function groupNotifs(list) {
@@ -143,7 +143,7 @@ function groupNotifs(list) {
 }
 
 function targetInfo(n) {
-  if (n.kind === 'post') { const p = getPost(n.target); return p ? { href: '#/post/' + p.id, snippet: p.text || (p.media?.length ? 'Photo' : '') } : null; }
+  if (n.kind === 'post') { const p = getPost(n.target); return p ? { href: '#/post/' + p.id, snippet: p.text || (p.media?.length ? tt('Photo') : '') } : null; }
   if (n.kind === 'thread') { const t = getThread(n.target); if (!t) return null; const c = n.extra ? state.db.comments[n.extra] : null; return { href: threadHref(t) + (c ? '' : ''), snippet: c ? c.body : t.title, sub: c ? t.title : null }; }
   if (n.kind === 'club') { const c = getClub(n.target); return c ? { href: '#/c/' + c.slug, snippet: c.name } : null; }
   if (n.kind === 'board') { const b = getBoard(n.target); return b ? { href: '#/b/' + b.slug, snippet: b.name } : null; }
@@ -159,7 +159,7 @@ function NotifItem({ g }) {
   if (g.type === 'title') {
     const t = titleById(g.target);
     return html`<a class=${cx('notif', g.unread && 'unread')} href=${'#/u/' + me()?.handle}><span class="notif-icon gold"><${Icon} name="award" size=${22}/></span>
-      <div class="notif-main"><strong>New title unlocked: ${t?.name}</strong><p class="muted">${t?.desc}. Wear it from Edit profile → Title.</p></div></a>`;
+      <div class="notif-main"><strong>${tt('New title unlocked: {name}', { name: tt(t?.name || '') })}</strong><p class="muted">${tt('{desc}. Wear it from Edit profile → Title.', { desc: tt(t?.desc || '') })}</p></div></a>`;
   }
   const meta = N_META[g.type];
   if (!meta) return null;
@@ -173,8 +173,8 @@ function NotifItem({ g }) {
     <span class=${'notif-icon ' + meta.cls}><${Icon} name=${meta.icon} size=${22} filled=${g.type === 'like'}/></span>
     <div class="notif-main">
       <div class="notif-avatars">${users.slice(0, 6).map((u) => html`<${Avatar} user=${u} size=${30} link=${false}/>`)}</div>
-      <p><strong>${first.name}</strong>${others ? ` and ${others} ${others === 1 ? 'other' : 'others'}` : ''} ${meta.text} <span class="muted">· <${Time} ts=${g.at}/></span></p>
-      ${info?.snippet ? html`<p class="notif-snippet">${info.snippet.length > 140 ? info.snippet.slice(0, 140) + '…' : info.snippet}</p>` : null}
+      <p>${tx(meta.text, { who: others ? tx(others === 1 ? '{name} and 1 other' : '{name} and {n} others', { name: html`<strong>${raw(first.name)}</strong>`, n: others }) : tx('{name}', { name: html`<strong>${raw(first.name)}</strong>` }) })} <span class="muted">· <${Time} ts=${g.at}/></span></p>
+      ${info?.snippet ? html`<p class="notif-snippet">${raw(info.snippet.length > 140 ? info.snippet.slice(0, 140) + '…' : info.snippet)}</p>` : null}
     </div>
   </a>`;
 }
@@ -214,8 +214,8 @@ export function BookmarksPage() {
   const posts = u.bookmarks.filter((b) => b.k === 'post' && getPost(b.id) && !getPost(b.id).deleted).map((b) => ({ key: b.id, postId: b.id }));
   const threads = u.bookmarks.filter((b) => b.k === 'thread' && getThread(b.id)).map((b) => getThread(b.id));
   return html`<div>
-    <${PageHeader} title="Bookmarks" sub=${'@' + u.handle}>
-      <${Tabs} tabs=${[{ id: 'posts', label: `Posts${posts.length ? ' · ' + posts.length : ''}` }, { id: 'threads', label: `Threads${threads.length ? ' · ' + threads.length : ''}` }]} active=${tab} onChange=${(t) => setQuery({ tab: t === 'posts' ? '' : t })}/>
+    <${PageHeader} title="Bookmarks" sub=${raw('@' + u.handle)}>
+      <${Tabs} tabs=${[{ id: 'posts', label: tt('Posts') + (posts.length ? ' · ' + posts.length : '') }, { id: 'threads', label: tt('Threads') + (threads.length ? ' · ' + threads.length : '') }]} active=${tab} onChange=${(t) => setQuery({ tab: t === 'posts' ? '' : t })}/>
     </${PageHeader}>
     ${tab === 'posts'
       ? html`<${InfiniteList} items=${posts} cacheKey="bm-posts" render=${(it) => html`<${PostCard} key=${it.key} postId=${it.postId}/>`}

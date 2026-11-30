@@ -148,16 +148,24 @@ export function toNotif(r) {
   return { id: r.id, to: r.recipient, from: r.actor, type: r.type, kind: r.kind, target: r.target, extra: r.extra, read: r.read, at: ts(r.created_at) };
 }
 
+// Board/club pictures: a preset key, or an image from our own storage bucket.
+export function safeImage(v) {
+  if (typeof v !== 'string') return null;
+  if (/^preset:[a-z0-9-]{1,30}$/.test(v)) return v;
+  return v.startsWith(MEDIA_PREFIX) ? v : null;
+}
+
 function toBoard(r) {
   return {
     id: r.id, slug: r.slug, name: r.name, description: r.description, icon: r.icon, color: r.color, ownerId: r.owner_id,
+    image: safeImage(r.image), postPolicy: r.post_policy || 'everyone',
     allowUserCategories: r.allow_user_categories, bestThreshold: r.best_threshold, nextNo: r.next_no, createdAt: ts(r.created_at),
     categories: [], subscribers: {},
   };
 }
 
 function toClub(r) {
-  return { id: r.id, slug: r.slug, name: r.name, description: r.description, icon: r.icon, color: r.color, rules: r.rules, ownerId: r.owner_id, createdAt: ts(r.created_at), members: {} };
+  return { id: r.id, slug: r.slug, name: r.name, description: r.description, icon: r.icon, color: r.color, image: safeImage(r.image), rules: r.rules, ownerId: r.owner_id, createdAt: ts(r.created_at), members: {} };
 }
 
 // Everything the UI needs, in one go. Fine for a young community; the

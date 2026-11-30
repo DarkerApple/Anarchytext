@@ -1,6 +1,6 @@
-import { html, useState, useRef } from '../lib.js';
+import { html, raw, useState, useRef } from '../lib.js';
 import { Icon } from '../icons.js';
-import { Avatar, Banner, Field, Tabs, Toggle, cx, TitlePill } from './common.js';
+import { Avatar, Banner, Field, Tabs, Toggle, cx, TitlePill, Pic } from './common.js';
 import { Creature, AVATAR_PARTS, PART_LABELS, randomAvatar } from '../avatar.js';
 import { BANNERS, ACCENT_SWATCHES } from '../themes.js';
 import { TITLES, TITLE_COLORS } from '../titles.js';
@@ -8,7 +8,7 @@ import { me, updateProfile, setTitle, addMedia, userStats, userClubs, mediaSrc, 
 import { closeLayer, toast, errorToast } from '../ui.js';
 import { readFileAsDataURL, safeUrl } from '../utils.js';
 
-async function cropSquare(file, size = 400) {
+export async function cropSquare(file, size = 400) {
   const src = await readFileAsDataURL(file);
   const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('Could not read that image')); i.src = src; });
   const s = Math.min(img.naturalWidth, img.naturalHeight);
@@ -171,7 +171,7 @@ export function ProfileEditor({ layerId, initialTab = 'profile' }) {
           <span class="field-hint">Its badge appears next to your name.</span>
           ${clubs.length ? html`<div class="club-pick">
             <button type="button" class=${cx('chip', !form.featuredClub && 'on')} onClick=${() => set({ featuredClub: null })}>None</button>
-            ${clubs.map((c) => html`<button type="button" class=${cx('chip', form.featuredClub === c.id && 'on')} onClick=${() => set({ featuredClub: c.id })}>${c.icon} ${c.name}</button>`)}
+            ${clubs.map((c) => html`<button type="button" class=${cx('chip', form.featuredClub === c.id && 'on')} onClick=${() => set({ featuredClub: c.id })}><${Pic} item=${c} size=${18}/> ${raw(c.name)}</button>`)}
           </div>` : html`<p class="muted small-text">Join a club first. <a class="link" href="#/clubs">Browse clubs</a></p>`}
         </div>` : null}
     </div>

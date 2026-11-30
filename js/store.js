@@ -3,7 +3,7 @@
 import { useEffect, useReducer } from './lib.js';
 import * as storage from './storage.js';
 import { uid, extractMentions, extractTags, normalizeTag, slugify, HANDLE_RE, MIN, HOUR, DAY, hashString, mulberry32, shuffle, debounce } from './utils.js';
-import { buildSeed, SEED_VERSION } from './seed.js';
+import { buildSeed, SEED_VERSION, SEED_IMAGES } from './seed.js';
 import { TITLES, titleById } from './titles.js';
 import { DEFAULT_APPEARANCE } from './themes.js';
 import { randomAvatar } from './avatar.js';
@@ -249,6 +249,8 @@ function migrate(db) {
   db.demoQueue = db.demoQueue || [];
   db.clubs = db.clubs || {};
   db.boards = db.boards || {};
+  // Older demo data predates board and club artwork.
+  for (const [id, img] of Object.entries(SEED_IMAGES)) { const x = db.boards[id] || db.clubs[id]; if (x && !x.image) x.image = img; }
   db.threads = db.threads || {};
   db.comments = db.comments || {};
   for (const u of Object.values(db.users)) {
@@ -356,6 +358,8 @@ export const categoryOf = (board, catId) => board?.categories.find((c) => c.id =
 export const isAdmin = () => !!me()?.isAdmin;
 export const isBoardManager = (b) => !!(b && state.uid && (b.ownerId === state.uid || isAdmin()));
 export const isClubManager = (c) => !!(c && state.uid && (c.ownerId === state.uid || isAdmin()));
+// Some boards (like Announcements) only let their managers start threads.
+export const canStartThread = (b) => !!(b && state.uid && ((b.postPolicy || 'everyone') === 'everyone' || isBoardManager(b)));
 
 export function prefs() {
   return me()?.prefs || defaultPrefs();
@@ -957,7 +961,7 @@ export function validateSlug(slug, kind, exceptId) {
   return null;
 }
 
-export async function createBoard({ name, slug, description, icon, color, categories }) {
+export async function createBoard({ name, slug, description, icon, color, categories, image = null }) {
   const u = requireMe();
   name = name.trim();
   if (name.length < 2) throw new ActionError('Board name is too short');
@@ -967,12 +971,13 @@ export async function createBoard({ name, slug, description, icon, color, catego
   const id = newId('b');
   const board = {
     id, slug, name: name.slice(0, 40), description: (description || '').trim().slice(0, 200), icon: icon || '💬', color: color || '#f6a5c0',
+    image, postPolicy: 'everyone',
     ownerId: u.id, categories: makeCategories(categories?.length ? categories : DEFAULT_CATEGORIES),
     allowUserCategories: true, bestThreshold: 10, createdAt: Date.now(), subscribers: { [u.id]: Date.now() }, nextNo: 1,
   };
   if (REMOTE) {
     await push(async () => {
-      await R.W.insert('boards', { id, slug, name: board.name, description: board.description, icon: board.icon, color: board.color, owner_id: u.id });
+      await R.W.insert('boards', { id, slug, name: board.name, description: board.description, icon: board.icon, color: board.color, image, owner_id: u.id });
       await R.W.insert('categories', board.categories.map((c, i) => ({ id: c.id, board_id: id, name: c.name, color: c.color, position: i, created_by: u.id })));
       await R.W.insert('board_subs', { board_id: id, user_id: u.id });
     }, { silent: true }).catch((e) => { resync(); throw new ActionError(R.friendly(e)); });
@@ -1000,7 +1005,7 @@ export function updateBoard(boardId, patch) {
   if (patch.name !== undefined && patch.name.trim().length < 2) throw new ActionError('Board name is too short');
   Object.assign(b, patch);
   commit();
-  const cols = { name: 'name', description: 'description', icon: 'icon', color: 'color', slug: 'slug', allowUserCategories: 'allow_user_categories', bestThreshold: 'best_threshold' };
+  const cols = { name: 'name', description: 'description', icon: 'icon', color: 'color', image: 'image', slug: 'slug', allowUserCategories: 'allow_user_categories', bestThreshold: 'best_threshold', postPolicy: 'post_policy' };
   const row = {};
   for (const [k, c] of Object.entries(cols)) if (k in patch) row[c] = patch[k];
   push(() => R.W.update('boards', row, { id: boardId }));
@@ -1101,6 +1106,7 @@ export async function createThread({ boardId, title, body, media = [], categoryI
   const u = requireMe();
   const b = state.db.boards[boardId];
   if (!b) throw new ActionError('Pick a board');
+  if (!canStartThread(b)) throw new ActionError('Only the board managers can start threads here');
   title = title.trim();
   body = body.trim();
   if (title.length < 2) throw new ActionError('Add a title');
@@ -1275,7 +1281,7 @@ export function hotThreads(limit = 10, since = 7 * DAY) {
 }
 
 // --------------------------------------------------------------- clubs ---
-export async function createClub({ name, slug, description, icon, color, rules }) {
+export async function createClub({ name, slug, description, icon, color, rules, image = null }) {
   const u = requireMe();
   name = name.trim();
   if (name.length < 2) throw new ActionError('Club name is too short');
@@ -1285,11 +1291,11 @@ export async function createClub({ name, slug, description, icon, color, rules }
   const id = newId('cl');
   const club = {
     id, slug, name: name.slice(0, 40), description: (description || '').trim().slice(0, 200), icon: icon || '🌷', color: color || '#ffb3c7',
-    rules: (rules || '').trim().slice(0, 600), ownerId: u.id, members: { [u.id]: Date.now() }, createdAt: Date.now(),
+    image, rules: (rules || '').trim().slice(0, 600), ownerId: u.id, members: { [u.id]: Date.now() }, createdAt: Date.now(),
   };
   if (REMOTE) {
     await push(async () => {
-      await R.W.insert('clubs', { id, slug, name: club.name, description: club.description, icon: club.icon, color: club.color, rules: club.rules, owner_id: u.id });
+      await R.W.insert('clubs', { id, slug, name: club.name, description: club.description, icon: club.icon, color: club.color, image, rules: club.rules, owner_id: u.id });
       await R.W.insert('club_members', { club_id: id, user_id: u.id });
     }, { silent: true }).catch((e) => { resync(); throw new ActionError(R.friendly(e)); });
   }
@@ -1311,7 +1317,7 @@ export function updateClub(id, patch) {
   Object.assign(c, patch);
   commit();
   const row = {};
-  for (const k of ['slug', 'name', 'description', 'rules', 'icon', 'color']) if (k in patch) row[k] = patch[k];
+  for (const k of ['slug', 'name', 'description', 'rules', 'icon', 'color', 'image']) if (k in patch) row[k] = patch[k];
   push(() => R.W.update('clubs', row, { id }));
 }
 

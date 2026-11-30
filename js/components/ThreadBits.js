@@ -1,6 +1,6 @@
-import { html, useState, useRef } from '../lib.js';
+import { html, raw, t as tt, tx, useState, useRef } from '../lib.js';
 import { Icon } from '../icons.js';
-import { Avatar, UserName, RichText, Time, cx, withAuth, CategoryChip, AnimatedCount, TitlePill } from './common.js';
+import { Avatar, UserName, RichText, Time, cx, withAuth, CategoryChip, AnimatedCount, TitlePill, Pic } from './common.js';
 import {
   me, getUser, getBoard, categoryOf, voteTally, myVote, voteThread, voteComment, commentCount, isBest,
   addComment, deleteComment, prefs, displayTitle, mediaSrc, threadComments, COMMENT_LIMIT, isHiddenFor, isBoardManager,
@@ -28,24 +28,24 @@ export function ThreadRow({ t, current, showBoard }) {
   const best = isBest(t);
   return html`<a class=${cx('trow', current && 'current', t.notice && 'notice')} href=${threadHref(t)}>
     <span class="tc-no">${t.notice ? html`<span class="notice-tag">Notice</span>` : current ? html`<${Icon} name="chevronRight" size=${14}/>` : t.no}</span>
-    <span class="tc-cat">${showBoard ? html`<span class="board-tag">${b.icon} ${b.name}</span>` : html`<${CategoryChip} cat=${cat} small/>`}</span>
+    <span class="tc-cat">${showBoard ? html`<span class="board-tag"><${Pic} item=${b} size=${14}/>${b.name}</span>` : html`<${CategoryChip} cat=${cat} small/>`}</span>
     <span class="tc-title">
       <span class="tc-title-inner">
-        <span class="tc-cat-inline">${showBoard ? html`<span class="board-tag">${b.icon} ${b.name}</span>` : html`<${CategoryChip} cat=${cat} small/>`}</span>
+        <span class="tc-cat-inline">${showBoard ? html`<span class="board-tag"><${Pic} item=${b} size=${14}/>${b.name}</span>` : html`<${CategoryChip} cat=${cat} small/>`}</span>
         ${best ? html`<span class="best-tag" title="Best thread"><${Icon} name="star" size=${12} filled/></span>` : null}
         ${t.nsfw ? html`<span class="nsfw-tag">NSFW</span>` : null}
-        <span class=${cx('tc-title-text', nsfwHidden && 'nsfw-blur')}>${t.title}</span>
+        <span class=${cx('tc-title-text', nsfwHidden && 'nsfw-blur')}>${raw(t.title)}</span>
         ${t.media?.length ? html`<${Icon} name="image" size=${14} class="tc-img"/>` : null}
         ${n ? html`<span class="tc-comments">[${n}]</span>` : null}
         ${isNew(t) ? html`<span class="new-tag">N</span>` : null}
       </span>
     </span>
-    <span class="tc-author"><span class="tc-author-name">${a?.name || 'Unknown'}</span></span>
+    <span class="tc-author"><span class="tc-author-name">${a ? raw(a.name) : 'Unknown'}</span></span>
     <span class="tc-date">${boardDate(t.createdAt)}</span>
     <span class="tc-views">${compact(t.views || 0)}</span>
     <span class=${cx('tc-votes', up - down >= 10 && 'hot')}>${compact(up)}</span>
     <span class="tc-meta-mobile">
-      <span>${a?.name}</span><span>${boardDate(t.createdAt)}</span>
+      <span>${raw(a?.name)}</span><span>${boardDate(t.createdAt)}</span>
       <span><${Icon} name="eye" size=${12}/> ${compact(t.views || 0)}</span>
       <span><${Icon} name="up" size=${12}/> ${compact(up)}</span>
     </span>
@@ -72,15 +72,15 @@ export function ThreadCard({ t, showBoard }) {
     <div class="tcard-main">
       <div class="tcard-top">
         ${t.notice ? html`<span class="notice-tag">Notice</span>` : null}
-        ${showBoard ? html`<span class="board-tag">${b.icon} ${b.name}</span>` : null}
+        ${showBoard ? html`<span class="board-tag"><${Pic} item=${b} size=${14}/>${b.name}</span>` : null}
         <${CategoryChip} cat=${cat} small/>
         ${isBest(t) ? html`<span class="best-tag"><${Icon} name="star" size=${12} filled/> Best</span>` : null}
         ${t.nsfw ? html`<span class="nsfw-tag">NSFW</span>` : null}
       </div>
-      <h3 class=${cx('tcard-title', blur && 'nsfw-blur')}>${t.title}</h3>
-      ${t.body ? html`<p class=${cx('tcard-body', blur && 'nsfw-blur')}>${t.body.slice(0, 160)}</p>` : null}
+      <h3 class=${cx('tcard-title', blur && 'nsfw-blur')}>${raw(t.title)}</h3>
+      ${t.body ? html`<p class=${cx('tcard-body', blur && 'nsfw-blur')}>${raw(t.body.slice(0, 160))}</p>` : null}
       <div class="tcard-meta">
-        <${Avatar} user=${a} size=${20} link=${false}/><span>${a?.name}</span><span>·</span><${Time} ts=${t.createdAt}/>
+        <${Avatar} user=${a} size=${20} link=${false}/><span>${raw(a?.name)}</span><span>·</span><${Time} ts=${t.createdAt}/>
         <span class="tcard-stats"><span><${Icon} name="up" size=${14}/> ${compact(up - down)}</span><span><${Icon} name="reply" size=${14}/> ${n}</span><span><${Icon} name="eye" size=${14}/> ${compact(t.views || 0)}</span></span>
       </div>
     </div>
@@ -113,17 +113,15 @@ export function VoteBox({ t }) {
     const next = voteThread(t.id, dir);
     if (next) { haptic(); setPop(dir + ':' + Date.now()); }
   }, 'vote on threads');
+  const btn = (dir, cls, icon, label, n) => html`<button class=${cx('vote-pill', cls, mine === dir && 'on', pop?.startsWith(dir + ':') && 'pop')}
+    key=${cls + (pop?.startsWith(dir + ':') ? pop : '')} onClick=${() => vote(dir)} aria-pressed=${mine === dir} aria-label=${label} title=${label}>
+    <span class="vote-icon"><${Icon} name=${icon} size=${18} filled=${mine === dir}/></span>
+    <span class="vote-num"><${AnimatedCount} value=${n} hideZero=${false}/></span>
+    <span class="vote-label">${label}</span>
+  </button>`;
   return html`<div class="votebox" role="group" aria-label="Vote">
-    <button class=${cx('vote-big up', mine === 1 && 'on', pop?.startsWith('1:') && 'pop')} key=${'u' + (pop?.startsWith('1:') ? pop : '')} onClick=${() => vote(1)} aria-pressed=${mine === 1}>
-      <span class="vote-icon"><${Icon} name="up" size=${26} filled=${mine === 1}/></span>
-      <span class="vote-num"><${AnimatedCount} value=${up} hideZero=${false}/></span>
-      <span class="vote-label">Upvote</span>
-    </button>
-    <button class=${cx('vote-big down', mine === -1 && 'on', pop?.startsWith('-1:') && 'pop')} key=${'d' + (pop?.startsWith('-1:') ? pop : '')} onClick=${() => vote(-1)} aria-pressed=${mine === -1}>
-      <span class="vote-icon"><${Icon} name="down" size=${26} filled=${mine === -1}/></span>
-      <span class="vote-num"><${AnimatedCount} value=${down} hideZero=${false}/></span>
-      <span class="vote-label">Downvote</span>
-    </button>
+    ${btn(1, 'up', 'up', 'Upvote', up)}
+    ${btn(-1, 'down', 'down', 'Downvote', down)}
   </div>`;
 }
 
@@ -168,7 +166,7 @@ export function CommentBox({ threadId, parentId, onDone, autoFocus, placeholder 
       <${MentionTextarea} value=${text} setValue=${setText} placeholder=${placeholder || 'Add a comment…'} minRows=${parentId ? 1 : 2} maxLength=${COMMENT_LIMIT}
         onSubmit=${submit} autoFocus=${autoFocus} aria-label="Comment" class="comment-input"/>
       <div class="comment-box-foot">
-        <span class="muted small-text">${text.length > COMMENT_LIMIT * 0.8 ? `${text.length}/${COMMENT_LIMIT}` : html`<kbd>Ctrl</kbd> + <kbd>Enter</kbd> to send`}</span>
+        <span class="muted small-text">${text.length > COMMENT_LIMIT * 0.8 ? `${text.length}/${COMMENT_LIMIT}` : tx('{keys} to send', { keys: html`<kbd>Ctrl</kbd> + <kbd>Enter</kbd>` })}</span>
         <div class="row-gap">
           ${parentId ? html`<button class="btn btn-ghost btn-sm" onClick=${() => onDone && onDone(null)}>Cancel</button>` : null}
           <button class="btn btn-primary btn-sm" disabled=${!text.trim() || busy} onClick=${submit}>${parentId ? 'Reply' : 'Comment'}</button>
@@ -197,7 +195,7 @@ export function CommentItem({ c, thread, board, replying, setReplying }) {
     <${Avatar} user=${a} size=${c.parentId ? 28 : 34}/>
     <div class="comment-main">
       <div class="comment-head">
-        <a href=${'#/u/' + a?.handle} class="comment-name">${a?.name}</a>
+        <a href=${'#/u/' + a?.handle} class="comment-name">${raw(a?.name)}</a>
         ${t ? html`<${TitlePill} title=${t} small/>` : null}
         ${isOp ? html`<span class="op-tag">OP</span>` : null}
         ${a && board.ownerId === a.id ? html`<span class="mod-tag" title="Board manager"><${Icon} name="crown" size=${12}/></span>` : null}
@@ -239,7 +237,7 @@ export function CommentSection({ thread, board }) {
         <${CommentItem} c=${c} thread=${thread} board=${board} replying=${replying} setReplying=${setReplying}/>
         ${kids(c.id).map((k) => html`<${CommentItem} key=${k.id} c=${k} thread=${thread} board=${board} replying=${replying} setReplying=${setReplying}/>`)}
         ${replying && (replying === c.id || kids(c.id).some((k) => k.id === replying)) ? html`<div class="reply-box">
-          <${CommentBox} threadId=${thread.id} parentId=${replying} autoFocus placeholder=${'Reply to ' + (getUser(all.find((x) => x.id === replying)?.authorId)?.name || '') + '…'}
+          <${CommentBox} threadId=${thread.id} parentId=${replying} autoFocus placeholder=${tt('Reply to {name}…', { name: getUser(all.find((x) => x.id === replying)?.authorId)?.name || '' })}
             onDone=${() => setReplying(null)}/>
         </div>` : null}
       </div>`)}
@@ -256,13 +254,13 @@ export function TagInput({ tags, setTags, max = 10, suggestions = [] }) {
     if (!parts.length) return;
     const next = [...tags];
     for (const p of parts) if (!next.includes(p) && next.length < max) next.push(p);
-    if (next.length >= max && parts.length) toast(`Up to ${max} tags`, { icon: 'tag' });
+    if (next.length >= max && parts.length) toast(tt('Up to {n} tags', { n: max }), { icon: 'tag' });
     setTags(next);
     setV('');
   };
   const sug = v.trim() ? suggestions.filter((s) => s.startsWith(normalizeTag(v)) && !tags.includes(s)).slice(0, 5) : [];
   return html`<div class="tag-input" onClick=${() => ref.current && ref.current.focus()}>
-    ${tags.map((t) => html`<span class="tag-chip">#${t}<button type="button" aria-label=${'Remove tag ' + t} onClick=${(e) => { e.stopPropagation(); setTags(tags.filter((x) => x !== t)); }}><${Icon} name="x" size=${12}/></button></span>`)}
+    ${tags.map((t) => html`<span class="tag-chip">${raw('#' + t)}<button type="button" aria-label=${tt('Remove tag {tag}', { tag: t })} onClick=${(e) => { e.stopPropagation(); setTags(tags.filter((x) => x !== t)); }}><${Icon} name="x" size=${12}/></button></span>`)}
     <input ref=${ref} class="tag-field" value=${v} placeholder=${tags.length ? '' : 'Add tags (press Enter)'} disabled=${tags.length >= max}
       onInput=${(e) => { const val = e.currentTarget.value; if (/[,\s]$/.test(val)) add(val); else setV(val); }}
       onKeyDown=${(e) => {

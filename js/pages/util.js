@@ -1,7 +1,7 @@
-import { useEffect } from '../lib.js';
+import { useEffect, t } from '../lib.js';
 
 export function useTitle(title) {
   useEffect(() => {
-    document.title = title ? `${title} · Anarchytext` : 'Anarchytext';
+    document.title = title ? `${t(title)} · Anarchytext` : 'Anarchytext';
   }, [title]);
 }

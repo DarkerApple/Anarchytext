@@ -1,7 +1,7 @@
 import { html, useEffect, useRef, useState, useLayoutEffect } from '../lib.js';
 import { Icon } from '../icons.js';
 import { useUI, closeLayer, dismissToast, updateLayer, ui } from '../ui.js';
-import { cx } from './common.js';
+import { cx, Pic } from './common.js';
 import { DrawerContent } from './Layout.js';
 
 const isMobile = () => window.matchMedia('(max-width: 699px)').matches;
@@ -144,7 +144,7 @@ function MenuLayer({ layer, top }) {
       ${mobile ? html`<div class="sheet-handle" aria-hidden="true"></div>` : null}
       ${layer.title ? html`<div class="menu-title">${layer.title}</div>` : null}
       ${layer.items.map((it) => it.divider ? html`<div class="menu-divider"></div>` : html`<button role="menuitem" class=${cx('menu-item', it.danger && 'danger')} onClick=${() => run(it)}>
-        ${it.emoji ? html`<span class="menu-emoji">${it.emoji}</span>` : it.icon ? html`<${Icon} name=${it.icon} size=${18}/>` : null}
+        ${it.pic ? html`<${Pic} item=${it.pic} size=${20}/>` : it.emoji ? html`<span class="menu-emoji">${it.emoji}</span>` : it.icon ? html`<${Icon} name=${it.icon} size=${18}/>` : null}
         <span class="menu-label">${it.label}</span>
         ${it.checked ? html`<${Icon} name="check" size=${18} class="menu-check"/>` : null}
       </button>`)}

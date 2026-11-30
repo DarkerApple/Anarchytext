@@ -1,4 +1,5 @@
-import { html, render, useEffect, useState } from './lib.js';
+import { html, render, useEffect, useState, t } from './lib.js';
+import { initLanguage, onLangChange, getLang } from './i18n.js';
 import { init, useStore, state, me, onError, onTitleUnlocked, setTitle, flushSave, saveAppearance } from './store.js';
 import { useRoute, startRouter, navigate } from './router.js';
 import { applyAppearance, loadDeviceAppearance, watchSystemChanges, DEFAULT_APPEARANCE } from './themes.js';
@@ -70,8 +71,9 @@ function App() {
   // Each account carries its own look.
   useEffect(() => {
     const u = me();
-    if (u && u.appearance) applyAppearance(u.appearance);
-    else if (u && !u.appearance) saveAppearance(loadDeviceAppearance());
+    if (!u) return;
+    if (u.appearance?.customized) applyAppearance(u.appearance);
+    else if (loadDeviceAppearance().customized) saveAppearance(loadDeviceAppearance());
   }, [uid]);
 
   if (!state.ready) return html`<${Splash}/>`;
@@ -90,6 +92,13 @@ function App() {
     <${Fab}/>
     <${PullToRefresh}/>
     <${Overlays}/>`;
+}
+
+// Remounts the app when the language changes so every label is redrawn.
+function Root() {
+  const [lang, setLang] = useState(getLang());
+  useEffect(() => onLangChange((l) => setLang(l)), []);
+  return html`<${App} key=${lang}/>`;
 }
 
 // ---- keyboard shortcuts ----
@@ -139,16 +148,21 @@ async function boot() {
   if (!location.hash) history.replaceState(history.state, '', location.pathname + location.search + '#/');
   startRouter();
   setDrawerOpener(() => openDrawer());
+  await initLanguage();
   const root = document.getElementById('app');
   root.textContent = '';
-  render(html`<${App}/>`, root);
+  render(html`<${Root}/>`, root);
   onError((msg) => toast(msg, { kind: 'error', icon: 'alert' }));
-  onTitleUnlocked((t) => toast(`Title unlocked: ${t.name}`, { icon: 'award', action: 'Wear it', onAction: () => { setTitle({ kind: 'badge', id: t.id }); toast(`You’re now “${t.name}”`, { icon: 'award' }); } }));
+  onTitleUnlocked((ti) => toast(t('Title unlocked: {name}', { name: t(ti.name) }), { icon: 'award', action: 'Wear it', onAction: () => { setTitle({ kind: 'badge', id: ti.id }); toast(t('You’re now “{name}”', { name: t(ti.name) }), { icon: 'award' }); } }));
   try {
     await init();
   } catch (e) {
     console.error(e);
-    root.innerHTML = '<div class="boot-error"><h1>Can’t reach Anarchytext</h1><p>Check your internet connection and try again.</p><p><button class="btn btn-primary" onclick="location.reload()">Try again</button></p></div>';
+    render(null, root);
+    root.innerHTML = '<div class="boot-error"><h1></h1><p></p><p><button class="btn btn-primary" onclick="location.reload()"></button></p></div>';
+    root.querySelector('h1').textContent = t('Can’t reach Anarchytext');
+    root.querySelector('p').textContent = t('Check your internet connection and try again.');
+    root.querySelector('button').textContent = t('Try again');
     return;
   }
   // Start page preference for fresh visits.

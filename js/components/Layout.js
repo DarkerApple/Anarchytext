@@ -1,6 +1,6 @@
-import { html, useState, useEffect } from '../lib.js';
-import { Icon, Logo } from '../icons.js';
-import { Avatar, UserName, cx, FollowButton } from './common.js';
+import { html, raw, t as tt, useState, useEffect } from '../lib.js';
+import { Icon, Logo, Wordmark } from '../icons.js';
+import { Avatar, UserName, cx, FollowButton, Pic } from './common.js';
 import {
   me, unreadCount, sessionAccounts, switchAccount, logout, allTags, suggestedUsers, hotThreads, getBoard,
   commentCount, followerCount, followingCount, voteTally, saveAppearance, clubBySlug, isMember, REMOTE,
@@ -65,7 +65,7 @@ export function Sidebar() {
   return html`<aside class="sidebar">
     <div class="sidebar-inner">
       <a href="#/" class="brand" aria-label="Anarchytext home" onClick=${(e) => onNavClick(e, 'home', '#/')}>
-        <${Logo} size=${34}/><span class="brand-name">anarchytext</span>
+        <span class="brand-full"><${Wordmark} size=${32}/></span><span class="brand-mark"><${Logo} size=${34}/></span>
       </a>
       <nav class="side-nav" aria-label="Main">
         ${items.map((it) => html`<a href=${it.href} class=${cx('side-link', active === it.id && 'active')} aria-current=${active === it.id ? 'page' : undefined}
@@ -85,7 +85,7 @@ export function Sidebar() {
       <${ThemeQuickToggle}/>
       ${u ? html`<button class="account-chip" onClick=${(e) => accountMenu(e.currentTarget)} aria-label="Account menu">
         <${Avatar} user=${u} size=${40} link=${false}/>
-        <span class="account-chip-text"><span class="account-chip-name">${u.name}</span><span class="account-chip-handle">@${u.handle}</span></span>
+        <span class="account-chip-text"><span class="account-chip-name">${raw(u.name)}</span><span class="account-chip-handle">${raw('@' + u.handle)}</span></span>
         <${Icon} name="more" size=${18}/>
       </button>` : null}
     </div>
@@ -101,7 +101,7 @@ function ThemeQuickToggle() {
   const app = loadDeviceAppearance();
   const dark = resolveTheme(app).theme.dark;
   const flip = () => {
-    const next = { ...app, mode: dark ? 'light' : 'dark' };
+    const next = { ...app, mode: dark ? 'light' : 'dark', customized: true };
     applyAppearance(next);
     saveAppearance(next);
     toast(dark ? 'Light mode' : 'Dark mode', { icon: dark ? 'sun' : 'moon' });
@@ -115,9 +115,9 @@ export function accountMenu(anchor) {
   const u = me();
   const others = sessionAccounts().filter((a) => a.id !== u?.id);
   openMenu(anchor, [
-    ...others.map((a) => ({ label: `Switch to @${a.handle}`, icon: 'user', onClick: () => { switchAccount(a.id); toast(`Switched to @${a.handle}`, { icon: 'userCheck' }); } })),
+    ...others.map((a) => ({ label: tt('Switch to @{handle}', { handle: a.handle }), icon: 'user', onClick: () => { switchAccount(a.id); toast(tt('Switched to @{handle}', { handle: a.handle }), { icon: 'userCheck' }); } })),
     REMOTE ? null : { label: 'Add another account', icon: 'userPlus', onClick: () => navigate('#/login?add=1') },
-    { label: `Log out @${u.handle}`, icon: 'logout', onClick: () => { logout(); toast('Logged out', { icon: 'logout' }); navigate('#/', { replace: true }); } },
+    { label: tt('Log out @{handle}', { handle: u.handle }), icon: 'logout', onClick: () => { logout(); toast('Logged out', { icon: 'logout' }); navigate('#/', { replace: true }); } },
   ].filter(Boolean), { align: 'left' });
 }
 
@@ -173,16 +173,16 @@ export function DrawerContent({ layerId }) {
       <div class="drawer-head-row">
         <a href=${'#/u/' + u.handle}><${Avatar} user=${u} size=${48} link=${false}/></a>
         <div class="drawer-accounts">
-          ${others.map((a) => html`<button class="drawer-mini" onClick=${() => { switchAccount(a.id); closeLayer(layerId); toast(`Switched to @${a.handle}`, { icon: 'userCheck' }); }} aria-label=${'Switch to @' + a.handle}><${Avatar} user=${a} size=${30} link=${false}/></button>`)}
+          ${others.map((a) => html`<button class="drawer-mini" onClick=${() => { switchAccount(a.id); closeLayer(layerId); toast(tt('Switched to @{handle}', { handle: a.handle }), { icon: 'userCheck' }); }} aria-label=${tt('Switch to @{handle}', { handle: a.handle })}><${Avatar} user=${a} size=${30} link=${false}/></button>`)}
         </div>
       </div>
       <div class="drawer-name"><${UserName} user=${u} handle=${false} link=${false}/></div>
-      <div class="muted">@${u.handle}</div>
+      <div class="muted">${raw('@' + u.handle)}</div>
       <div class="drawer-follow">
         <a href=${'#/u/' + u.handle + '/following'}><strong>${compact(followingCount(u.id))}</strong> Following</a>
         <a href=${'#/u/' + u.handle + '/followers'}><strong>${compact(followerCount(u.id))}</strong> Followers</a>
       </div>
-    </div>` : html`<div class="drawer-head"><${Logo} size=${40}/><div class="drawer-name">Welcome!</div><div class="muted">Join to post, vote and make it yours.</div></div>`}
+    </div>` : html`<div class="drawer-head"><${Wordmark} size=${34}/><div class="drawer-name">Welcome!</div><div class="muted">Join to post, vote and make it yours.</div></div>`}
     <div class="drawer-links">
       ${u ? link('#/u/' + u.handle, 'user', 'Profile') : null}
       ${link('#/clubs', 'users', 'Clubs')}
@@ -190,7 +190,7 @@ export function DrawerContent({ layerId }) {
       ${link('#/threads', 'threads', 'Threads')}
       ${link('#/settings', 'settings', 'Settings')}
       ${link('#/settings/appearance', 'palette', 'Themes & appearance')}
-      <button class="drawer-link" onClick=${() => { const next = { ...app, mode: dark ? 'light' : 'dark' }; applyAppearance(next); saveAppearance(next); closeLayer(layerId); }}>
+      <button class="drawer-link" onClick=${() => { const next = { ...app, mode: dark ? 'light' : 'dark', customized: true }; applyAppearance(next); saveAppearance(next); closeLayer(layerId); }}>
         <${Icon} name=${dark ? 'sun' : 'moon'} size=${22}/><span>${dark ? 'Light mode' : 'Dark mode'}</span></button>
     </div>
     <div class="drawer-foot">
@@ -220,8 +220,8 @@ export function Rail() {
         ${hot.map((t) => {
           const b = getBoard(t.boardId);
           return html`<a class="rail-thread" href=${`#/b/${b.slug}/${t.no}`}>
-            <span class="rail-thread-board">${b.icon} ${b.name}</span>
-            <span class="rail-thread-title">${t.nsfw ? html`<span class="nsfw-tag">NSFW</span> ` : null}${t.title}</span>
+            <span class="rail-thread-board"><${Pic} item=${b} size=${16}/>${b.name}</span>
+            <span class="rail-thread-title">${t.nsfw ? html`<span class="nsfw-tag">NSFW</span> ` : null}${raw(t.title)}</span>
             <span class="rail-thread-meta"><${Icon} name="up" size=${13}/> ${compact(voteTally(t).up)} · ${compact(commentCount(t.id))} comments</span>
           </a>`;
         })}
@@ -230,13 +230,13 @@ export function Rail() {
       ${tags.length ? html`<section class="card rail-card">
         <h2 class="card-title"><${Icon} name="hash" size=${18}/> Trending</h2>
         ${tags.map(([t, n], i) => html`<a class="trend" href=${'#/explore?q=' + encodeURIComponent('#' + t)}>
-          <span class="trend-rank">${i + 1} · Trending</span><span class="trend-tag">#${t}</span><span class="trend-count">${n} ${n === 1 ? 'post' : 'posts'}</span></a>`)}
+          <span class="trend-rank">${i + 1} · Trending</span><span class="trend-tag">${raw('#' + t)}</span><span class="trend-count">${tt(n === 1 ? '{n} post' : '{n} posts', { n })}</span></a>`)}
       </section>` : null}
       ${who.length ? html`<section class="card rail-card">
         <h2 class="card-title"><${Icon} name="sparkle" size=${18}/> Who to follow</h2>
         ${who.map((u) => html`<div class="rail-user">
           <${Avatar} user=${u} size=${40}/>
-          <div class="rail-user-text"><${UserName} user=${u} handle=${false}/><span class="muted">@${u.handle}</span></div>
+          <div class="rail-user-text"><${UserName} user=${u} handle=${false}/><span class="muted">${raw('@' + u.handle)}</span></div>
           <${FollowButton} user=${u} small/>
         </div>`)}
         <a class="card-more" href="#/explore?tab=people">Show more</a>

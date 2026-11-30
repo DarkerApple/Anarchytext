@@ -1,7 +1,8 @@
-import { html, useState, useEffect, useMemo } from '../lib.js';
+import { html, raw, useState, useEffect, useMemo } from '../lib.js';
+import { t as tt } from '../i18n.js';
 import { Icon } from '../icons.js';
 import {
-  PageHeader, Tabs, Empty, Avatar, UserName, RichText, Time, cx, withAuth, CategoryChip, MediaGrid, Segmented,
+  PageHeader, Tabs, Empty, Avatar, UserName, RichText, Time, cx, withAuth, CategoryChip, MediaGrid, Segmented, Pic,
 } from '../components/common.js';
 import {
   ThreadRow, ThreadTableHead, ThreadCard, Pagination, VoteBox, CommentSection, threadHref,
@@ -11,7 +12,7 @@ import { useRoute, setQuery, navigate } from '../router.js';
 import {
   state, me, getUser, boardBySlug, threadByNo, categoryOf, boardThreadList, voteTally, commentCount, isBest, hotThreads,
   subscriberCount, toggleSubscribe, markViewed, prefs, isBookmarked, toggleBookmark, deleteThread, toggleNotice,
-  isHiddenFor, getBoard, updatePrefs, mediaSrc, isBoardManager,
+  isHiddenFor, getBoard, updatePrefs, mediaSrc, isBoardManager, canStartThread,
 } from '../store.js';
 import { toast, confirmDialog, errorToast, openMenu, openLightbox } from '../ui.js';
 import { compact, copyText, siteUrl, fullDate } from '../utils.js';
@@ -24,25 +25,25 @@ function nsfwFilter(list) {
   return list.filter((t) => !(mode === 'hide' && t.nsfw) && !isHiddenFor(t, t.title + ' ' + t.body));
 }
 
-function BoardCard({ b }) {
+function subscribeToggle(b) {
+  withAuth(() => {
+    const on = toggleSubscribe(b.id);
+    toast(on ? tt('Subscribed to {name}', { name: b.name }) : tt('Unsubscribed from {name}', { name: b.name }), { icon: 'bell' });
+  }, 'subscribe to boards');
+}
+
+function BoardRow({ b }) {
   const u = me();
   const subbed = !!(u && b.subscribers[u.id]);
   const count = boardThreadList(b.id).length;
-  return html`<a class="board-card" href=${'#/b/' + b.slug} style=${{ '--board': b.color }}>
-    <span class="board-card-top">
-      <span class="board-icon">${b.icon}</span>
-      <span class="board-card-main">
-        <span class="board-card-name">${b.name}</span>
-        <span class="board-card-desc">${b.description}</span>
-      </span>
+  return html`<a class="board-row" href=${'#/b/' + b.slug}>
+    <${Pic} item=${b} size=${36}/>
+    <span class="board-row-main">
+      <span class="board-row-name">${raw(b.name)}${b.postPolicy === 'managers' ? html` <${Icon} name="shield" size=${13} class="muted"/>` : null}</span>
+      <span class="board-row-desc">${raw(b.description)}</span>
     </span>
-    <span class="board-card-foot">
-    <span class="board-card-meta">${compact(count)} threads · ${compact(subscriberCount(b))} subscribers</span>
-    <button class=${cx('btn btn-sm', subbed ? 'btn-outline' : 'btn-soft')} onClick=${(e) => {
-      e.preventDefault(); e.stopPropagation();
-      withAuth(() => { const on = toggleSubscribe(b.id); toast(on ? `Subscribed to ${b.name}` : `Unsubscribed from ${b.name}`, { icon: 'bell' }); }, 'subscribe to boards');
-    }}>${subbed ? 'Subscribed' : 'Subscribe'}</button>
-    </span>
+    <span class="board-row-meta">${tt('{n} threads', { n: compact(count) })}<br/>${tt('{n} subscribers', { n: compact(subscriberCount(b)) })}</span>
+    <button class=${cx('btn btn-xs', subbed ? 'btn-outline' : 'btn-soft')} onClick=${(e) => { e.preventDefault(); e.stopPropagation(); subscribeToggle(b); }}>${subbed ? 'Subscribed' : 'Subscribe'}</button>
   </a>`;
 }
 
@@ -70,12 +71,13 @@ export function ThreadsHub() {
     ${tab === 'boards' ? html`
       ${mine.length ? html`<section class="section">
         <h2 class="section-title">Your boards</h2>
-        <div class="chip-row h-scroll">${mine.map((b) => html`<a class="board-chip" href=${'#/b/' + b.slug} style=${{ '--board': b.color }}><span>${b.icon}</span>${b.name}</a>`)}</div>
+        <div class="chip-row h-scroll">${mine.map((b) => html`<a class="board-chip" href=${'#/b/' + b.slug} style=${{ '--board': b.color }}><${Pic} item=${b} size=${22}/>${raw(b.name)}</a>`)}</div>
       </section>` : null}
       <section class="section">
         <div class="section-head"><h2 class="section-title">All boards</h2>
           <button class="btn btn-soft btn-sm" onClick=${() => withAuth(() => navigate('#/boards/new'), 'create boards')}><${Icon} name="plus" size=${16}/> New board</button></div>
-        <div class="board-grid">${boards.map((b) => html`<${BoardCard} key=${b.id} b=${b}/>`)}</div>
+        <div class="board-list">${boards.map((b) => html`<${BoardRow} key=${b.id} b=${b}/>`)}</div>
+        ${boards.length <= 1 ? html`<p class="muted small-text board-hint">Start a board for your community — you choose its categories and rules.</p>` : null}
       </section>
       <section class="section">
         <div class="section-head"><h2 class="section-title"><${Icon} name="flame" size=${18}/> Hot right now</h2><a class="link small-text" href="#/threads?tab=hot">See all</a></div>
@@ -156,34 +158,35 @@ export function BoardPage({ slug }) {
   const counts = {};
   for (const t of base) counts[t.categoryId] = (counts[t.categoryId] || 0) + 1;
 
-  const setView = (v) => { const app = { ...loadDeviceAppearance(), boardView: v }; applyAppearance(app); saveAppearance(app); rerender((x) => x + 1); };
+  const setView = (v) => { const app = { ...loadDeviceAppearance(), boardView: v, customized: true }; applyAppearance(app); saveAppearance(app); rerender((x) => x + 1); };
   const runSearch = (e) => { e.preventDefault(); setQuery({ q: q.trim(), field: field === 'all' ? '' : field, page: '' }, { replace: false }); };
 
   return html`<div class="board-page" style=${{ '--board': b.color }}>
-    <${PageHeader} title=${b.name} sub=${compact(base.length) + (base.length === 1 ? ' thread' : ' threads')} backTo="#/threads"
+    <${PageHeader} title=${raw(b.name)} sub=${tt('{n} threads', { n: compact(base.length) })} backTo="#/threads"
       actions=${html`
         <button class=${cx('icon-btn', searchOpen && 'on')} onClick=${() => setSearchOpen(!searchOpen)} aria-label="Search this board"><${Icon} name="search"/></button>
-        <button class="btn btn-primary btn-sm" onClick=${() => withAuth(() => navigate(`#/b/${b.slug}/write`), 'write threads')}><${Icon} name="edit" size=${16}/><span class="hide-xs">Write</span></button>`}/>
+        ${!u || canStartThread(b) ? html`<button class="btn btn-primary btn-sm" onClick=${() => withAuth(() => navigate(`#/b/${b.slug}/write`), 'write threads')}><${Icon} name="edit" size=${16}/><span class="hide-xs">Write</span></button>` : null}`}/>
     <section class="board-hero">
-      <span class="board-icon big">${b.icon}</span>
+      <${Pic} item=${b} size=${44}/>
       <div class="board-hero-main">
-        <h2>${b.name}</h2>
-        <p>${b.description}</p>
+        <h2>${raw(b.name)}</h2>
+        ${b.description ? html`<p>${raw(b.description)}</p>` : null}
         <div class="board-hero-meta">
-          <span><${Icon} name="crown" size=${14}/> ${owner ? html`Managed by <a href=${'#/u/' + owner.handle}>${owner.name}</a>` : 'Official board'}</span>
-          <span>${compact(subscriberCount(b))} subscribers</span>
+          <span><${Icon} name="crown" size=${13}/> ${owner ? html`<a href=${'#/u/' + owner.handle}>${raw(owner.name)}</a>` : 'Official'}</span>
+          <span>${tt('{n} subscribers', { n: compact(subscriberCount(b)) })}</span>
+          ${b.postPolicy === 'managers' ? html`<span><${Icon} name="shield" size=${13}/> Managers post</span>` : null}
         </div>
       </div>
       <div class="board-hero-actions">
-        <button class=${cx('btn btn-sm', subbed ? 'btn-outline' : 'btn-primary')} onClick=${() => withAuth(() => { const on = toggleSubscribe(b.id); toast(on ? `Subscribed to ${b.name}` : 'Unsubscribed', { icon: 'bell' }); }, 'subscribe')}>${subbed ? 'Subscribed' : 'Subscribe'}</button>
-        ${isBoardManager(b) ? html`<a class="btn btn-outline btn-sm" href=${`#/b/${b.slug}/manage`}><${Icon} name="settings" size=${16}/> Manage</a>` : null}
+        ${isBoardManager(b) ? html`<a class="icon-btn outlined sm" href=${`#/b/${b.slug}/manage`} aria-label="Manage board" title="Manage board"><${Icon} name="settings" size=${16}/></a>` : null}
+        <button class=${cx('btn btn-sm', subbed ? 'btn-outline' : 'btn-primary')} onClick=${() => subscribeToggle(b)}>${subbed ? 'Subscribed' : 'Subscribe'}</button>
       </div>
     </section>
     ${searchOpen ? html`<form class="board-search" onSubmit=${runSearch}>
       <select class="select" value=${field} onChange=${(e) => setField(e.currentTarget.value)} aria-label="Search in">
         <option value="all">Title + body</option><option value="title">Title</option><option value="author">Author</option><option value="tag">Tag</option>
       </select>
-      <input class="input" type="search" value=${q} onInput=${(e) => setQ(e.currentTarget.value)} placeholder=${'Search ' + b.name} autofocus/>
+      <input class="input" type="search" value=${q} onInput=${(e) => setQ(e.currentTarget.value)} placeholder=${tt('Search {name}', { name: b.name })} autofocus/>
       <button class="btn btn-primary btn-sm" type="submit">Search</button>
     </form>` : null}
     <${Tabs} tabs=${[{ id: 'all', label: 'All' }, { id: 'best', label: 'Best' }, { id: 'notice', label: 'Notices' }]} active=${tab}
@@ -193,7 +196,7 @@ export function BoardPage({ slug }) {
       ${b.categories.map((c) => html`<${CategoryChip} key=${c.id} cat=${c} active=${cat === c.id} count=${counts[c.id] || 0} onClick=${() => setQuery({ cat: cat === c.id ? '' : c.id, page: '' })}/>`)}
     </div>
     <div class="board-toolbar">
-      <span class="muted small-text">${route.query.q ? html`Results for “${route.query.q}” · <button class="link-btn" onClick=${() => { setQ(''); setQuery({ q: '', field: '', page: '' }); }}>Clear</button>` : `${rest.length + notices.length} ${rest.length + notices.length === 1 ? 'thread' : 'threads'}`}</span>
+      <span class="muted small-text">${route.query.q ? html`${tt('Results for “{q}”', { q: route.query.q })} · <button class="link-btn" onClick=${() => { setQ(''); setQuery({ q: '', field: '', page: '' }); }}>Clear</button>` : tt('{n} threads', { n: rest.length + notices.length })}</span>
       <div class="row-gap">
         <label class="sort-select"><${Icon} name="sort" size=${16}/>
           <select class="select bare" value=${sort} onChange=${(e) => setQuery({ sort: e.currentTarget.value === 'new' ? '' : e.currentTarget.value, page: '' })} aria-label="Sort threads">
@@ -205,7 +208,7 @@ export function BoardPage({ slug }) {
     </div>
     <${ThreadList} list=${shown} pinned=${notices} view=${view} empty=${route.query.q ? 'No matching threads' : tab === 'best' ? 'No best threads yet' : tab === 'notice' ? 'No notices' : 'No threads here yet'}/>
     <${Pagination} page=${page} pages=${pages} onPage=${(p) => setQuery({ page: p === 1 ? '' : p }, { replace: false })}/>
-    ${tab === 'best' ? html`<p class="muted center small-text pad">Threads with ${b.bestThreshold}+ upvotes (and far more ups than downs) land in Best.</p>` : null}
+    ${tab === 'best' ? html`<p class="muted center small-text pad">${tt('Threads with {n}+ upvotes (and far more ups than downs) land in Best.', { n: b.bestThreshold })}</p>` : null}
   </div>`;
 }
 
@@ -233,7 +236,9 @@ export function ThreadPage({ slug, no }) {
   const idx = all.findIndex((x) => x.id === t.id);
   const newer = idx > 0 ? all[idx - 1] : null;
   const older = idx >= 0 && idx < all.length - 1 ? all[idx + 1] : null;
-  const around = all.slice(Math.max(0, idx - 4), Math.max(0, idx - 4) + 10);
+  const narrow = window.matchMedia('(max-width: 699px)').matches;
+  const span = narrow ? 5 : 10;
+  const around = all.slice(Math.max(0, idx - Math.floor(span / 2)), Math.max(0, idx - Math.floor(span / 2)) + span);
 
   const share = async () => { if (await copyText(siteUrl(threadHref(t)))) toast('Link copied', { icon: 'link' }); };
   const more = (e) => {
@@ -250,7 +255,7 @@ export function ThreadPage({ slug, no }) {
   };
 
   return html`<div class="thread-page" style=${{ '--board': b.color }}>
-    <${PageHeader} title=${b.name} sub=${'No. ' + t.no} backTo=${'#/b/' + b.slug}
+    <${PageHeader} title=${raw(b.name)} sub=${tt('No. {n}', { n: t.no })} backTo=${'#/b/' + b.slug}
       actions=${html`<button class="icon-btn" onClick=${more} aria-label="Thread options"><${Icon} name="more"/></button>`}/>
     <article class="thread">
       <div class="thread-top">
@@ -259,16 +264,15 @@ export function ThreadPage({ slug, no }) {
         ${isBest(t) ? html`<span class="best-tag"><${Icon} name="star" size=${12} filled/> Best</span>` : null}
         ${t.nsfw ? html`<span class="nsfw-tag">NSFW</span>` : null}
       </div>
-      <h1 class="thread-title" dir="auto">${t.title}</h1>
+      <h1 class="thread-title" dir="auto">${raw(t.title)}</h1>
       <div class="thread-author">
-        <${Avatar} user=${a} size=${40}/>
+        <${Avatar} user=${a} size=${32}/>
         <div class="thread-author-main">
           <${UserName} user=${a} handle=${false}/>
           <div class="thread-meta muted">
             <span title=${fullDate(t.createdAt)}><${Time} ts=${t.createdAt}/></span>${t.editedAt ? html`<span>· edited</span>` : null}
-            <span>· <${Icon} name="eye" size=${13}/> ${compact(t.views || 0)}</span>
-            <span>· <${Icon} name="up" size=${13}/> ${compact(up)}</span>
-            <span>· <a href="#comments" onClick=${(e) => { e.preventDefault(); document.getElementById('comments')?.scrollIntoView({ behavior: 'smooth' }); }}><${Icon} name="reply" size=${13}/> ${commentCount(t.id)}</a></span>
+            <span><${Icon} name="eye" size=${13}/> ${compact(t.views || 0)}</span>
+            <a href="#comments" onClick=${(e) => { e.preventDefault(); document.getElementById('comments')?.scrollIntoView({ behavior: 'smooth' }); }}><${Icon} name="reply" size=${13}/> ${commentCount(t.id)}</a>
           </div>
         </div>
       </div>
@@ -284,22 +288,25 @@ export function ThreadPage({ slug, no }) {
           const m = mediaSrc(id);
           return m ? html`<button class="thread-img" onClick=${() => openLightbox(t.media.map(mediaSrc).filter(Boolean), i)} aria-label="Open image"><img src=${m.src} alt="" loading="lazy"/></button>` : null;
         })}</div>` : null}`}
-      ${t.tags.length ? html`<div class="thread-tags">${t.tags.map((x) => html`<a class="tag-chip link" href=${`#/b/${b.slug}?q=${encodeURIComponent(x)}&field=tag`}>#${x}</a>`)}</div>` : null}
-      <${VoteBox} t=${t}/>
+      ${t.tags.length ? html`<div class="thread-tags">${t.tags.map((x) => html`<a class="tag-chip link" href=${`#/b/${b.slug}?q=${encodeURIComponent(x)}&field=tag`}>${raw('#' + x)}</a>`)}</div>` : null}
       <div class="thread-actions">
-        <button class=${cx('btn btn-ghost btn-sm', saved && 'on')} onClick=${() => withAuth(() => { const on = toggleBookmark('thread', t.id); toast(on ? 'Saved to bookmarks' : 'Removed from bookmarks', { icon: 'bookmark' }); }, 'save threads')}>
-          <${Icon} name="bookmark" size=${16} filled=${saved}/> ${saved ? 'Saved' : 'Save'}</button>
-        <button class="btn btn-ghost btn-sm" onClick=${share}><${Icon} name="link" size=${16}/> Copy link</button>
-        ${mine ? html`<a class="btn btn-ghost btn-sm" href=${`#/b/${b.slug}/${t.no}/edit`}><${Icon} name="edit" size=${16}/> Edit</a>` : null}
+        <${VoteBox} t=${t}/>
+        <span class="thread-actions-right">
+          <button class=${cx('icon-btn', saved && 'on')} aria-label=${saved ? 'Saved' : 'Save'} title=${saved ? 'Saved' : 'Save'} aria-pressed=${saved}
+            onClick=${() => withAuth(() => { const on = toggleBookmark('thread', t.id); toast(on ? 'Saved to bookmarks' : 'Removed from bookmarks', { icon: 'bookmark' }); }, 'save threads')}>
+            <${Icon} name="bookmark" size=${18} filled=${saved}/></button>
+          <button class="icon-btn" onClick=${share} aria-label="Copy link" title="Copy link"><${Icon} name="link" size=${18}/></button>
+          ${mine ? html`<a class="icon-btn" href=${`#/b/${b.slug}/${t.no}/edit`} aria-label="Edit" title="Edit"><${Icon} name="edit" size=${18}/></a>` : null}
+        </span>
       </div>
     </article>
     <${CommentSection} thread=${t} board=${b}/>
     <nav class="thread-nav">
-      ${newer ? html`<a href=${threadHref(newer)} class="thread-nav-link"><span class="muted small-text"><${Icon} name="chevronUp" size=${14}/> Newer</span><span class="thread-nav-title">${newer.title}</span></a>` : html`<span></span>`}
-      ${older ? html`<a href=${threadHref(older)} class="thread-nav-link right"><span class="muted small-text">Older <${Icon} name="chevronDown" size=${14}/></span><span class="thread-nav-title">${older.title}</span></a>` : html`<span></span>`}
+      ${newer ? html`<a href=${threadHref(newer)} class="thread-nav-link"><span class="muted small-text"><${Icon} name="chevronUp" size=${14}/> Newer</span><span class="thread-nav-title">${raw(newer.title)}</span></a>` : html`<span></span>`}
+      ${older ? html`<a href=${threadHref(older)} class="thread-nav-link right"><span class="muted small-text">Older <${Icon} name="chevronDown" size=${14}/></span><span class="thread-nav-title">${raw(older.title)}</span></a>` : html`<span></span>`}
     </nav>
     <section class="section">
-      <div class="section-head"><h2 class="section-title">More in ${b.name}</h2><a class="link small-text" href=${'#/b/' + b.slug}>View board</a></div>
+      <div class="section-head"><h2 class="section-title">${tt('More in {name}', { name: b.name })}</h2><a class="link small-text" href=${'#/b/' + b.slug}>View board</a></div>
       <${ThreadList} list=${around} view="table" current=${t.id}/>
     </section>
   </div>`;

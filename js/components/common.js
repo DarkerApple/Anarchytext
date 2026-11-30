@@ -1,5 +1,5 @@
-import { html, useState, useEffect, useRef, useLayoutEffect } from '../lib.js';
-import { Icon } from '../icons.js';
+import { html, raw, t, tx, useState, useEffect, useRef, useLayoutEffect } from '../lib.js';
+import { Icon, Wordmark } from '../icons.js';
 import { Creature } from '../avatar.js';
 import { BANNERS } from '../themes.js';
 import { tokenize, prettyUrl, timeAgo, fullDate, compact } from '../utils.js';
@@ -21,7 +21,7 @@ export function Avatar({ user, size = 40, link = true, ring = false, class: cls 
     : html`<${Creature} a=${a.type === 'gen' ? a : { bg: '#eee', body: '#fff', ears: 'none', eyes: 'dot', mouth: 'smile' }} size=${size}/>`;
   const content = html`<span class=${cx('avatar', ring && 'avatar-ring', cls)} style=${{ width: size, height: size }}>${inner}</span>`;
   if (!link) return content;
-  return html`<a href=${'#/u/' + user.handle} class="avatar-link" aria-label=${user.name + ' profile'} tabindex="-1">${content}</a>`;
+  return html`<a href=${'#/u/' + user.handle} class="avatar-link" aria-label=${t('{name} profile', { name: user.name })} tabindex="-1">${content}</a>`;
 }
 
 export function Mascot({ size = 96, mood = 'happy' }) {
@@ -56,13 +56,13 @@ export function UserName({ user, title = true, handle = true, link = true, club 
   if (!user) return html`<span class="muted">Unknown</span>`;
   const t = title ? displayTitle(user) : null;
   const c = club && user.featuredClub ? getClub(user.featuredClub) : null;
-  const name = html`<span class="uname-name">${user.name}</span>`;
+  const name = html`<span class="uname-name">${raw(user.name)}</span>`;
   return html`<span class=${cx('uname', cls)}>
     ${link ? html`<a href=${'#/u/' + user.handle} class="uname-link">${name}</a>` : name}
     ${user.verified ? html`<${Verified}/>` : null}
     ${t ? html`<${TitlePill} title=${t} small/>` : null}
-    ${c ? html`<span class="club-dot" title=${c.name} style=${{ background: c.color }}>${c.icon}</span>` : null}
-    ${handle ? html`<span class="uname-handle">@${user.handle}</span>` : null}
+    ${c ? html`<${Pic} item=${c} size=${18} class="club-dot" title=${c.name}/>` : null}
+    ${handle ? html`<span class="uname-handle">${raw('@' + user.handle)}</span>` : null}
   </span>`;
 }
 
@@ -74,10 +74,10 @@ export function RichText({ text, class: cls = '' }) {
     if (s.t === 'url') return html`<a href=${s.v} class="link" target="_blank" rel="noopener noreferrer nofollow">${prettyUrl(s.v)}${s.v.replace(/^https?:\/\/(www\.)?/, '').length > 40 ? '…' : ''}</a>`;
     if (s.t === 'mention') {
       const u = userByHandle(s.v);
-      return u ? html`<a href=${'#/u/' + u.handle} class="link">@${s.v}</a>` : '@' + s.v;
+      return u ? html`<a href=${'#/u/' + u.handle} class="link">${raw('@' + s.v)}</a>` : raw('@' + s.v);
     }
-    if (s.t === 'tag') return html`<a href=${'#/explore?q=' + encodeURIComponent('#' + s.v)} class="link">#${s.v}</a>`;
-    return s.v;
+    if (s.t === 'tag') return html`<a href=${'#/explore?q=' + encodeURIComponent('#' + s.v)} class="link">${raw('#' + s.v)}</a>`;
+    return raw(s.v);
   })}</div>`;
 }
 
@@ -102,7 +102,7 @@ export function MediaGrid({ ids, sensitive = false, small = false, interactive =
   const ratio = single ? Math.max(0.6, Math.min(1.9, (single.w || 4) / (single.h || 3))) : null;
   const Cell = interactive ? 'button' : 'div';
   return html`<div class=${cx('media-grid', 'n' + Math.min(items.length, 4), small && 'small', !reveal && 'is-blurred')} style=${ratio ? { aspectRatio: String(ratio) } : null}>
-    ${items.slice(0, 4).map((x, i) => html`<${Cell} type=${interactive ? 'button' : undefined} class="media-cell" onClick=${interactive ? (e) => open(i, e) : undefined} aria-label=${interactive ? 'Open image ' + (i + 1) : undefined}>
+    ${items.slice(0, 4).map((x, i) => html`<${Cell} type=${interactive ? 'button' : undefined} class="media-cell" onClick=${interactive ? (e) => open(i, e) : undefined} aria-label=${interactive ? t('Open image {n}', { n: i + 1 }) : undefined}>
       <img src=${x.m.src} alt="" loading="lazy" decoding="async" draggable="false"/>
       ${i === 3 && items.length > 4 ? html`<span class="media-more">+${items.length - 4}</span>` : null}
     </${Cell}>`)}
@@ -127,14 +127,15 @@ export function Empty({ title, body, action, mood = 'happy', icon }) {
   </div>`;
 }
 
-export function PageHeader({ title, sub, backTo, actions, children, lead = true, class: cls = '' }) {
+export function PageHeader({ title, sub, backTo, actions, children, lead = true, class: cls = '', brand = false }) {
   const u = me();
   return html`<header class=${cx('page-header', cls)}>
     <div class="ph-row">
       ${backTo ? html`<button class="icon-btn ph-back" onClick=${() => goBack(backTo)} aria-label="Back"><${Icon} name="arrowLeft"/></button>`
         : lead ? html`<button class="ph-avatar mobile-only" onClick=${openNavDrawer} aria-label="Open menu">
             ${u ? html`<${Avatar} user=${u} size=${32} link=${false}/>` : html`<span class="icon-btn"><${Icon} name="menu"/></span>`}</button>` : null}
-      <div class="ph-titles">
+      <div class=${cx('ph-titles', brand && 'has-brand')}>
+        ${brand ? html`<a class="ph-brand mobile-only" href="#/" aria-label="Anarchytext"><${Wordmark} size=${26}/></a>` : null}
         <h1 class="ph-title">${title}</h1>
         ${sub ? html`<div class="ph-sub">${sub}</div>` : null}
       </div>
@@ -202,7 +203,7 @@ export function CharRing({ count, max }) {
   const left = max - count;
   const warn = left <= 20;
   if (count === 0) return html`<span class="char-ring"></span>`;
-  return html`<span class=${cx('char-ring', warn && 'warn', left < 0 && 'over')} title=${left + ' characters left'}>
+  return html`<span class=${cx('char-ring', warn && 'warn', left < 0 && 'over')} title=${t('{n} characters left', { n: left })}>
     <svg width="24" height="24" viewBox="0 0 24 24"><circle cx="12" cy="12" r=${r} class="ring-bg"/><circle cx="12" cy="12" r=${r} class="ring-fg" stroke-dasharray=${c} stroke-dashoffset=${c * (1 - pct)} transform="rotate(-90 12 12)"/></svg>
     ${warn ? html`<span class="ring-num">${left}</span>` : null}
   </span>`;
@@ -257,8 +258,8 @@ export function FollowButton({ user, small }) {
     setHover(false); // don't flash "Unfollow" under the cursor right after following
     withAuth(() => {
       const on = toggleFollow(user.id);
-      if (on) toast(`Following ${user.name}`, { icon: 'userCheck' });
-      else toast(`Unfollowed ${user.name}`, { icon: 'user', action: 'Undo', onAction: () => toggleFollow(user.id) });
+      if (on) toast(t('Following {name}', { name: user.name }), { icon: 'userCheck' });
+      else toast(t('Unfollowed {name}', { name: user.name }), { icon: 'user', action: 'Undo', onAction: () => toggleFollow(user.id) });
     }, 'follow people');
   };
   return html`<button type="button" class=${cx('btn', following ? 'btn-outline' : 'btn-primary', small && 'btn-sm', following && hover && 'btn-danger-outline')}
@@ -275,8 +276,8 @@ export function UserRow({ user, sub, action, onClick }) {
     <${Avatar} user=${user} size=${44}/>
     <div class="user-row-main">
       <div class="user-row-top"><${UserName} user=${user} handle=${false}/></div>
-      <div class="user-row-handle">@${user.handle}${followsYou ? html`<span class="follows-you">Follows you</span>` : null}</div>
-      ${sub !== undefined ? sub : user.bio ? html`<div class="user-row-bio">${user.bio}</div>` : null}
+      <div class="user-row-handle">${raw('@' + user.handle)}${followsYou ? html`<span class="follows-you">Follows you</span>` : null}</div>
+      ${sub !== undefined ? sub : user.bio ? html`<div class="user-row-bio">${raw(user.bio)}</div>` : null}
     </div>
     ${action !== undefined ? action : html`<${FollowButton} user=${user} small/>`}
   </div>`;
@@ -290,8 +291,25 @@ export function CategoryChip({ cat, small, active, onClick, count }) {
   </${Tag}>`;
 }
 
+// Picture for a board or club: preset artwork, an uploaded image, or (older
+// data) an emoji on the item's color.
+export function picSrc(item) {
+  const v = item && item.image;
+  if (!v || typeof v !== 'string') return null;
+  if (v.startsWith('preset:')) return 'assets/presets/' + v.slice(7) + '.svg';
+  if (v.startsWith('media:')) return mediaSrc(v.slice(6))?.src || null;
+  return v;
+}
+
+export function Pic({ item, size = 40, class: cls = '', title }) {
+  const src = picSrc(item);
+  const style = { width: size + 'px', height: size + 'px', borderRadius: Math.max(4, Math.round(size * 0.26)) + 'px' };
+  if (src) return html`<span class=${cx('pic', cls)} style=${style} title=${title}><img src=${src} alt="" loading="lazy" decoding="async" draggable="false"/></span>`;
+  return html`<span class=${cx('pic pic-emoji', cls)} style=${{ ...style, background: item?.color, fontSize: Math.round(size * 0.52) + 'px' }} title=${title}>${item?.icon || '💬'}</span>`;
+}
+
 export function ClubIcon({ club, size = 44 }) {
-  return html`<span class="club-icon" style=${{ background: club.color, width: size, height: size, fontSize: size * 0.5 + 'px' }}>${club.icon}</span>`;
+  return html`<${Pic} item=${club} size=${size}/>`;
 }
 
 // ------------------------------------------------------------ auth gate ---
@@ -308,7 +326,7 @@ function AuthPrompt({ reason, layerId }) {
   return html`<div class="auth-prompt">
     <${Mascot} size=${88}/>
     <h2>Join the fun</h2>
-    <p>Create an account to ${reason}. It only takes a few seconds${REMOTE ? '.' : ', and everything stays in this browser.'}</p>
+    <p>${t(REMOTE ? 'Create an account to {reason}. It only takes a few seconds.' : 'Create an account to {reason}. It only takes a few seconds, and everything stays in this browser.', { reason: t(reason) })}</p>
     <div class="stack-sm">
       <button class="btn btn-primary btn-lg btn-block" onClick=${() => navigate('#/signup')}>Create account</button>
       <button class="btn btn-outline btn-lg btn-block" onClick=${() => navigate('#/login')}>Log in</button>

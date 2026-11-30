@@ -5,8 +5,11 @@ A cozy, customizable social space that runs entirely as a static site.
 - **Home** – short posts like X/Bluesky: likes, reposts, quotes, replies, polls, photos, bookmarks, @mentions, #tags, pinned posts, edit (first hour), "For you" and "Following" feeds.
 - **Threads** – board-style discussions inspired by DC Inside galleries: boards with categories (말머리), numbered threads, Best tab (개념글), notices, up/downvotes, nested comments with votes, tags, search, pagination, table or card layout. Anyone can create a board; board managers add/rename/reorder/remove categories, and (if allowed) writers can create a category while posting. Default categories: SFW, NSFW, Game, Meme, Fanart, Chatting, Question.
 - **Clubs** – join communities, post to a club feed, show a club badge next to your name.
+- **Board & club artwork** – pick from 28 preset images (`assets/presets/`) or upload your own square picture.
+- **Announcements board** – the site starts with a single *Announcements* board where only managers can start threads (everyone can still comment). Any board can be switched to "Only managers can start threads" in Manage.
 - **Profiles** – creature avatar maker or photo upload, banners, bio, links, profile color, earned **titles** (or a custom one), followers/following.
-- **Make it yours** – 12 themes (light + dark, or follow the system), any accent color, 4 fonts, text size, corner style, density, motion, mascot on/off.
+- **Make it yours** – 14 themes (default: Graphite / Charcoal, light + dark or follow the system), any accent color, 4 fonts, text size, corner style, density, motion, mascot on/off.
+- **12 languages** – English, 한국어, 日本語, 简体中文, 繁體中文, Español, Français, Deutsch, Português (Brasil), Русский, Bahasa Indonesia, Tiếng Việt. Follows the device language by default; change it in Settings → Language or from the log-in page. Dates and numbers use the chosen language too.
 - **Feels like an app** – pull to refresh, tap the current tab to jump up / refresh, back button closes sheets and menus, scroll position restored when you go back, bottom bar hides while scrolling, installable (PWA), keyboard shortcuts on desktop (`?` to list them).
 
 ## How data works
@@ -77,11 +80,20 @@ js/main.js            routes, keyboard shortcuts, boot
 js/store.js           all data + actions (optimistic UI, then syncs to Supabase)
 js/seed.js            demo community
 js/themes.js          theme presets and appearance settings
+js/i18n.js            language setting, lookup and formatting locale
+js/locales/           one file per language (English text → translation)
+assets/presets/       preset board/club artwork
 js/components/        shared UI (post card, composer, overlays, layout…)
 js/pages/             one file per section
 sw.js                 network-first service worker (offline + installable)
 supabase/migrations/  database schema, security rules, triggers, default boards/clubs
 ```
+
+## Translations
+
+UI text in the code is plain English. In templates (`html\`…\``) fixed text is translated automatically; sentences that contain a value use `t('Hello {name}', { name })`, or `tx()` when the value is markup. Wrap anything people wrote in `raw()` so it is never translated.
+
+To add or fix a translation, edit the matching file in `js/locales/` — each entry maps the exact English string to the translated one. Missing entries simply show in English. To list untranslated text while browsing, run `window.__i18nMiss = new Set()` in the console, click around, then inspect the set.
 
 ## Credits
 

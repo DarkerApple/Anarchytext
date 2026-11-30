@@ -1,4 +1,5 @@
-import { html, useState, useEffect, useRef } from '../lib.js';
+import { html, raw, useState, useEffect, useRef } from '../lib.js';
+import { t } from '../i18n.js';
 import { Icon } from '../icons.js';
 import { PageHeader, Field, Toggle, cx, Empty, CategoryChip } from '../components/common.js';
 import { MentionTextarea, pickImages, EmojiPanel, insertAtCursor } from '../components/Composer.js';
@@ -6,7 +7,7 @@ import { TagInput } from '../components/ThreadBits.js';
 import { navigate, back } from '../router.js';
 import {
   state, me, boardBySlug, threadByNo, createThread, updateThread, addMedia, addCategory, canAddCategory, mediaSrc,
-  allTags, CATEGORY_COLORS, THREAD_TITLE_LIMIT, THREAD_BODY_LIMIT, subscriberCount,
+  allTags, CATEGORY_COLORS, THREAD_TITLE_LIMIT, THREAD_BODY_LIMIT, subscriberCount, canStartThread,
 } from '../store.js';
 import { toast, errorToast } from '../ui.js';
 import { useTitle } from './util.js';
@@ -18,8 +19,11 @@ export function WritePage({ slug, no }) {
   const editing = no != null;
   const initialBoard = slug ? boardBySlug(slug) : null;
   const thread = editing && initialBoard ? threadByNo(initialBoard.id, no) : null;
-  const boards = Object.values(state.db.boards).sort((a, b) => (b.subscribers[u?.id] ? 1 : 0) - (a.subscribers[u?.id] ? 1 : 0) || subscriberCount(b) - subscriberCount(a));
-  const [boardId, setBoardId] = useState(initialBoard?.id || boards[0]?.id);
+  // Only boards this person may start threads in (e.g. not Announcements).
+  const boards = Object.values(state.db.boards).filter(canStartThread)
+    .sort((a, b) => (b.subscribers[u?.id] ? 1 : 0) - (a.subscribers[u?.id] ? 1 : 0) || subscriberCount(b) - subscriberCount(a));
+  const startBoard = initialBoard && (editing || canStartThread(initialBoard)) ? initialBoard : boards[0];
+  const [boardId, setBoardId] = useState(startBoard?.id);
   const board = state.db.boards[boardId];
   const draftKey = !editing && u ? `anarchytext:draft:thread:${u.id}` : null;
   const draft = (() => { try { return draftKey ? JSON.parse(localStorage.getItem(draftKey) || 'null') : null; } catch { return null; } })();
@@ -57,7 +61,9 @@ export function WritePage({ slug, no }) {
 
   if (!u) return html`<div><${PageHeader} title="Write thread" backTo="#/threads"/><${Empty} title="Log in to write threads" action=${html`<a class="btn btn-primary" href="#/login">Log in</a>`}/></div>`;
   if (editing && (!thread || thread.authorId !== u.id)) return html`<div><${PageHeader} title="Edit thread" backTo="#/threads"/><${Empty} mood="sad" title="You can’t edit this thread"/></div>`;
-  if (!board) return html`<div><${PageHeader} title="Write thread" backTo="#/threads"/><${Empty} title="No boards yet" action=${html`<a class="btn btn-primary" href="#/boards/new">Create a board</a>`}/></div>`;
+  if (!board) return html`<div><${PageHeader} title="Write thread" backTo=${initialBoard ? '#/b/' + initialBoard.slug : '#/threads'}/><${Empty} title="No boards you can post in yet"
+    body=${initialBoard ? 'Only this board’s managers can start threads here. You can still comment.' : 'Start your own board, then write the first thread.'}
+    action=${html`<a class="btn btn-primary" href="#/boards/new">Create a board</a>`}/></div>`;
 
   const cat = board.categories.find((c) => c.id === catId) || null;
   const isNsfwCat = cat?.name === 'NSFW';
@@ -73,7 +79,7 @@ export function WritePage({ slug, no }) {
       const c = addCategory(board.id, newCat.name, newCat.color);
       setCatId(c.id);
       setNewCat(null);
-      toast(`Category “${c.name}” added to ${board.name}`, { icon: 'tag' });
+      toast(t('Category “{cat}” added to {board}', { cat: c.name, board: board.name }), { icon: 'tag' });
     } catch (e) { errorToast(e); }
   };
 
@@ -108,12 +114,12 @@ export function WritePage({ slug, no }) {
   };
 
   return html`<form class="write-page" onSubmit=${submit} style=${{ '--board': board.color }}>
-    <${PageHeader} title=${editing ? 'Edit thread' : 'Write a thread'} sub=${board.name} backTo=${'#/b/' + board.slug}
+    <${PageHeader} title=${editing ? 'Edit thread' : 'Write a thread'} sub=${raw(board.name)} backTo=${'#/b/' + board.slug}
       actions=${html`<button class="btn btn-primary btn-sm" type="submit" disabled=${busy}>${busy ? 'Saving…' : editing ? 'Save' : 'Post'}</button>`}/>
     <div class="write-body">
       ${!editing ? html`<${Field} label="Board">
         <select class="select" value=${boardId} onChange=${(e) => { setBoardId(e.currentTarget.value); setCatId(null); }}>
-          ${boards.map((b) => html`<option value=${b.id}>${b.icon} ${b.name}</option>`)}
+          ${boards.map((b) => html`<option value=${b.id}>${b.name}</option>`)}
         </select>
       </${Field}>` : null}
 
@@ -127,9 +133,9 @@ export function WritePage({ slug, no }) {
           <input class="input" placeholder="Category name" maxLength="16" value=${newCat.name} autofocus
             onInput=${(e) => setNewCat({ ...newCat, name: e.currentTarget.value })}
             onKeyDown=${(e) => { if (e.key === 'Enter') { e.preventDefault(); createCategory(); } if (e.key === 'Escape') setNewCat(null); }}/>
-          <div class="swatches small">${CATEGORY_COLORS.map((col) => html`<button type="button" class=${cx('swatch', newCat.color === col && 'on')} style=${{ background: col }} aria-label=${'Color ' + col} onClick=${() => setNewCat({ ...newCat, color: col })}></button>`)}</div>
+          <div class="swatches small">${CATEGORY_COLORS.map((col) => html`<button type="button" class=${cx('swatch', newCat.color === col && 'on')} style=${{ background: col }} aria-label=${t('Color {c}', { c: col })} onClick=${() => setNewCat({ ...newCat, color: col })}></button>`)}</div>
           <div class="row-gap"><button type="button" class="btn btn-primary btn-sm" disabled=${!newCat.name.trim()} onClick=${createCategory}>Add</button><button type="button" class="btn btn-ghost btn-sm" onClick=${() => setNewCat(null)}>Cancel</button></div>
-          <span class="field-hint">New categories are added to ${board.name} for everyone.</span>
+          <span class="field-hint">${t('New categories are added to {name} for everyone.', { name: board.name })}</span>
         </div>` : null}
         ${errors.cat ? html`<span class="field-error">${errors.cat}</span>` : !canNew ? html`<span class="field-hint">Only the board manager can add categories here.</span>` : null}
       </div>

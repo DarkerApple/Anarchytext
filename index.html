@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Anarchytext</title>
   <meta name="description" content="A cozy social space: quick posts, board-style threads with up/down votes, and clubs for your people.">
-  <meta name="theme-color" content="#fff8fb">
+  <meta name="theme-color" content="#f6f6f7">
   <meta name="color-scheme" content="light dark">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
@@ -22,6 +22,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;800&display=swap">
   <link rel="preconnect" href="https://xwvfdwqyzcjgfcnptyec.supabase.co" crossorigin>
   <script>
     // Paint the right background before anything else loads (no white flash in dark mode).
@@ -34,8 +35,8 @@
           document.documentElement.style.background = b.bg;
           document.documentElement.style.color = b.text;
         } else if (dark) {
-          document.documentElement.style.background = '#14141e';
-          document.documentElement.style.color = '#edecf6';
+          document.documentElement.style.background = '#111113';
+          document.documentElement.style.color = '#ececef';
         }
         document.documentElement.dataset.scheme = dark ? 'dark' : 'light';
       } catch (e) {}

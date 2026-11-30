@@ -2,7 +2,14 @@
 // regular data: it can be voted on, replied to, and reset from Settings.
 import { HOUR, MIN, DAY, mulberry32 } from './utils.js';
 
-export const SEED_VERSION = 4;
+export const SEED_VERSION = 5;
+
+// Preset artwork for the demo boards and clubs (see assets/presets).
+export const SEED_IMAGES = {
+  b_lounge: 'preset:chat', b_games: 'preset:gamepad', b_art: 'preset:palette', b_study: 'preset:book', b_drama: 'preset:tv',
+  cl_gamers: 'preset:leaf', cl_doodle: 'preset:brush', cl_owls: 'preset:moon', cl_cats: 'preset:cat',
+  cl_lofi: 'preset:headphones', cl_bakery: 'preset:cake', cl_kdrama: 'preset:film',
+};
 
 const A = (bg, body, ears, eyes, mouth, blush = true, acc = 'none') => ({ type: 'gen', bg, body, ears, eyes, mouth, blush, acc });
 
@@ -207,7 +214,7 @@ export function buildSeed(now) {
   CLUBS.forEach(([id, slug, name, description, icon, color, ownerId, rules, baseMembers], i) => {
     const members = {};
     for (const m of CLUB_MEMBERS[id]) members[m] = now - Math.floor(rnd() * 60) * DAY;
-    db.clubs[id] = { id, slug, name, description, icon, color, ownerId, rules, members, baseMembers, createdAt: now - (90 - i * 5) * DAY };
+    db.clubs[id] = { id, slug, name, description, icon, image: SEED_IMAGES[id] || null, color, ownerId, rules, members, baseMembers, createdAt: now - (90 - i * 5) * DAY };
   });
   for (const [cid, members] of Object.entries(CLUB_MEMBERS)) {
     for (const m of members) if (!db.users[m].featuredClub && db.clubs[cid].ownerId === m) db.users[m].featuredClub = cid;
@@ -221,7 +228,7 @@ export function buildSeed(now) {
     const subscribers = {};
     for (const u of ids) if (rnd() < 0.4 || u === ownerId) subscribers[u] = now - Math.floor(rnd() * 40) * DAY;
     db.boards[id] = {
-      id, slug, name, description, icon, color, ownerId, categories, allowUserCategories: true, bestThreshold,
+      id, slug, name, description, icon, image: SEED_IMAGES[id] || null, color, ownerId, categories, allowUserCategories: true, bestThreshold,
       createdAt: now - (100 - i * 7) * DAY, subscribers, baseSubscribers, nextNo: 1,
     };
   });

@@ -1,7 +1,7 @@
-import { html, useState } from '../lib.js';
+import { html, raw, t, tx, useState } from '../lib.js';
 import { Icon } from '../icons.js';
 import {
-  Avatar, UserName, RichText, Time, AnimatedCount, MediaGrid, cx, withAuth,
+  Avatar, UserName, RichText, Time, AnimatedCount, MediaGrid, cx, withAuth, Pic,
 } from './common.js';
 import {
   me, getUser, getPost, getClub, likeCount, repostCount, replyCount, hasLiked, hasReposted, isBookmarked,
@@ -50,11 +50,11 @@ export function PostCard({ postId, repostBy, pinned, thread = false, threadTop =
 
   return html`<article class=${cx('post', main && 'post-main-view', thread && 'has-thread-line', cmp && 'post-compact')}
     onClick=${open} tabindex=${main ? undefined : 0} onKeyDown=${(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) open(e); }}
-    aria-label=${`Post by ${author?.name}`}>
+    aria-label=${t('Post by {name}', { name: author?.name || '' })}>
     ${pinned || reposter || (club && !main) ? html`<div class="post-context">
       ${pinned ? html`<span><${Icon} name="pin" size=${14}/> Pinned</span>` : null}
-      ${reposter ? html`<span class="ctx-repost"><${Icon} name="repost" size=${14}/> <a href=${'#/u/' + reposter.handle}>${reposter.id === u?.id ? 'You' : reposter.name}</a> reposted</span>` : null}
-      ${club && !pinned && !reposter ? html`<a class="ctx-club" href=${'#/c/' + club.slug}><span class="ctx-club-icon" style=${{ background: club.color }}>${club.icon}</span>${club.name}</a>` : null}
+      ${reposter ? html`<span class="ctx-repost"><${Icon} name="repost" size=${14}/> ${reposter.id === u?.id ? t('You reposted') : tx('{name} reposted', { name: html`<a href=${'#/u/' + reposter.handle}>${raw(reposter.name)}</a>` })}</span>` : null}
+      ${club && !pinned && !reposter ? html`<a class="ctx-club" href=${'#/c/' + club.slug}><${Pic} item=${club} size=${18}/>${raw(club.name)}</a>` : null}
     </div>` : null}
     <div class="post-body">
       <div class="post-side">
@@ -68,8 +68,8 @@ export function PostCard({ postId, repostBy, pinned, thread = false, threadTop =
           ${!main ? html`<span class="dot">·</span><a class="post-time" href=${'#/post/' + p.id}><${Time} ts=${p.createdAt}/></a>` : null}
           <button class="icon-btn post-more" onClick=${(e) => { e.stopPropagation(); postMenu(e.currentTarget, p); }} aria-label="More options"><${Icon} name="more" size=${18}/></button>
         </div>
-        ${main ? html`<div class="post-handle">@${author?.handle}</div>` : null}
-        ${parentAuthor && !thread && !threadTop ? html`<div class="replying">Replying to <a href=${'#/u/' + parentAuthor.handle}>@${parentAuthor.handle}</a></div>` : null}
+        ${main ? html`<div class="post-handle">${raw('@' + (author?.handle || ''))}</div>` : null}
+        ${parentAuthor && !thread && !threadTop ? html`<div class="replying">${tx('Replying to {handle}', { handle: html`<a href=${'#/u/' + parentAuthor.handle}>${raw('@' + parentAuthor.handle)}</a>` })}</div>` : null}
         <${RichText} text=${p.text} class=${main ? 'post-text big' : 'post-text'}/>
         ${p.media?.length ? html`<${MediaGrid} ids=${p.media} sensitive=${sensitive}/>` : null}
         ${p.poll ? html`<${Poll} post=${p}/>` : null}
@@ -119,16 +119,16 @@ export function PostActions({ post: p, big }) {
   };
   const share = (e) => { e.stopPropagation(); sharePost(p, e.currentTarget); };
   return html`<div class=${cx('post-actions', big && 'big')} role="group" aria-label="Post actions">
-    <button class="pa pa-reply" onClick=${reply} aria-label=${`Reply (${replyCount(p)})`} title="Reply">
+    <button class="pa pa-reply" onClick=${reply} aria-label=${t('Reply ({n})', { n: replyCount(p) })} title="Reply">
       <span class="pa-icon"><${Icon} name="reply" size=${big ? 22 : 18}/></span><${AnimatedCount} value=${replyCount(p)}/>
     </button>
-    <button class=${cx('pa pa-repost', reposted && 'on')} onClick=${repost} aria-label=${`Repost (${repostCount(p)})`} aria-pressed=${reposted} title="Repost">
+    <button class=${cx('pa pa-repost', reposted && 'on')} onClick=${repost} aria-label=${t('Repost ({n})', { n: repostCount(p) })} aria-pressed=${reposted} title="Repost">
       <span class="pa-icon"><${Icon} name="repost" size=${big ? 22 : 18}/></span><${AnimatedCount} value=${repostCount(p)}/>
     </button>
-    <button class=${cx('pa pa-like', liked && 'on')} onClick=${like} aria-label=${`Like (${likeCount(p)})`} aria-pressed=${liked} title="Like">
+    <button class=${cx('pa pa-like', liked && 'on')} onClick=${like} aria-label=${t('Like ({n})', { n: likeCount(p) })} aria-pressed=${liked} title="Like">
       <span class="pa-icon" key=${'b' + burst}>${burst && liked ? html`<span class="burst"></span>` : null}<${Icon} name="heart" size=${big ? 22 : 18} filled=${liked} class=${burst && liked ? 'pop' : ''}/></span><${AnimatedCount} value=${likeCount(p)}/>
     </button>
-    ${big ? null : html`<span class="pa pa-views" title="Views" aria-label=${`${p.views || 0} views`}><span class="pa-icon"><${Icon} name="chart" size=${18}/></span><span class="count">${p.views ? compact(p.views) : ''}</span></span>`}
+    ${big ? null : html`<span class="pa pa-views" title="Views" aria-label=${t('{n} views', { n: p.views || 0 })}><span class="pa-icon"><${Icon} name="chart" size=${18}/></span><span class="count">${p.views ? compact(p.views) : ''}</span></span>`}
     <span class="pa-right">
       <button class=${cx('pa pa-bookmark', saved && 'on')} onClick=${bookmark} aria-label="Bookmark" aria-pressed=${saved} title="Bookmark">
         <span class="pa-icon"><${Icon} name="bookmark" size=${big ? 22 : 18} filled=${saved}/></span>
@@ -143,7 +143,7 @@ async function sharePost(p, anchor) {
   const author = getUser(p.authorId);
   openMenu(anchor, [
     { label: 'Copy link', icon: 'link', onClick: async () => { if (await copyText(url)) toast('Link copied', { icon: 'link' }); } },
-    navigator.share ? { label: 'Share via…', icon: 'share', onClick: () => navigator.share({ title: `${author?.name} on Anarchytext`, text: p.text.slice(0, 100), url }).catch(() => {}) } : null,
+    navigator.share ? { label: 'Share via…', icon: 'share', onClick: () => navigator.share({ title: t('{name} on Anarchytext', { name: author?.name || '' }), text: p.text.slice(0, 100), url }).catch(() => {}) } : null,
     { label: 'Copy text', icon: 'copy', onClick: async () => { if (await copyText(p.text)) toast('Text copied', { icon: 'copy' }); } },
   ].filter(Boolean));
 }
@@ -163,12 +163,12 @@ function postMenu(anchor, p) {
     } });
   } else if (u) {
     const f = isFollowing(u.id, p.authorId);
-    items.push({ label: `${f ? 'Unfollow' : 'Follow'} @${author.handle}`, icon: f ? 'userCheck' : 'userPlus', onClick: () => toggleFollow(p.authorId) });
+    items.push({ label: t(f ? 'Unfollow @{handle}' : 'Follow @{handle}', { handle: author.handle }), icon: f ? 'userCheck' : 'userPlus', onClick: () => toggleFollow(p.authorId) });
     items.push({ label: 'Not interested in this post', icon: 'eyeOff', onClick: () => { hidePost(p.id); toast('Got it. You’ll see less like this.', { icon: 'eyeOff' }); } });
-    items.push({ label: `Mute @${author.handle}`, icon: 'mute', onClick: () => { toggleMute(p.authorId); toast(`Muted @${author.handle}`, { icon: 'mute', action: 'Undo', onAction: () => toggleMute(p.authorId) }); } });
-    items.push({ label: `Block @${author.handle}`, icon: 'ban', danger: true, onClick: async () => {
-      if (await confirmDialog({ title: `Block @${author.handle}?`, body: 'They won’t be able to follow you, and you won’t see their posts or threads.', confirm: 'Block', danger: true })) {
-        toggleBlock(p.authorId); toast(`Blocked @${author.handle}`, { icon: 'ban' });
+    items.push({ label: t('Mute @{handle}', { handle: author.handle }), icon: 'mute', onClick: () => { toggleMute(p.authorId); toast(t('Muted @{handle}', { handle: author.handle }), { icon: 'mute', action: 'Undo', onAction: () => toggleMute(p.authorId) }); } });
+    items.push({ label: t('Block @{handle}', { handle: author.handle }), icon: 'ban', danger: true, onClick: async () => {
+      if (await confirmDialog({ title: t('Block @{handle}?', { handle: author.handle }), body: 'They won’t be able to follow you, and you won’t see their posts or threads.', confirm: 'Block', danger: true })) {
+        toggleBlock(p.authorId); toast(t('Blocked @{handle}', { handle: author.handle }), { icon: 'ban' });
       }
     } });
   }
@@ -185,7 +185,7 @@ export function Poll({ post: p }) {
   const total = totals.reduce((a, b) => a + b, 0);
   const max = Math.max(...totals);
   const left = poll.endsAt - Date.now();
-  const leftLabel = ended ? 'Final results' : left > 86400000 ? `${Math.ceil(left / 86400000)} days left` : left > 3600000 ? `${Math.ceil(left / 3600000)} hours left` : `${Math.max(1, Math.ceil(left / 60000))} minutes left`;
+  const leftLabel = ended ? 'Final results' : left > 86400000 ? t('{n} days left', { n: Math.ceil(left / 86400000) }) : left > 3600000 ? t('{n} hours left', { n: Math.ceil(left / 3600000) }) : t('{n} minutes left', { n: Math.max(1, Math.ceil(left / 60000)) });
   const vote = (i) => withAuth(() => { votePoll(p.id, i); haptic(); }, 'vote in polls');
   return html`<div class="poll" onClick=${(e) => e.stopPropagation()}>
     ${poll.options.map((o, i) => {
@@ -194,12 +194,12 @@ export function Poll({ post: p }) {
       return show
         ? html`<div class=${cx('poll-result', totals[i] === max && max > 0 && 'lead')}>
             <span class="poll-bar" style=${{ width: pct + '%' }}></span>
-            <span class="poll-label">${o.text}${mine ? html` <${Icon} name="check" size=${14}/>` : null}</span>
+            <span class="poll-label">${raw(o.text)}${mine ? html` <${Icon} name="check" size=${14}/>` : null}</span>
             <span class="poll-pct">${pct}%</span>
           </div>`
-        : html`<button type="button" class="poll-option" onClick=${() => vote(i)}>${o.text}</button>`;
+        : html`<button type="button" class="poll-option" onClick=${() => vote(i)}>${raw(o.text)}</button>`;
     })}
-    <div class="poll-meta">${compact(total)} votes · ${leftLabel}</div>
+    <div class="poll-meta">${t(total === 1 ? '{n} vote' : '{n} votes', { n: compact(total) })} · ${leftLabel}</div>
   </div>`;
 }
 
@@ -210,7 +210,7 @@ export function QuoteEmbed({ id }) {
   const go = (e) => { e.stopPropagation(); if (e.target.closest('a')) return; navigate('#/post/' + q.id); };
   return html`<div class="quote-embed" role="link" tabindex="0" onClick=${go} onKeyDown=${(e) => { if (e.key === 'Enter') go(e); }}>
     <div class="quote-head"><${Avatar} user=${a} size=${20} link=${false}/><${UserName} user=${a} link=${false}/><span class="dot">·</span><${Time} ts=${q.createdAt}/></div>
-    ${q.text ? html`<div class="quote-text">${q.text.length > 220 ? q.text.slice(0, 220) + '…' : q.text}</div>` : null}
+    ${q.text ? html`<div class="quote-text">${raw(q.text.length > 220 ? q.text.slice(0, 220) + '…' : q.text)}</div>` : null}
     ${q.media?.length ? html`<${MediaGrid} ids=${q.media} small interactive=${false} sensitive=${q.sensitive && prefs().nsfw !== 'show'}/>` : null}
   </div>`;
 }
