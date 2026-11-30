@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Anarchytext</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <script>
+    // GitHub Pages serves this for unknown paths. Send people to the app,
+    // keeping the path as an in-app route (e.g. /u/mochi -> /#/u/mochi).
+    (function () {
+      var parts = location.pathname.split('/').filter(Boolean);
+      var base = '/';
+      // Project sites live under /<repo>/ on *.github.io
+      if (/\.github\.io$/.test(location.hostname) && parts.length) base = '/' + parts.shift() + '/';
+      var route = parts.length ? '/' + parts.join('/') : '/';
+      location.replace(base + '#' + route + location.search);
+    })();
+  </script>
+</head>
+<body style="font-family:system-ui,sans-serif;text-align:center;padding:60px 20px">
+  <p>Taking you to Anarchytext…</p>
+</body>
+</html>

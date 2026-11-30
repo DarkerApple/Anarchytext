@@ -1,0 +1,329 @@
+import { html, useState, useEffect, useRef, useLayoutEffect } from '../lib.js';
+import { Icon } from '../icons.js';
+import { Creature } from '../avatar.js';
+import { BANNERS } from '../themes.js';
+import { tokenize, prettyUrl, timeAgo, fullDate, compact } from '../utils.js';
+import {
+  state, me, userByHandle, mediaSrc, displayTitle, isFollowing, toggleFollow, getClub, followerCount,
+} from '../store.js';
+import { openModal, closeLayer, openLightbox, errorToast, toast } from '../ui.js';
+import { navigate, currentKey } from '../router.js';
+
+export const cx = (...a) => a.filter(Boolean).join(' ');
+
+// ------------------------------------------------------------ avatars ---
+export function Avatar({ user, size = 40, link = true, ring = false, class: cls = '' }) {
+  if (!user) return html`<span class=${cx('avatar', cls)} style=${{ width: size, height: size }}></span>`;
+  const a = user.avatar || {};
+  const src = a.type === 'img' ? mediaSrc(a.media)?.src : null;
+  const inner = src
+    ? html`<img src=${src} alt="" width=${size} height=${size} loading="lazy" decoding="async"/>`
+    : html`<${Creature} a=${a.type === 'gen' ? a : { bg: '#eee', body: '#fff', ears: 'none', eyes: 'dot', mouth: 'smile' }} size=${size}/>`;
+  const content = html`<span class=${cx('avatar', ring && 'avatar-ring', cls)} style=${{ width: size, height: size }}>${inner}</span>`;
+  if (!link) return content;
+  return html`<a href=${'#/u/' + user.handle} class="avatar-link" aria-label=${user.name + ' profile'} tabindex="-1">${content}</a>`;
+}
+
+export function Mascot({ size = 96, mood = 'happy' }) {
+  const a = { type: 'gen', bg: 'transparent', body: '#ffffff', ears: 'bunny', eyes: mood === 'sleepy' ? 'sleepy' : mood === 'sad' ? 'dot' : 'sparkle', mouth: mood === 'sad' ? 'o' : 'cat', blush: true, acc: 'bow' };
+  return html`<div class="mascot" style=${{ width: size, height: size }} aria-hidden="true"><${Creature} a=${a} size=${size}/></div>`;
+}
+
+export function Banner({ user, class: cls = '' }) {
+  const b = user?.banner || { type: 'grad', value: 0 };
+  let style = {};
+  if (b.type === 'img' && mediaSrc(b.media)) style = { backgroundImage: `url("${mediaSrc(b.media).src}")` };
+  else if (b.type === 'color') style = { background: b.value };
+  else style = { background: BANNERS[b.value] || BANNERS[0] };
+  return html`<div class=${cx('banner', cls)} style=${style}></div>`;
+}
+
+// ------------------------------------------------------------ names ---
+const TITLE_CLASS = { accent: 't-accent', rose: 't-rose', peach: 't-peach', gold: 't-gold', mint: 't-mint', sky: 't-sky', grape: 't-grape', ink: 't-ink' };
+
+export function TitlePill({ title, small }) {
+  if (!title || !title.text) return null;
+  return html`<span class=${cx('title-pill', TITLE_CLASS[title.color] || 't-accent', small && 'small')}>${title.text}</span>`;
+}
+
+export function Verified() {
+  return html`<svg class="verified" width="16" height="16" viewBox="0 0 24 24" aria-label="Official account" role="img">
+    <path style="fill:var(--accent)" d="M12 1.8l2.4 1.9 3-.3 1.1 2.9 2.7 1.4-.6 3 1.4 2.7-2.2 2.1-.3 3-3 .5-1.8 2.4-2.7-1.3-2.8 1.3-1.8-2.4-3-.5-.3-3L1.9 13.8l1.4-2.7-.6-3 2.7-1.4 1.1-2.9 3 .3z"/>
+    <path d="m8 12.3 2.6 2.6L16.2 9.3" fill="none" style="stroke:var(--on-accent)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+}
+
+export function UserName({ user, title = true, handle = true, link = true, club = false, class: cls = '' }) {
+  if (!user) return html`<span class="muted">Unknown</span>`;
+  const t = title ? displayTitle(user) : null;
+  const c = club && user.featuredClub ? getClub(user.featuredClub) : null;
+  const name = html`<span class="uname-name">${user.name}</span>`;
+  return html`<span class=${cx('uname', cls)}>
+    ${link ? html`<a href=${'#/u/' + user.handle} class="uname-link">${name}</a>` : name}
+    ${user.verified ? html`<${Verified}/>` : null}
+    ${t ? html`<${TitlePill} title=${t} small/>` : null}
+    ${c ? html`<span class="club-dot" title=${c.name} style=${{ background: c.color }}>${c.icon}</span>` : null}
+    ${handle ? html`<span class="uname-handle">@${user.handle}</span>` : null}
+  </span>`;
+}
+
+// ------------------------------------------------------------ text ---
+export function RichText({ text, class: cls = '' }) {
+  if (!text) return null;
+  const segs = tokenize(text);
+  return html`<div class=${cx('rich', cls)} dir="auto">${segs.map((s) => {
+    if (s.t === 'url') return html`<a href=${s.v} class="link" target="_blank" rel="noopener noreferrer nofollow">${prettyUrl(s.v)}${s.v.replace(/^https?:\/\/(www\.)?/, '').length > 40 ? '…' : ''}</a>`;
+    if (s.t === 'mention') {
+      const u = userByHandle(s.v);
+      return u ? html`<a href=${'#/u/' + u.handle} class="link">@${s.v}</a>` : '@' + s.v;
+    }
+    if (s.t === 'tag') return html`<a href=${'#/explore?q=' + encodeURIComponent('#' + s.v)} class="link">#${s.v}</a>`;
+    return s.v;
+  })}</div>`;
+}
+
+export function Time({ ts, full = false }) {
+  return html`<time datetime=${new Date(ts).toISOString()} title=${fullDate(ts)}>${full ? fullDate(ts) : timeAgo(ts)}</time>`;
+}
+
+export function AnimatedCount({ value, hideZero = true }) {
+  const prev = useRef(value);
+  const dir = value > prev.current ? 'up' : value < prev.current ? 'down' : '';
+  useEffect(() => { prev.current = value; }, [value]);
+  return html`<span class="count" aria-hidden="true"><span key=${value} class=${cx('count-num', dir && 'roll-' + dir)}>${hideZero && !value ? '' : compact(value)}</span></span>`;
+}
+
+// ------------------------------------------------------------ media ---
+export function MediaGrid({ ids, sensitive = false, small = false, interactive = true }) {
+  const [reveal, setReveal] = useState(!sensitive);
+  const items = (ids || []).map((id) => ({ id, m: mediaSrc(id) })).filter((x) => x.m);
+  if (!items.length) return null;
+  const open = (i, e) => { e.stopPropagation(); if (!reveal) { setReveal(true); return; } openLightbox(items.map((x) => x.m), i); };
+  const single = items.length === 1 ? items[0].m : null;
+  const ratio = single ? Math.max(0.6, Math.min(1.9, (single.w || 4) / (single.h || 3))) : null;
+  const Cell = interactive ? 'button' : 'div';
+  return html`<div class=${cx('media-grid', 'n' + Math.min(items.length, 4), small && 'small', !reveal && 'is-blurred')} style=${ratio ? { aspectRatio: String(ratio) } : null}>
+    ${items.slice(0, 4).map((x, i) => html`<${Cell} type=${interactive ? 'button' : undefined} class="media-cell" onClick=${interactive ? (e) => open(i, e) : undefined} aria-label=${interactive ? 'Open image ' + (i + 1) : undefined}>
+      <img src=${x.m.src} alt="" loading="lazy" decoding="async" draggable="false"/>
+      ${i === 3 && items.length > 4 ? html`<span class="media-more">+${items.length - 4}</span>` : null}
+    </${Cell}>`)}
+    ${!reveal && interactive ? html`<button type="button" class="sensitive-cover" onClick=${(e) => { e.stopPropagation(); setReveal(true); }}>
+      <${Icon} name="eyeOff" size=${22}/><strong>Sensitive content</strong><span>Tap to view</span></button>` : null}
+    ${!reveal && !interactive ? html`<div class="sensitive-cover"><${Icon} name="eyeOff" size=${18}/><span>Sensitive</span></div>` : null}
+  </div>`;
+}
+
+// ------------------------------------------------------------ chrome ---
+export function Spinner({ size = 22 }) {
+  return html`<span class="spinner" style=${{ width: size, height: size }} role="status" aria-label="Loading"></span>`;
+}
+
+export function Empty({ title, body, action, mood = 'happy', icon }) {
+  const cute = document.documentElement.dataset.cute !== 'off';
+  return html`<div class="empty">
+    ${icon && !cute ? html`<div class="empty-icon"><${Icon} name=${icon} size=${28}/></div>` : html`<${Mascot} size=${84} mood=${mood}/>`}
+    <h3>${title}</h3>
+    ${body ? html`<p>${body}</p>` : null}
+    ${action || null}
+  </div>`;
+}
+
+export function PageHeader({ title, sub, backTo, actions, children, lead = true, class: cls = '' }) {
+  const u = me();
+  return html`<header class=${cx('page-header', cls)}>
+    <div class="ph-row">
+      ${backTo ? html`<button class="icon-btn ph-back" onClick=${() => goBack(backTo)} aria-label="Back"><${Icon} name="arrowLeft"/></button>`
+        : lead ? html`<button class="ph-avatar mobile-only" onClick=${openNavDrawer} aria-label="Open menu">
+            ${u ? html`<${Avatar} user=${u} size=${32} link=${false}/>` : html`<span class="icon-btn"><${Icon} name="menu"/></span>`}</button>` : null}
+      <div class="ph-titles">
+        <h1 class="ph-title">${title}</h1>
+        ${sub ? html`<div class="ph-sub">${sub}</div>` : null}
+      </div>
+      ${actions ? html`<div class="ph-actions">${actions}</div>` : null}
+    </div>
+    ${children}
+  </header>`;
+}
+
+let drawerOpener = () => {};
+export const setDrawerOpener = (fn) => { drawerOpener = fn; };
+const openNavDrawer = () => drawerOpener();
+
+import { back } from '../router.js';
+export const goBack = (fallback) => back(fallback);
+
+export function Tabs({ tabs, active, onChange, class: cls = '', sticky = false }) {
+  const ref = useRef();
+  const [ind, setInd] = useState(null);
+  useLayoutEffect(() => {
+    const el = ref.current?.querySelector('.tab.active');
+    if (el) setInd({ left: el.offsetLeft, width: el.offsetWidth });
+    else setInd(null);
+  }, [active, tabs.length]);
+  useEffect(() => {
+    const el = ref.current?.querySelector('.tab.active');
+    if (el && el.scrollIntoView && ref.current.scrollWidth > ref.current.clientWidth) el.scrollIntoView({ block: 'nearest', inline: 'center' });
+    const onResize = () => { const a = ref.current?.querySelector('.tab.active'); if (a) setInd({ left: a.offsetLeft, width: a.offsetWidth }); };
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, [active]);
+  return html`<div class=${cx('tabs', sticky && 'tabs-sticky', cls)} role="tablist" ref=${ref}>
+    ${tabs.map((t) => html`<button role="tab" type="button" aria-selected=${t.id === active} class=${cx('tab', t.id === active && 'active')} onClick=${() => onChange(t.id)}>
+      <span>${t.label}</span>${t.badge ? html`<span class="tab-badge">${t.badge}</span>` : null}
+    </button>`)}
+    ${ind ? html`<span class="tab-ind" style=${{ transform: `translateX(${ind.left}px)`, width: ind.width + 'px' }}></span>` : null}
+  </div>`;
+}
+
+export function Segmented({ options, value, onChange, small, label }) {
+  return html`<div class=${cx('segmented', small && 'small')} role="radiogroup" aria-label=${label}>
+    ${options.map((o) => html`<button type="button" role="radio" aria-checked=${o.value === value} class=${cx('seg', o.value === value && 'on')} onClick=${() => onChange(o.value)}>
+      ${o.icon ? html`<${Icon} name=${o.icon} size=${16}/>` : null}<span>${o.label}</span></button>`)}
+  </div>`;
+}
+
+export function Toggle({ checked, onChange, label, desc, disabled }) {
+  return html`<label class=${cx('toggle-row', disabled && 'disabled')}>
+    <span class="toggle-text"><span class="toggle-label">${label}</span>${desc ? html`<span class="toggle-desc">${desc}</span>` : null}</span>
+    <span class="switch"><input type="checkbox" role="switch" checked=${checked} disabled=${disabled} onChange=${(e) => onChange(e.currentTarget.checked)}/><span class="switch-track"><span class="switch-thumb"></span></span></span>
+  </label>`;
+}
+
+export function Field({ label, hint, error, children, count, max }) {
+  return html`<label class=${cx('field', error && 'has-error')}>
+    ${label ? html`<span class="field-label">${label}${max ? html`<span class=${cx('field-count', count > max && 'over')}>${count}/${max}</span>` : null}</span>` : null}
+    ${children}
+    ${error ? html`<span class="field-error" role="alert">${error}</span>` : hint ? html`<span class="field-hint">${hint}</span>` : null}
+  </label>`;
+}
+
+export function CharRing({ count, max }) {
+  const r = 9, c = 2 * Math.PI * r;
+  const pct = Math.min(1, count / max);
+  const left = max - count;
+  const warn = left <= 20;
+  if (count === 0) return html`<span class="char-ring"></span>`;
+  return html`<span class=${cx('char-ring', warn && 'warn', left < 0 && 'over')} title=${left + ' characters left'}>
+    <svg width="24" height="24" viewBox="0 0 24 24"><circle cx="12" cy="12" r=${r} class="ring-bg"/><circle cx="12" cy="12" r=${r} class="ring-fg" stroke-dasharray=${c} stroke-dashoffset=${c * (1 - pct)} transform="rotate(-90 12 12)"/></svg>
+    ${warn ? html`<span class="ring-num">${left}</span>` : null}
+  </span>`;
+}
+
+// Auto-growing textarea.
+export function AutoTextarea({ value, onInput, minRows = 2, maxHeight = 420, inputRef, ...rest }) {
+  const local = useRef();
+  const ref = inputRef || local;
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = Math.min(maxHeight, el.scrollHeight + 2) + 'px';
+    el.style.overflowY = el.scrollHeight > maxHeight ? 'auto' : 'hidden';
+  }, [value]);
+  return html`<textarea ref=${ref} rows=${minRows} value=${value} onInput=${onInput} ...${rest}></textarea>`;
+}
+
+// Renders a growing slice of `items`, loading more as you approach the end.
+const limitCache = new Map();
+export function InfiniteList({ items, render, step = 20, cacheKey, empty, footer }) {
+  const key = (cacheKey || '') + '|' + currentKey();
+  const [limit, setLimit] = useState(() => limitCache.get(key) || step);
+  const sentinel = useRef();
+  useEffect(() => { limitCache.set(key, limit); }, [limit, key]);
+  useEffect(() => { setLimit(limitCache.get(key) || step); }, [cacheKey]);
+  useEffect(() => {
+    const el = sentinel.current;
+    if (!el || limit >= items.length) return;
+    const io = new IntersectionObserver((entries) => {
+      if (entries.some((e) => e.isIntersecting)) setLimit((l) => Math.min(items.length, l + step));
+    }, { rootMargin: '900px 0px' });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [limit, items.length]);
+  if (!items.length) return empty || null;
+  return html`<div class="list">
+    ${items.slice(0, limit).map(render)}
+    ${limit < items.length ? html`<div ref=${sentinel} class="list-more"><${Spinner}/></div>` : footer || html`<div class="list-end"><span></span></div>`}
+  </div>`;
+}
+
+export function FollowButton({ user, small }) {
+  const u = me();
+  if (u && u.id === user.id) return null;
+  const following = isFollowing(u?.id, user.id);
+  const [hover, setHover] = useState(false);
+  const onClick = (e) => {
+    e.stopPropagation();
+    e.preventDefault();
+    setHover(false); // don't flash "Unfollow" under the cursor right after following
+    withAuth(() => {
+      const on = toggleFollow(user.id);
+      if (on) toast(`Following ${user.name}`, { icon: 'userCheck' });
+      else toast(`Unfollowed ${user.name}`, { icon: 'user', action: 'Undo', onAction: () => toggleFollow(user.id) });
+    }, 'follow people');
+  };
+  return html`<button type="button" class=${cx('btn', following ? 'btn-outline' : 'btn-primary', small && 'btn-sm', following && hover && 'btn-danger-outline')}
+    onClick=${onClick} onMouseEnter=${() => setHover(true)} onMouseLeave=${() => setHover(false)} aria-pressed=${following}>
+    ${following ? (hover ? 'Unfollow' : 'Following') : u && isFollowing(user.id, u.id) ? 'Follow back' : 'Follow'}
+  </button>`;
+}
+
+export function UserRow({ user, sub, action, onClick }) {
+  if (!user) return null;
+  const u = me();
+  const followsYou = u && user.id !== u.id && isFollowing(user.id, u.id);
+  return html`<div class="user-row" onClick=${(e) => { if (e.target.closest('a,button')) return; onClick ? onClick() : navigate('#/u/' + user.handle); }}>
+    <${Avatar} user=${user} size=${44}/>
+    <div class="user-row-main">
+      <div class="user-row-top"><${UserName} user=${user} handle=${false}/></div>
+      <div class="user-row-handle">@${user.handle}${followsYou ? html`<span class="follows-you">Follows you</span>` : null}</div>
+      ${sub !== undefined ? sub : user.bio ? html`<div class="user-row-bio">${user.bio}</div>` : null}
+    </div>
+    ${action !== undefined ? action : html`<${FollowButton} user=${user} small/>`}
+  </div>`;
+}
+
+export function CategoryChip({ cat, small, active, onClick, count }) {
+  if (!cat) return null;
+  const Tag = onClick ? 'button' : 'span';
+  return html`<${Tag} type=${onClick ? 'button' : undefined} class=${cx('cat-chip', small && 'small', active && 'active')} style=${{ '--cat': cat.color }} onClick=${onClick}>
+    <span class="cat-dot"></span>${cat.name}${count != null ? html`<span class="cat-count">${count}</span>` : null}
+  </${Tag}>`;
+}
+
+export function ClubIcon({ club, size = 44 }) {
+  return html`<span class="club-icon" style=${{ background: club.color, width: size, height: size, fontSize: size * 0.5 + 'px' }}>${club.icon}</span>`;
+}
+
+// ------------------------------------------------------------ auth gate ---
+export function withAuth(fn, reason = 'do that') {
+  if (me()) {
+    try { return fn(); } catch (e) { errorToast(e); }
+    return undefined;
+  }
+  openModal(AuthPrompt, { reason }, { size: 'sm', label: 'Log in required' });
+  return undefined;
+}
+
+function AuthPrompt({ reason, layerId }) {
+  return html`<div class="auth-prompt">
+    <${Mascot} size=${88}/>
+    <h2>Join the fun</h2>
+    <p>Create an account to ${reason}. It only takes a few seconds, and everything stays in this browser.</p>
+    <div class="stack-sm">
+      <button class="btn btn-primary btn-lg btn-block" onClick=${() => navigate('#/signup')}>Create account</button>
+      <button class="btn btn-outline btn-lg btn-block" onClick=${() => navigate('#/login')}>Log in</button>
+      <button class="btn btn-ghost btn-block" onClick=${() => closeLayer(layerId)}>Not now</button>
+    </div>
+  </div>`;
+}
+
+export function followerLabel(uid) {
+  return compact(followerCount(uid));
+}
+
+export function useNow(ms = 60000) {
+  const [, setT] = useState(0);
+  useEffect(() => { const t = setInterval(() => setT((x) => x + 1), ms); return () => clearInterval(t); }, [ms]);
+}
+
+export { state };

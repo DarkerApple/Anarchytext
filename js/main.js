@@ -1,0 +1,168 @@
+import { html, render, useEffect, useState } from './lib.js';
+import { init, useStore, state, me, onError, onTitleUnlocked, setTitle, flushSave, saveAppearance } from './store.js';
+import { useRoute, startRouter, navigate } from './router.js';
+import { applyAppearance, loadDeviceAppearance, watchSystemChanges, DEFAULT_APPEARANCE } from './themes.js';
+import { toast, openDrawer, layerDepth } from './ui.js';
+import { isTypingTarget } from './utils.js';
+import { Sidebar, BottomNav, Rail, Fab, writeThread } from './components/Layout.js';
+import { Overlays } from './components/Overlays.js';
+import { PullToRefresh } from './components/PullToRefresh.js';
+import { setDrawerOpener, Empty, PageHeader, useNow, Mascot } from './components/common.js';
+import { openCompose } from './components/PostCard.js';
+import { HomePage } from './pages/Home.js';
+import { PostPage } from './pages/Post.js';
+import { ThreadsHub, BoardPage, ThreadPage } from './pages/Threads.js';
+import { WritePage } from './pages/Write.js';
+import { BoardCreatePage, BoardManagePage } from './pages/Boards.js';
+import { ProfilePage, FollowListPage } from './pages/Profile.js';
+import { ClubsPage, ClubPage } from './pages/Clubs.js';
+import { ExplorePage, NotificationsPage, BookmarksPage } from './pages/Explore.js';
+import { SettingsPage } from './pages/Settings.js';
+import { AuthPage } from './pages/Auth.js';
+
+function matchRoute(parts) {
+  const [a, b, c, d] = parts;
+  switch (a) {
+    case undefined: return { page: html`<${HomePage}/>` };
+    case 'post': return b ? { page: html`<${PostPage} id=${b}/>` } : null;
+    case 'threads': return { page: html`<${ThreadsHub}/>`, wide: true };
+    case 'write': return { page: html`<${WritePage}/>`, wide: true };
+    case 'boards': return b === 'new' ? { page: html`<${BoardCreatePage}/>`, wide: true } : null;
+    case 'b':
+      if (!b) return null;
+      if (!c) return { page: html`<${BoardPage} slug=${b}/>`, wide: true };
+      if (c === 'write') return { page: html`<${WritePage} slug=${b}/>`, wide: true };
+      if (c === 'manage') return { page: html`<${BoardManagePage} slug=${b}/>`, wide: true };
+      if (/^\d+$/.test(c) && !d) return { page: html`<${ThreadPage} slug=${b} no=${c}/>`, wide: true };
+      if (/^\d+$/.test(c) && d === 'edit') return { page: html`<${WritePage} slug=${b} no=${c}/>`, wide: true };
+      return null;
+    case 'u':
+      if (!b) return null;
+      if (c === 'followers' || c === 'following') return { page: html`<${FollowListPage} handle=${b} which=${c}/>` };
+      return c ? null : { page: html`<${ProfilePage} handle=${b}/>` };
+    case 'explore': return { page: html`<${ExplorePage}/>` };
+    case 'notifications': return { page: html`<${NotificationsPage}/>` };
+    case 'bookmarks': return { page: html`<${BookmarksPage}/>` };
+    case 'clubs': return { page: html`<${ClubsPage}/>` };
+    case 'c': return b ? { page: html`<${ClubPage} slug=${b}/>` } : null;
+    case 'settings': return { page: html`<${SettingsPage} section=${b}/>` };
+    case 'login': return { auth: true, page: html`<${AuthPage} mode="login"/>` };
+    case 'signup': return { auth: true, page: html`<${AuthPage} mode="signup"/>` };
+    default: return null;
+  }
+}
+
+function NotFound() {
+  return html`<div><${PageHeader} title="Not found" backTo="#/"/>
+    <${Empty} mood="sad" title="This page wandered off" body="The link might be broken, or the page may have been removed." action=${html`<a class="btn btn-primary" href="#/">Go home</a>`}/></div>`;
+}
+
+function Splash() {
+  return html`<div class="splash"><${Mascot} size=${96} mood="sleepy"/><span class="spinner"></span></div>`;
+}
+
+function App() {
+  useStore();
+  const route = useRoute();
+  useNow(60000);
+  const uid = state.uid;
+
+  // Each account carries its own look.
+  useEffect(() => {
+    const u = me();
+    if (u && u.appearance) applyAppearance(u.appearance);
+    else if (u && !u.appearance) saveAppearance(loadDeviceAppearance());
+  }, [uid]);
+
+  if (!state.ready) return html`<${Splash}/>`;
+  const m = matchRoute(route.parts) || { page: html`<${NotFound}/>` };
+  if (m.auth) return html`<div class="auth-root">${m.page}</div><${Overlays}/>`;
+  return html`
+    <a class="skip-link" href="#main" onClick=${(e) => { e.preventDefault(); document.getElementById('main')?.focus(); }}>Skip to content</a>
+    <div class=${'app' + (m.wide ? ' is-wide' : '')}>
+      <${Sidebar}/>
+      <main class="main" id="main" tabindex="-1">
+        <div class="page" key=${route.path}>${m.page}</div>
+      </main>
+      ${m.wide ? null : html`<${Rail}/>`}
+    </div>
+    <${BottomNav}/>
+    <${Fab}/>
+    <${PullToRefresh}/>
+    <${Overlays}/>`;
+}
+
+// ---- keyboard shortcuts ----
+let gPending = 0;
+function onKey(e) {
+  if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || isTypingTarget(document.activeElement) || layerDepth() > 0) return;
+  const k = e.key;
+  if (gPending && Date.now() - gPending < 1200) {
+    gPending = 0;
+    const u = me();
+    const map = { h: '#/', t: '#/threads', n: '#/notifications', e: '#/explore', c: '#/clubs', b: '#/bookmarks', s: '#/settings', p: u ? '#/u/' + u.handle : '#/login' };
+    if (map[k]) { e.preventDefault(); navigate(map[k]); }
+    return;
+  }
+  if (k === 'g') { gPending = Date.now(); return; }
+  if (k === 'n') { e.preventDefault(); openCompose(); }
+  else if (k === 't') { e.preventDefault(); if (me()) writeThread(); else navigate('#/login'); }
+  else if (k === '/') { e.preventDefault(); navigate('#/explore?focus=1'); }
+  else if (k === '?') { e.preventDefault(); navigate('#/settings/shortcuts'); }
+}
+
+// ---- hide the bottom bar while scrolling down on phones ----
+function watchScrollDirection() {
+  let last = window.scrollY;
+  let ticking = false;
+  const root = document.documentElement;
+  window.addEventListener('scroll', () => {
+    if (ticking) return;
+    ticking = true;
+    requestAnimationFrame(() => {
+      const y = window.scrollY;
+      const dy = y - last;
+      if (Math.abs(dy) > 6) {
+        root.classList.toggle('nav-hidden', dy > 0 && y > 120 && !root.classList.contains('scroll-locked'));
+        last = y;
+      }
+      root.classList.toggle('scrolled', y > 4);
+      ticking = false;
+    });
+  }, { passive: true });
+}
+
+async function boot() {
+  const app = applyAppearance(loadDeviceAppearance());
+  document.documentElement.dataset.cute = app.cute === false ? 'off' : 'on';
+  watchSystemChanges(() => loadDeviceAppearance());
+  if (!location.hash) history.replaceState(history.state, '', location.pathname + location.search + '#/');
+  startRouter();
+  setDrawerOpener(() => openDrawer());
+  const root = document.getElementById('app');
+  root.textContent = '';
+  render(html`<${App}/>`, root);
+  onError((msg) => toast(msg, { kind: 'error', icon: 'alert' }));
+  onTitleUnlocked((t) => toast(`Title unlocked: ${t.name}`, { icon: 'award', action: 'Wear it', onAction: () => { setTitle({ kind: 'badge', id: t.id }); toast(`You’re now “${t.name}”`, { icon: 'award' }); } }));
+  try {
+    await init();
+  } catch (e) {
+    console.error(e);
+    root.innerHTML = '<div class="boot-error"><h1>Something went wrong</h1><p>Anarchytext couldn’t start. Try reloading the page.</p></div>';
+    return;
+  }
+  // Start page preference for fresh visits.
+  const u = me();
+  if (u && u.prefs?.startPage === 'threads' && (location.hash === '#/' || !location.hash)) navigate('#/threads', { replace: true });
+  window.addEventListener('keydown', onKey);
+  watchScrollDirection();
+  window.addEventListener('pagehide', () => flushSave());
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushSave(); });
+  if ('serviceWorker' in navigator && location.protocol === 'https:') {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  }
+}
+
+boot();
+
+export { DEFAULT_APPEARANCE };

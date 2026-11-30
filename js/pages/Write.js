@@ -1,0 +1,178 @@
+import { html, useState, useEffect, useRef } from '../lib.js';
+import { Icon } from '../icons.js';
+import { PageHeader, Field, Toggle, cx, Empty, CategoryChip } from '../components/common.js';
+import { MentionTextarea, pickImages, EmojiPanel, insertAtCursor } from '../components/Composer.js';
+import { TagInput } from '../components/ThreadBits.js';
+import { navigate, back } from '../router.js';
+import {
+  state, me, boardBySlug, threadByNo, createThread, updateThread, addMedia, addCategory, canAddCategory, mediaSrc,
+  allTags, CATEGORY_COLORS, THREAD_TITLE_LIMIT, THREAD_BODY_LIMIT, subscriberCount,
+} from '../store.js';
+import { toast, errorToast } from '../ui.js';
+import { useTitle } from './util.js';
+
+const MAX_IMAGES = 10;
+
+export function WritePage({ slug, no }) {
+  const u = me();
+  const editing = no != null;
+  const initialBoard = slug ? boardBySlug(slug) : null;
+  const thread = editing && initialBoard ? threadByNo(initialBoard.id, no) : null;
+  const boards = Object.values(state.db.boards).sort((a, b) => (b.subscribers[u?.id] ? 1 : 0) - (a.subscribers[u?.id] ? 1 : 0) || subscriberCount(b) - subscriberCount(a));
+  const [boardId, setBoardId] = useState(initialBoard?.id || boards[0]?.id);
+  const board = state.db.boards[boardId];
+  const draftKey = !editing && u ? `anarchytext:draft:thread:${u.id}` : null;
+  const draft = (() => { try { return draftKey ? JSON.parse(localStorage.getItem(draftKey) || 'null') : null; } catch { return null; } })();
+
+  const [title, setTitle] = useState(thread?.title ?? draft?.title ?? '');
+  const [body, setBody] = useState(thread?.body ?? draft?.body ?? '');
+  const [tags, setTags] = useState(thread?.tags ?? draft?.tags ?? []);
+  const [catId, setCatId] = useState(thread?.categoryId ?? (draft?.boardId === boardId ? draft?.catId : null) ?? null);
+  const [nsfw, setNsfw] = useState(thread?.nsfw ?? false);
+  const [images, setImages] = useState(() => (thread?.media || []).map((id) => ({ id, ...mediaSrc(id) })).filter((x) => x.src));
+  const [newCat, setNewCat] = useState(null); // {name, color}
+  const [busy, setBusy] = useState(false);
+  const [errors, setErrors] = useState({});
+  const [emoji, setEmoji] = useState(false);
+  const fileRef = useRef();
+  const bodyRef = useRef();
+  useTitle(editing ? 'Edit thread' : 'Write thread');
+
+  useEffect(() => {
+    if (!draftKey) return;
+    const t = setTimeout(() => {
+      try {
+        if (title || body || tags.length) localStorage.setItem(draftKey, JSON.stringify({ title, body, tags, boardId, catId }));
+        else localStorage.removeItem(draftKey);
+      } catch { /* ignore */ }
+    }, 400);
+    return () => clearTimeout(t);
+  }, [title, body, tags, boardId, catId]);
+  useEffect(() => {
+    if (!emoji) return;
+    const close = () => setEmoji(false);
+    document.addEventListener('click', close);
+    return () => document.removeEventListener('click', close);
+  }, [emoji]);
+
+  if (!u) return html`<div><${PageHeader} title="Write thread" backTo="#/threads"/><${Empty} title="Log in to write threads" action=${html`<a class="btn btn-primary" href="#/login">Log in</a>`}/></div>`;
+  if (editing && (!thread || thread.authorId !== u.id)) return html`<div><${PageHeader} title="Edit thread" backTo="#/threads"/><${Empty} mood="sad" title="You can’t edit this thread"/></div>`;
+  if (!board) return html`<div><${PageHeader} title="Write thread" backTo="#/threads"/><${Empty} title="No boards yet" action=${html`<a class="btn btn-primary" href="#/boards/new">Create a board</a>`}/></div>`;
+
+  const cat = board.categories.find((c) => c.id === catId) || null;
+  const isNsfwCat = cat?.name === 'NSFW';
+  const canNew = canAddCategory(board);
+
+  const addFiles = async (files) => {
+    const imgs = await pickImages(files, images.length, MAX_IMAGES);
+    setImages((cur) => [...cur, ...imgs].slice(0, MAX_IMAGES));
+  };
+
+  const createCategory = () => {
+    try {
+      const c = addCategory(board.id, newCat.name, newCat.color);
+      setCatId(c.id);
+      setNewCat(null);
+      toast(`Category “${c.name}” added to ${board.name}`, { icon: 'tag' });
+    } catch (e) { errorToast(e); }
+  };
+
+  const submit = async (e) => {
+    e && e.preventDefault();
+    const errs = {};
+    if (!cat) errs.cat = 'Pick a category';
+    if (title.trim().length < 2) errs.title = 'Add a title';
+    if (title.length > THREAD_TITLE_LIMIT) errs.title = 'Title is too long';
+    if (!body.trim() && !images.length) errs.body = 'Write something in the body';
+    setErrors(errs);
+    if (Object.keys(errs).length) { document.querySelector('.has-error, .cat-error')?.scrollIntoView({ block: 'center', behavior: 'smooth' }); return; }
+    setBusy(true);
+    try {
+      const media = [];
+      for (const img of images) media.push(img.id || await addMedia({ src: img.src, w: img.w, h: img.h }));
+      if (editing) {
+        updateThread(thread.id, { title, body, tags, categoryId: cat.id, nsfw: nsfw || isNsfwCat, media });
+        toast('Thread updated', { icon: 'check' });
+        navigate(`#/b/${board.slug}/${thread.no}`, { replace: true });
+      } else {
+        const t = createThread({ boardId: board.id, title, body, media, categoryId: cat.id, tags, nsfw: nsfw || isNsfwCat });
+        try { localStorage.removeItem(draftKey); } catch { /* ignore */ }
+        toast('Thread posted', { icon: 'check' });
+        navigate(`#/b/${board.slug}/${t.no}`, { replace: true });
+      }
+    } catch (err) {
+      errorToast(err);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return html`<form class="write-page" onSubmit=${submit} style=${{ '--board': board.color }}>
+    <${PageHeader} title=${editing ? 'Edit thread' : 'Write a thread'} sub=${board.name} backTo=${'#/b/' + board.slug}
+      actions=${html`<button class="btn btn-primary btn-sm" type="submit" disabled=${busy}>${busy ? 'Saving…' : editing ? 'Save' : 'Post'}</button>`}/>
+    <div class="write-body">
+      ${!editing ? html`<${Field} label="Board">
+        <select class="select" value=${boardId} onChange=${(e) => { setBoardId(e.currentTarget.value); setCatId(null); }}>
+          ${boards.map((b) => html`<option value=${b.id}>${b.icon} ${b.name}</option>`)}
+        </select>
+      </${Field}>` : null}
+
+      <div class=${cx('field', errors.cat && 'has-error cat-error')}>
+        <span class="field-label">Category</span>
+        <div class="cat-picker">
+          ${board.categories.map((c) => html`<${CategoryChip} key=${c.id} cat=${c} active=${catId === c.id} onClick=${() => { setCatId(c.id); setErrors({ ...errors, cat: null }); if (c.name === 'NSFW') setNsfw(true); }}/>`)}
+          ${canNew && !newCat ? html`<button type="button" class="cat-chip add" onClick=${() => setNewCat({ name: '', color: CATEGORY_COLORS[board.categories.length % CATEGORY_COLORS.length] })}><${Icon} name="plus" size=${14}/> New category</button>` : null}
+        </div>
+        ${newCat ? html`<div class="new-cat">
+          <input class="input" placeholder="Category name" maxLength="16" value=${newCat.name} autofocus
+            onInput=${(e) => setNewCat({ ...newCat, name: e.currentTarget.value })}
+            onKeyDown=${(e) => { if (e.key === 'Enter') { e.preventDefault(); createCategory(); } if (e.key === 'Escape') setNewCat(null); }}/>
+          <div class="swatches small">${CATEGORY_COLORS.map((col) => html`<button type="button" class=${cx('swatch', newCat.color === col && 'on')} style=${{ background: col }} aria-label=${'Color ' + col} onClick=${() => setNewCat({ ...newCat, color: col })}></button>`)}</div>
+          <div class="row-gap"><button type="button" class="btn btn-primary btn-sm" disabled=${!newCat.name.trim()} onClick=${createCategory}>Add</button><button type="button" class="btn btn-ghost btn-sm" onClick=${() => setNewCat(null)}>Cancel</button></div>
+          <span class="field-hint">New categories are added to ${board.name} for everyone.</span>
+        </div>` : null}
+        ${errors.cat ? html`<span class="field-error">${errors.cat}</span>` : !canNew ? html`<span class="field-hint">Only the board manager can add categories here.</span>` : null}
+      </div>
+
+      <${Field} label="Title" error=${errors.title} count=${title.length} max=${THREAD_TITLE_LIMIT}>
+        <input class="input input-lg" value=${title} maxLength=${THREAD_TITLE_LIMIT + 20} placeholder="Give it a clear title"
+          onInput=${(e) => { setTitle(e.currentTarget.value); if (errors.title) setErrors({ ...errors, title: null }); }}/>
+      </${Field}>
+
+      <div class=${cx('field', errors.body && 'has-error')}>
+        <span class="field-label">Body<span class="field-count">${body.length > THREAD_BODY_LIMIT * 0.8 ? `${body.length}/${THREAD_BODY_LIMIT}` : ''}</span></span>
+        <div class="body-editor">
+          <${MentionTextarea} value=${body} setValue=${(v) => { setBody(v); if (errors.body) setErrors({ ...errors, body: null }); }} inputRef=${bodyRef}
+            placeholder="Share the details. @mention people and use #tags." minRows=${8} maxHeight=${900} maxLength=${THREAD_BODY_LIMIT} class="body-input" onSubmit=${submit}/>
+          <div class="body-tools">
+            <button type="button" class="icon-btn accent" onClick=${() => fileRef.current.click()} disabled=${images.length >= MAX_IMAGES} aria-label="Add images"><${Icon} name="image"/></button>
+            <input ref=${fileRef} type="file" accept="image/*" multiple hidden onChange=${(e) => { addFiles(e.currentTarget.files); e.currentTarget.value = ''; }}/>
+            <span class="emoji-anchor"><button type="button" class="icon-btn accent" aria-label="Emoji" onClick=${(e) => { e.stopPropagation(); setEmoji(!emoji); }}><${Icon} name="smile"/></button>
+              ${emoji ? html`<${EmojiPanel} onPick=${(em) => insertAtCursor(bodyRef.current, body, em, setBody)}/>` : null}</span>
+            <span class="muted small-text">${images.length}/${MAX_IMAGES} images</span>
+          </div>
+        </div>
+        ${errors.body ? html`<span class="field-error">${errors.body}</span>` : null}
+        ${images.length ? html`<div class="write-images">${images.map((img, i) => html`<div class="cm-item"><img src=${img.src} alt=""/>
+          <button type="button" class="cm-remove" aria-label="Remove image" onClick=${() => setImages(images.filter((_, j) => j !== i))}><${Icon} name="x" size=${16}/></button></div>`)}</div>` : null}
+      </div>
+
+      <div class="field">
+        <span class="field-label">Tags</span>
+        <${TagInput} tags=${tags} setTags=${setTags} suggestions=${allTags().map(([t]) => t)}/>
+        <span class="field-hint">Up to 10. Letters, numbers and _ only.</span>
+      </div>
+
+      <div class="card pad-sm">
+        <${Toggle} checked=${nsfw || isNsfwCat} disabled=${isNsfwCat} onChange=${setNsfw} label="Mark as NSFW"
+          desc=${isNsfwCat ? 'Threads in the NSFW category are always marked.' : 'Blurs the thread for people who haven’t opted in.'}/>
+      </div>
+
+      <div class="write-foot">
+        <button type="button" class="btn btn-ghost" onClick=${() => back('#/b/' + board.slug)}>Cancel</button>
+        <button type="submit" class="btn btn-primary btn-lg" disabled=${busy}>${busy ? 'Saving…' : editing ? 'Save changes' : 'Post thread'}</button>
+      </div>
+      ${draftKey && (title || body) ? html`<p class="muted small-text center">Draft saved on this device.</p>` : null}
+    </div>
+  </form>`;
+}

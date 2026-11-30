@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000">
+  <rect width="1000" height="1000" fill="#f6eee4"/>
+  <rect x="120" y="560" width="760" height="260" rx="30" fill="#3b3f4a"/>
+  <g fill="#575c69">
+    <rect x="160" y="600" width="60" height="50" rx="10"/><rect x="235" y="600" width="60" height="50" rx="10"/><rect x="310" y="600" width="60" height="50" rx="10"/><rect x="385" y="600" width="60" height="50" rx="10"/><rect x="460" y="600" width="60" height="50" rx="10"/><rect x="535" y="600" width="60" height="50" rx="10"/><rect x="610" y="600" width="60" height="50" rx="10"/><rect x="685" y="600" width="60" height="50" rx="10"/><rect x="760" y="600" width="80" height="50" rx="10"/>
+    <rect x="160" y="665" width="80" height="50" rx="10"/><rect x="255" y="665" width="60" height="50" rx="10"/><rect x="330" y="665" width="60" height="50" rx="10"/><rect x="405" y="665" width="60" height="50" rx="10"/><rect x="480" y="665" width="60" height="50" rx="10"/><rect x="555" y="665" width="60" height="50" rx="10"/><rect x="630" y="665" width="60" height="50" rx="10"/><rect x="705" y="665" width="135" height="50" rx="10"/>
+    <rect x="300" y="730" width="400" height="50" rx="10"/>
+  </g>
+  <path d="M250 640c0-170 110-260 250-260s250 90 250 260c0 60-30 100-90 110H340c-60-10-90-50-90-110z" fill="#4a4458"/>
+  <path d="M310 420l-20-150 120 90zM690 420l20-150-120 90z" fill="#4a4458"/>
+  <path d="M320 400l-8-90 60 52zM680 400l8-90-60 52z" fill="#ff9fbd"/>
+  <path d="M380 520q30-24 60 0M560 520q30-24 60 0" stroke="#fff8f2" stroke-width="12" fill="none" stroke-linecap="round"/>
+  <path d="M470 575q15 16 30 0q15 16 30 0" stroke="#fff8f2" stroke-width="10" fill="none" stroke-linecap="round"/>
+  <path d="M490 556h20l-10 12z" fill="#ff9fbd"/>
+  <ellipse cx="370" cy="575" rx="34" ry="20" fill="#ff8fab" opacity=".45"/><ellipse cx="630" cy="575" rx="34" ry="20" fill="#ff8fab" opacity=".45"/>
+  <path d="M740 690c90 0 140-40 150-110" stroke="#4a4458" stroke-width="44" fill="none" stroke-linecap="round"/>
+  <text x="140" y="200" font-family="Arial, sans-serif" font-weight="700" font-size="64" fill="#c8b8a6" transform="rotate(-6 140 200)">z z z</text>
+</svg>

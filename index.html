@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Anarchytext</title>
+  <meta name="description" content="A cozy social space: quick posts, board-style threads with up/down votes, and clubs for your people.">
+  <meta name="theme-color" content="#fff8fb">
+  <meta name="color-scheme" content="light dark">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Anarchytext">
+  <meta property="og:title" content="Anarchytext">
+  <meta property="og:description" content="Quick posts, board-style threads and clubs — cute, cozy and fully customizable.">
+  <meta property="og:type" content="website">
+  <meta property="og:image" content="assets/og.jpg">
+  <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+  <link rel="icon" href="assets/icon-192.png" sizes="192x192" type="image/png">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <script>
+    // Paint the right background before anything else loads (no white flash in dark mode).
+    (function () {
+      try {
+        var b = JSON.parse(localStorage.getItem('anarchytext:boot') || 'null');
+        var a = JSON.parse(localStorage.getItem('anarchytext:appearance') || 'null');
+        var dark = a ? (a.mode === 'dark' || (a.mode !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches)) : matchMedia('(prefers-color-scheme: dark)').matches;
+        if (b && (b.scheme === 'dark') === dark) {
+          document.documentElement.style.background = b.bg;
+          document.documentElement.style.color = b.text;
+        } else if (dark) {
+          document.documentElement.style.background = '#14141e';
+          document.documentElement.style.color = '#edecf6';
+        }
+        document.documentElement.dataset.scheme = dark ? 'dark' : 'light';
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/app.css">
+  <script type="module" src="js/main.js"></script>
+</head>
+<body>
+  <div id="app">
+    <div class="splash"><span class="spinner"></span></div>
+  </div>
+  <noscript>
+    <div style="padding:40px;font-family:system-ui;text-align:center">Anarchytext needs JavaScript to run. Please enable it and reload.</div>
+  </noscript>
+</body>
+</html>

@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000">
+  <rect width="1000" height="1000" fill="#fffaf2"/>
+  <g stroke="#e9dfd0" stroke-width="3"><path d="M0 120h1000M0 220h1000M0 320h1000M0 420h1000M0 520h1000M0 620h1000M0 720h1000M0 820h1000M0 920h1000"/></g>
+  <path d="M120 0v1000" stroke="#ffc2cf" stroke-width="4"/>
+  <g fill="none" stroke="#3a2e36" stroke-width="10" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M380 330c-30-120-10-210 40-220s60 90 40 210"/>
+    <path d="M600 320c20-120 70-200 110-180s10 110-60 200"/>
+    <path d="M300 600c0-160 100-270 230-270s220 110 220 260c0 120-90 200-230 200s-220-60-220-190z" fill="#ffffff"/>
+    <path d="M430 560q20-26 40 0M590 560q20-26 40 0"/>
+    <path d="M505 615q15 14 30 0q15 14 30 0"/>
+  </g>
+  <ellipse cx="400" cy="620" rx="40" ry="22" fill="#ff9fb3" opacity=".6"/><ellipse cx="660" cy="620" rx="40" ry="22" fill="#ff9fb3" opacity=".6"/>
+  <g fill="#ffcf5a" stroke="#3a2e36" stroke-width="6" stroke-linejoin="round"><path d="M780 260l18 40 44 6-32 30 8 44-38-22-40 22 8-44-32-30 44-6z"/></g>
+  <path d="M200 820c40-20 80 20 120 0s80-20 120 0" stroke="#8fc7ff" stroke-width="10" fill="none" stroke-linecap="round"/>
+  <text x="560" y="900" font-family="'Arial Rounded MT Bold', 'Helvetica Neue', Arial, sans-serif" font-weight="700" font-size="58" fill="#3a2e36">pudding :)</text>
+</svg>

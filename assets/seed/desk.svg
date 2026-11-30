@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 900">
+  <rect width="1200" height="900" fill="#dfe9f2"/>
+  <rect x="120" y="90" width="380" height="300" rx="16" fill="#2c3550"/>
+  <rect x="140" y="110" width="340" height="260" rx="8" fill="#3d4a73"/>
+  <circle cx="400" cy="180" r="34" fill="#fff4d6"/><circle cx="388" cy="170" r="34" fill="#3d4a73"/>
+  <g fill="#fff"><circle cx="200" cy="160" r="3"/><circle cx="260" cy="210" r="2"/><circle cx="320" cy="140" r="2.5"/><circle cx="230" cy="290" r="2"/><circle cx="440" cy="300" r="2.5"/></g>
+  <rect x="0" y="620" width="1200" height="280" fill="#c79a6b"/>
+  <rect x="0" y="610" width="1200" height="20" fill="#b3855a"/>
+  <rect x="260" y="380" width="520" height="250" rx="18" fill="#3a3f4e"/>
+  <rect x="280" y="400" width="480" height="210" rx="8" fill="#f7f4ee"/>
+  <g fill="#c9c1b6"><rect x="310" y="430" width="240" height="14" rx="7"/><rect x="310" y="462" width="380" height="12" rx="6"/><rect x="310" y="488" width="320" height="12" rx="6"/><rect x="310" y="514" width="360" height="12" rx="6"/></g>
+  <rect x="310" y="546" width="130" height="34" rx="17" fill="#8fd1b8"/>
+  <path d="M220 630h600l40 40H180z" fill="#4a5063"/>
+  <rect x="880" y="520" width="110" height="120" rx="16" fill="#ffffff"/>
+  <path d="M990 550c40 0 40 60 0 60" stroke="#ffffff" stroke-width="16" fill="none"/>
+  <rect x="890" y="530" width="90" height="26" rx="10" fill="#8a5a3c"/>
+  <path d="M915 500q12-20 0-40M945 500q12-20 0-40" stroke="#b9c3cf" stroke-width="8" fill="none" stroke-linecap="round"/>
+  <rect x="80" y="560" width="140" height="60" rx="6" fill="#f2a3b8"/><rect x="90" y="530" width="130" height="34" rx="6" fill="#9fc6ff"/><rect x="100" y="505" width="110" height="28" rx="6" fill="#ffd77a"/>
+  <path d="M1040 620c-10-90 10-160 60-200M1060 620c0-60 30-110 80-130" stroke="#5aa86b" stroke-width="12" fill="none" stroke-linecap="round"/>
+  <ellipse cx="1100" cy="420" rx="40" ry="20" fill="#7ccf8a" transform="rotate(-30 1100 420)"/><ellipse cx="1140" cy="490" rx="36" ry="18" fill="#95dd9f" transform="rotate(-10 1140 490)"/>
+  <rect x="1020" y="600" width="120" height="40" rx="10" fill="#e88f6a"/>
+</svg>
