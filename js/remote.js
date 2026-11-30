@@ -1,0 +1,330 @@
+// Supabase backend. The UI keeps working from an in-memory copy of the data
+// (same shape as the offline demo); this module fills that copy from the
+// database, writes changes back, and listens for live updates.
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
+
+// `?demo` in the address switches to the offline demo (handy for previews and
+// tests). In-app navigation only changes the #hash, so it stays put.
+const forcedDemo = new URLSearchParams(location.search).has('demo');
+
+export const enabled = !!(SUPABASE_URL && SUPABASE_KEY) && !forcedDemo;
+export let sb = null;
+
+const MEDIA_PREFIX = `${SUPABASE_URL}/storage/v1/object/public/media/`;
+const PAGE = 1000;
+
+function loadScript(src) {
+  return new Promise((resolve, reject) => {
+    if (window.supabase) return resolve();
+    const s = document.createElement('script');
+    s.src = src;
+    s.onload = resolve;
+    s.onerror = () => reject(new Error('Could not load the Supabase client'));
+    document.head.appendChild(s);
+  });
+}
+
+export async function connect() {
+  if (sb) return sb;
+  await loadScript('js/vendor/supabase.js');
+  sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
+    auth: { flowType: 'pkce', persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storageKey: 'anarchytext-auth' },
+    realtime: { params: { eventsPerSecond: 5 } },
+  });
+  return sb;
+}
+
+// ---------------------------------------------------------------- errors ---
+export class RemoteError extends Error {}
+
+const FRIENDLY = [
+  [/duplicate key.*handle|profiles_handle_key/i, 'That handle is taken'],
+  [/duplicate key.*slug/i, 'That address is taken'],
+  [/categories_board_name_key/i, 'That category already exists'],
+  [/Invalid login credentials/i, 'Wrong email or password'],
+  [/Email not confirmed/i, 'Confirm your email first — check your inbox'],
+  [/User already registered/i, 'An account with that email already exists'],
+  [/Password should be at least/i, 'Password needs 6+ characters'],
+  [/rate limit|too many requests/i, 'Too many tries — wait a minute and try again'],
+  [/row-level security|permission denied/i, 'You don’t have permission to do that'],
+  [/Failed to fetch|NetworkError|Load failed/i, 'Can’t reach the server. Check your connection.'],
+  [/JWT expired/i, 'Your session expired. Please log in again.'],
+];
+
+export function friendly(err) {
+  const msg = (err && (err.message || err.error_description || err.msg)) || String(err || 'Something went wrong');
+  for (const [re, nice] of FRIENDLY) if (re.test(msg)) return nice;
+  return msg;
+}
+
+function check({ data, error }) {
+  if (error) throw new RemoteError(friendly(error));
+  return data;
+}
+
+async function fetchAll(make) {
+  const out = [];
+  for (let from = 0; ; from += PAGE) {
+    const rows = check(await make().range(from, from + PAGE - 1));
+    out.push(...rows);
+    if (rows.length < PAGE) return out;
+  }
+}
+
+// ---------------------------------------------------------------- mapping ---
+const ts = (s) => (s ? Date.parse(s) : null);
+
+// Only show images that live in our own storage bucket (or ship with the app).
+export function safeMediaItem(m) {
+  if (!m || typeof m !== 'object' || typeof m.src !== 'string') return null;
+  if (!m.src.startsWith(MEDIA_PREFIX)) return null;
+  return { src: m.src, w: Number(m.w) || 0, h: Number(m.h) || 0 };
+}
+const safeMedia = (arr) => (Array.isArray(arr) ? arr.map(safeMediaItem).filter(Boolean).slice(0, 10) : []);
+
+function safeAvatar(a) {
+  if (a && a.type === 'img') { const m = safeMediaItem(a.media); return m ? { type: 'img', media: m } : {}; }
+  if (a && a.type === 'gen') return a;
+  return {};
+}
+function safeBanner(b) {
+  if (b && b.type === 'img') { const m = safeMediaItem(b.media); return m ? { type: 'img', media: m } : { type: 'grad', value: 0 }; }
+  if (b && b.type === 'color' && /^#[0-9a-f]{3,8}$/i.test(b.value)) return b;
+  if (b && b.type === 'grad') return { type: 'grad', value: Number(b.value) || 0 };
+  return { type: 'grad', value: 0 };
+}
+
+export function toUser(r, defaultPrefs) {
+  return {
+    id: r.id, handle: r.handle, name: r.name, bio: r.bio, location: r.location, website: r.website, pronouns: r.pronouns,
+    avatar: safeAvatar(r.avatar), banner: safeBanner(r.banner), accent: r.accent, title: r.title || null,
+    featuredClub: r.featured_club, pinnedPost: r.pinned_post, unlocked: r.unlocked || {}, createdAt: ts(r.created_at),
+    demo: false, verified: !!r.is_admin, isAdmin: !!r.is_admin,
+    following: {}, bookmarks: [], muted: [], blocked: [], mutedWords: [], hidden: [], prefs: defaultPrefs(), appearance: null, baseFollowers: 0,
+  };
+}
+
+export function toPost(r, uid, myPollVote) {
+  let poll = null;
+  if (r.poll && Array.isArray(r.poll.options)) {
+    const mine = myPollVote;
+    poll = {
+      endsAt: Number(r.poll.endsAt) || 0,
+      options: r.poll.options.map((text, i) => ({
+        text: String(text),
+        votes: mine === i && uid ? [uid] : [],
+        base: Math.max(0, (r.poll_counts?.[i] || 0) - (mine === i ? 1 : 0)),
+      })),
+    };
+  }
+  return {
+    id: r.id, authorId: r.author_id, text: r.text || '', media: safeMedia(r.media), poll,
+    replyTo: r.reply_to, rootId: r.root_id, quoteOf: r.quote_of, clubId: r.club_id, sensitive: !!r.sensitive, deleted: !!r.deleted,
+    views: r.views || 0, createdAt: ts(r.created_at), editedAt: ts(r.edited_at),
+    likes: {}, reposts: {}, baseLikes: 0, baseReposts: 0,
+  };
+}
+
+function tally(r, mine) {
+  return { baseUp: Math.max(0, (r.up_count || 0) - (mine === 1 ? 1 : 0)), baseDown: Math.max(0, (r.down_count || 0) - (mine === -1 ? 1 : 0)) };
+}
+
+export function toThread(r, uid, mine) {
+  return {
+    id: r.id, boardId: r.board_id, no: r.no, authorId: r.author_id, title: r.title, body: r.body || '', media: safeMedia(r.media),
+    categoryId: r.category_id, tags: r.tags || [], nsfw: !!r.nsfw, notice: !!r.notice, views: r.views || 0,
+    createdAt: ts(r.created_at), editedAt: ts(r.edited_at), votes: mine && uid ? { [uid]: mine } : {}, ...tally(r, mine),
+  };
+}
+
+export function toComment(r, uid, mine) {
+  return {
+    id: r.id, threadId: r.thread_id, parentId: r.parent_id, authorId: r.author_id, body: r.body || '', deleted: !!r.deleted,
+    createdAt: ts(r.created_at), votes: mine && uid ? { [uid]: mine } : {}, ...tally(r, mine),
+  };
+}
+
+export function toNotif(r) {
+  return { id: r.id, to: r.recipient, from: r.actor, type: r.type, kind: r.kind, target: r.target, extra: r.extra, read: r.read, at: ts(r.created_at) };
+}
+
+function toBoard(r) {
+  return {
+    id: r.id, slug: r.slug, name: r.name, description: r.description, icon: r.icon, color: r.color, ownerId: r.owner_id,
+    allowUserCategories: r.allow_user_categories, bestThreshold: r.best_threshold, nextNo: r.next_no, createdAt: ts(r.created_at),
+    categories: [], subscribers: {},
+  };
+}
+
+function toClub(r) {
+  return { id: r.id, slug: r.slug, name: r.name, description: r.description, icon: r.icon, color: r.color, rules: r.rules, ownerId: r.owner_id, createdAt: ts(r.created_at), members: {} };
+}
+
+// Everything the UI needs, in one go. Fine for a young community; the
+// queries can be paged per screen later as the site grows.
+export async function loadEverything(uid, defaultPrefs) {
+  const q = (t) => () => sb.from(t).select('*');
+  const mine = (t, col = 'user_id') => (uid ? fetchAll(() => sb.from(t).select('*').eq(col, uid)) : Promise.resolve([]));
+  const [profiles, follows, posts, likes, reposts, boards, categories, subs, threads, comments, clubs, members, settings, notifs, pollVotes, threadVotes, commentVotes] = await Promise.all([
+    fetchAll(q('profiles')),
+    fetchAll(q('follows')),
+    fetchAll(() => sb.from('posts').select('*').order('created_at', { ascending: false })),
+    fetchAll(q('post_likes')),
+    fetchAll(q('post_reposts')),
+    fetchAll(q('boards')),
+    fetchAll(() => sb.from('categories').select('*').order('position').order('created_at')),
+    fetchAll(q('board_subs')),
+    fetchAll(() => sb.from('threads').select('*').order('created_at', { ascending: false })),
+    fetchAll(q('comments')),
+    fetchAll(q('clubs')),
+    fetchAll(q('club_members')),
+    mine('user_settings'),
+    uid ? fetchAll(() => sb.from('notifications').select('*').eq('recipient', uid).order('created_at', { ascending: false }).limit(300)) : Promise.resolve([]),
+    mine('poll_votes'),
+    mine('thread_votes'),
+    mine('comment_votes'),
+  ]);
+
+  const db = { remote: true, users: {}, posts: {}, boards: {}, threads: {}, comments: {}, clubs: {}, notifications: [], demoQueue: [] };
+  for (const r of profiles) db.users[r.id] = toUser(r, defaultPrefs);
+  for (const f of follows) if (db.users[f.follower_id]) db.users[f.follower_id].following[f.followee_id] = ts(f.created_at);
+
+  const pv = new Map(pollVotes.map((v) => [v.post_id, v.option]));
+  for (const r of posts) db.posts[r.id] = toPost(r, uid, pv.get(r.id));
+  for (const l of likes) if (db.posts[l.post_id]) db.posts[l.post_id].likes[l.user_id] = ts(l.created_at);
+  for (const l of reposts) if (db.posts[l.post_id]) db.posts[l.post_id].reposts[l.user_id] = ts(l.created_at);
+
+  for (const r of boards) db.boards[r.id] = toBoard(r);
+  for (const c of categories) if (db.boards[c.board_id]) db.boards[c.board_id].categories.push({ id: c.id, name: c.name, color: c.color, position: c.position, by: c.created_by });
+  for (const s of subs) if (db.boards[s.board_id]) db.boards[s.board_id].subscribers[s.user_id] = ts(s.created_at);
+
+  const tv = new Map(threadVotes.map((v) => [v.thread_id, v.value]));
+  for (const r of threads) db.threads[r.id] = toThread(r, uid, tv.get(r.id));
+  const cv = new Map(commentVotes.map((v) => [v.comment_id, v.value]));
+  for (const r of comments) db.comments[r.id] = toComment(r, uid, cv.get(r.id));
+
+  for (const r of clubs) db.clubs[r.id] = toClub(r);
+  for (const m of members) if (db.clubs[m.club_id]) db.clubs[m.club_id].members[m.user_id] = ts(m.joined_at);
+
+  db.notifications = notifs.map(toNotif);
+
+  const u = uid && db.users[uid];
+  const s = settings[0];
+  if (u && s) {
+    u.muted = s.muted || [];
+    u.blocked = s.blocked || [];
+    u.mutedWords = s.muted_words || [];
+    u.hidden = s.hidden || [];
+    u.bookmarks = Array.isArray(s.bookmarks) ? s.bookmarks : [];
+    u.prefs = { ...defaultPrefs(), ...(s.prefs || {}), notif: { ...defaultPrefs().notif, ...(s.prefs?.notif || {}) } };
+    u.appearance = s.appearance || null;
+  }
+  return db;
+}
+
+// ---------------------------------------------------------------- writes ---
+const run = async (p) => check(await p);
+
+export const W = {
+  insert: (table, row) => run(sb.from(table).insert(row)),
+  upsert: (table, row, onConflict) => run(sb.from(table).upsert(row, onConflict ? { onConflict } : undefined)),
+  update: (table, patch, match) => run(sb.from(table).update(patch).match(match)),
+  remove: (table, match) => run(sb.from(table).delete().match(match)),
+  rpc: (fn, args) => run(sb.rpc(fn, args)),
+  insertReturning: async (table, row) => check(await sb.from(table).insert(row).select().single()),
+};
+
+export function saveSettings(uid, patch) {
+  const row = { user_id: uid };
+  if ('muted' in patch) row.muted = patch.muted;
+  if ('blocked' in patch) row.blocked = patch.blocked;
+  if ('mutedWords' in patch) row.muted_words = patch.mutedWords;
+  if ('hidden' in patch) row.hidden = patch.hidden;
+  if ('bookmarks' in patch) row.bookmarks = patch.bookmarks;
+  if ('prefs' in patch) row.prefs = patch.prefs;
+  if ('appearance' in patch) row.appearance = patch.appearance;
+  return W.upsert('user_settings', row, 'user_id');
+}
+
+const PROFILE_COLS = { name: 'name', bio: 'bio', location: 'location', website: 'website', pronouns: 'pronouns', avatar: 'avatar', banner: 'banner', accent: 'accent', title: 'title', featuredClub: 'featured_club', pinnedPost: 'pinned_post', unlocked: 'unlocked', handle: 'handle' };
+export function saveProfile(uid, patch) {
+  const row = {};
+  for (const [k, col] of Object.entries(PROFILE_COLS)) if (k in patch) row[col] = patch[k] === undefined ? null : patch[k];
+  if (!Object.keys(row).length) return Promise.resolve();
+  return W.update('profiles', row, { id: uid });
+}
+
+function dataUrlToBlob(dataUrl) {
+  const [head, b64] = dataUrl.split(',');
+  const mime = (head.match(/data:([^;]+)/) || [])[1] || 'image/jpeg';
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new Blob([bytes], { type: mime });
+}
+
+export async function uploadImage(uid, img) {
+  const blob = dataUrlToBlob(img.src);
+  const ext = { 'image/png': 'png', 'image/gif': 'gif', 'image/webp': 'webp' }[blob.type] || 'jpg';
+  const path = `${uid}/${crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36)}.${ext}`;
+  check(await sb.storage.from('media').upload(path, blob, { contentType: blob.type, cacheControl: '31536000', upsert: false }));
+  const { data } = sb.storage.from('media').getPublicUrl(path);
+  return { src: data.publicUrl, w: img.w, h: img.h };
+}
+
+export function removeImages(items) {
+  const paths = (items || []).map((m) => (m && typeof m.src === 'string' && m.src.startsWith(MEDIA_PREFIX) ? m.src.slice(MEDIA_PREFIX.length) : null)).filter(Boolean);
+  if (!paths.length) return Promise.resolve();
+  return sb.storage.from('media').remove(paths).then(() => {}, () => {});
+}
+
+// ------------------------------------------------------------------ auth ---
+export const siteUrl = () => location.origin + location.pathname;
+
+export async function currentUser() {
+  const { data } = await sb.auth.getSession();
+  return data.session?.user || null;
+}
+
+export async function signUp({ email, password, name, handle, avatar }) {
+  const { data, error } = await sb.auth.signUp({ email, password, options: { data: { name, handle, avatar }, emailRedirectTo: siteUrl() } });
+  if (error) throw new RemoteError(friendly(error));
+  // With email confirmation on, Supabase returns no session (and hides whether the email exists).
+  return { user: data.user, session: data.session };
+}
+
+export async function signIn(email, password) {
+  const { data, error } = await sb.auth.signInWithPassword({ email, password });
+  if (error) throw new RemoteError(friendly(error));
+  return data.user;
+}
+
+// Local sign-out is instant (no network round-trip), so a quick reload can't
+// bring the old session back.
+export async function signOut() { await sb.auth.signOut({ scope: 'local' }); }
+
+export async function sendPasswordReset(email) {
+  const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: siteUrl() });
+  if (error) throw new RemoteError(friendly(error));
+}
+
+export async function setPassword(password) {
+  const { error } = await sb.auth.updateUser({ password });
+  if (error) throw new RemoteError(friendly(error));
+}
+
+export function onAuthChange(fn) {
+  return sb.auth.onAuthStateChange((event, session) => fn(event, session));
+}
+
+// ------------------------------------------------------------- realtime ---
+let channel = null;
+export function listen(uid, handlers) {
+  if (channel) { sb.removeChannel(channel); channel = null; }
+  channel = sb.channel('anarchytext-live');
+  for (const table of ['posts', 'threads', 'comments']) {
+    channel.on('postgres_changes', { event: '*', schema: 'public', table }, (p) => handlers.change(table, p));
+  }
+  if (uid) channel.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications', filter: `recipient=eq.${uid}` }, (p) => handlers.change('notifications', p));
+  channel.subscribe();
+}

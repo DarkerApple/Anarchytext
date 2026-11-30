@@ -3,7 +3,7 @@ import { Icon } from '../icons.js';
 import { Avatar, UserName, RichText, Time, cx, withAuth, CategoryChip, AnimatedCount, TitlePill } from './common.js';
 import {
   me, getUser, getBoard, categoryOf, voteTally, myVote, voteThread, voteComment, commentCount, isBest,
-  addComment, deleteComment, prefs, displayTitle, mediaSrc, threadComments, COMMENT_LIMIT, isHiddenFor,
+  addComment, deleteComment, prefs, displayTitle, mediaSrc, threadComments, COMMENT_LIMIT, isHiddenFor, isBoardManager,
 } from '../store.js';
 import { navigate } from '../router.js';
 import { compact, boardDate, haptic, HOUR, normalizeTag } from '../utils.js';
@@ -19,6 +19,7 @@ const isNew = (t) => Date.now() - t.createdAt < 2 * HOUR;
 
 export function ThreadRow({ t, current, showBoard }) {
   const b = getBoard(t.boardId);
+  if (!b) return null;
   const cat = categoryOf(b, t.categoryId);
   const a = getUser(t.authorId);
   const { up, down } = voteTally(t);
@@ -60,6 +61,7 @@ export function ThreadTableHead() {
 
 export function ThreadCard({ t, showBoard }) {
   const b = getBoard(t.boardId);
+  if (!b) return null;
   const cat = categoryOf(b, t.categoryId);
   const a = getUser(t.authorId);
   const { up, down } = voteTally(t);
@@ -180,7 +182,7 @@ export function CommentItem({ c, thread, board, replying, setReplying }) {
   const a = getUser(c.authorId);
   const u = me();
   const isOp = c.authorId === thread.authorId;
-  const canDelete = u && (u.id === c.authorId || u.id === board.ownerId);
+  const canDelete = u && (u.id === c.authorId || isBoardManager(board));
   const hidden = !c.deleted && isHiddenFor(c, c.body);
   const [show, setShow] = useState(false);
   const del = async () => {

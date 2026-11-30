@@ -8,7 +8,7 @@ import { IconPicker, ColorPicker } from './Boards.js';
 import { useRoute, setQuery, navigate } from '../router.js';
 import {
   state, me, clubBySlug, memberCount, isMember, toggleJoin, createClub, updateClub, deleteClub, getUser, getIndex,
-  visiblePost, validateSlug, getPost,
+  visiblePost, validateSlug, getPost, isClubManager,
 } from '../store.js';
 import { openModal, closeLayer, toast, errorToast, confirmDialog } from '../ui.js';
 import { compact, slugify, monthYear } from '../utils.js';
@@ -70,12 +70,12 @@ export function ClubPage({ slug }) {
   usePageRefresh(() => null);
   if (!club) return html`<div><${PageHeader} title="Club" backTo="#/clubs"/><${Empty} mood="sad" title="Club not found" action=${html`<a class="btn btn-primary" href="#/clubs">All clubs</a>`}/></div>`;
   const joined = isMember(club);
-  const owner = getUser(club.ownerId);
+  const owner = club.ownerId ? getUser(club.ownerId) : null;
   const posts = (getIndex().clubPosts[club.id] || []).map(getPost).filter(visiblePost).sort((a, b) => b.createdAt - a.createdAt).map((p) => ({ key: p.id, postId: p.id }));
   const members = Object.entries(club.members).sort((a, b) => a[1] - b[1]).map(([id]) => getUser(id)).filter(Boolean);
   return html`<div class="club-page" style=${{ '--club': club.color }}>
     <${PageHeader} title=${club.name} sub=${compact(memberCount(club)) + (memberCount(club) === 1 ? ' member' : ' members')} backTo="#/clubs"
-      actions=${u && u.id === club.ownerId ? html`<button class="btn btn-outline btn-sm" onClick=${() => openModal(ClubForm, { clubId: club.id }, { size: 'md', full: true, label: 'Edit club' })}>Edit</button>` : null}/>
+      actions=${isClubManager(club) ? html`<button class="btn btn-outline btn-sm" onClick=${() => openModal(ClubForm, { clubId: club.id }, { size: 'md', full: true, label: 'Edit club' })}>Edit</button>` : null}/>
     <section class="club-hero">
       <div class="club-hero-bg"></div>
       <div class="club-hero-main">
@@ -83,7 +83,7 @@ export function ClubPage({ slug }) {
         <div class="club-hero-text">
           <h2>${club.name}</h2>
           <p>${club.description}</p>
-          <div class="muted small-text">${compact(memberCount(club))} members · Started by <a href=${'#/u/' + owner?.handle}>${owner?.name}</a></div>
+          <div class="muted small-text">${compact(memberCount(club))} members · ${owner ? html`Started by <a href=${'#/u/' + owner.handle}>${owner.name}</a>` : 'An official Anarchytext club'}</div>
         </div>
         <${JoinButton} club=${club}/>
       </div>
@@ -115,7 +115,7 @@ export function ClubForm({ clubId, layerId }) {
   const [color, setColor] = useState(existing?.color || '#ffc7d9');
   const effSlug = touched ? slug : slugify(name);
   const slugErr = effSlug ? validateSlug(effSlug, 'club', clubId) : null;
-  const save = () => {
+  const save = async () => {
     try {
       if (existing) {
         updateClub(clubId, { name: name.trim(), slug: effSlug, description: description.trim(), rules: rules.trim(), icon, color });
@@ -123,7 +123,7 @@ export function ClubForm({ clubId, layerId }) {
         closeLayer(layerId);
         if (effSlug !== existing.slug) setTimeout(() => navigate('#/c/' + effSlug, { replace: true }), 60);
       } else {
-        const c = createClub({ name, slug: effSlug, description, icon, color, rules });
+        const c = await createClub({ name, slug: effSlug, description, icon, color, rules });
         toast(`${c.name} is ready!`, { icon: 'sparkle' });
         closeLayer(layerId);
         setTimeout(() => navigate('#/c/' + c.slug), 60);

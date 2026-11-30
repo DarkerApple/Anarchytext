@@ -7,7 +7,7 @@ import { usePageRefresh } from '../components/PullToRefresh.js';
 import { useRoute, setQuery, navigate } from '../router.js';
 import {
   state, me, search, allTags, suggestedUsers, hotThreads, memberCount, getUser, myNotifications, markAllRead, getPost,
-  getThread, getBoard, getClub, clearNotifications, isBookmarked, prefs,
+  getThread, getBoard, getClub, clearNotifications, isBookmarked, prefs, REMOTE,
 } from '../store.js';
 import { titleById } from '../titles.js';
 import { compact } from '../utils.js';
@@ -153,7 +153,7 @@ function targetInfo(n) {
 function NotifItem({ g }) {
   if (g.type === 'welcome') {
     return html`<div class=${cx('notif', g.unread && 'unread')}><span class="notif-icon accent"><${Icon} name="sparkle" size=${22}/></span>
-      <div class="notif-main"><strong>Welcome to Anarchytext!</strong><p class="muted">Pick a theme in Settings, join a club, and say hi on Home. Everything you do is saved in this browser.</p>
+      <div class="notif-main"><strong>Welcome to Anarchytext!</strong><p class="muted">Pick a theme in Settings, join a club, and say hi on Home.${REMOTE ? '' : ' Everything you do is saved in this browser.'}</p>
       <div class="row-gap mt-sm"><a class="btn btn-soft btn-sm" href="#/settings/appearance">Pick a theme</a><a class="btn btn-soft btn-sm" href="#/clubs">Find clubs</a></div></div></div>`;
   }
   if (g.type === 'title') {

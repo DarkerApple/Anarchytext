@@ -11,7 +11,7 @@ import { useRoute, setQuery, navigate } from '../router.js';
 import {
   state, me, getUser, boardBySlug, threadByNo, categoryOf, boardThreadList, voteTally, commentCount, isBest, hotThreads,
   subscriberCount, toggleSubscribe, markViewed, prefs, isBookmarked, toggleBookmark, deleteThread, toggleNotice,
-  isHiddenFor, getBoard, updatePrefs, mediaSrc,
+  isHiddenFor, getBoard, updatePrefs, mediaSrc, isBoardManager,
 } from '../store.js';
 import { toast, confirmDialog, errorToast, openMenu, openLightbox } from '../ui.js';
 import { compact, copyText, siteUrl, fullDate } from '../utils.js';
@@ -152,7 +152,7 @@ export function BoardPage({ slug }) {
   const pages = Math.max(1, Math.ceil(rest.length / per));
   const shown = rest.slice((page - 1) * per, page * per);
   const subbed = !!(u && b.subscribers[u.id]);
-  const owner = getUser(b.ownerId);
+  const owner = b.ownerId ? getUser(b.ownerId) : null;
   const counts = {};
   for (const t of base) counts[t.categoryId] = (counts[t.categoryId] || 0) + 1;
 
@@ -170,13 +170,13 @@ export function BoardPage({ slug }) {
         <h2>${b.name}</h2>
         <p>${b.description}</p>
         <div class="board-hero-meta">
-          <span><${Icon} name="crown" size=${14}/> Managed by <a href=${'#/u/' + owner?.handle}>${owner?.name}</a></span>
+          <span><${Icon} name="crown" size=${14}/> ${owner ? html`Managed by <a href=${'#/u/' + owner.handle}>${owner.name}</a>` : 'Official board'}</span>
           <span>${compact(subscriberCount(b))} subscribers</span>
         </div>
       </div>
       <div class="board-hero-actions">
         <button class=${cx('btn btn-sm', subbed ? 'btn-outline' : 'btn-primary')} onClick=${() => withAuth(() => { const on = toggleSubscribe(b.id); toast(on ? `Subscribed to ${b.name}` : 'Unsubscribed', { icon: 'bell' }); }, 'subscribe')}>${subbed ? 'Subscribed' : 'Subscribe'}</button>
-        ${u && u.id === b.ownerId ? html`<a class="btn btn-outline btn-sm" href=${`#/b/${b.slug}/manage`}><${Icon} name="settings" size=${16}/> Manage</a>` : null}
+        ${isBoardManager(b) ? html`<a class="btn btn-outline btn-sm" href=${`#/b/${b.slug}/manage`}><${Icon} name="settings" size=${16}/> Manage</a>` : null}
       </div>
     </section>
     ${searchOpen ? html`<form class="board-search" onSubmit=${runSearch}>
@@ -227,7 +227,7 @@ export function ThreadPage({ slug, no }) {
   const saved = isBookmarked('thread', t.id);
   const gate = t.nsfw && prefs().nsfw !== 'show' && !reveal;
   const mine = u && u.id === t.authorId;
-  const manager = u && u.id === b.ownerId;
+  const manager = isBoardManager(b);
 
   const all = sortThreads(nsfwFilter(boardThreadList(b.id)), 'new');
   const idx = all.findIndex((x) => x.id === t.id);

@@ -7,6 +7,10 @@ import { buildSeed, SEED_VERSION } from './seed.js';
 import { TITLES, titleById } from './titles.js';
 import { DEFAULT_APPEARANCE } from './themes.js';
 import { randomAvatar } from './avatar.js';
+import * as R from './remote.js';
+
+// true when the site talks to Supabase; false for the offline demo.
+export const REMOTE = R.enabled;
 
 export const DEFAULT_CATEGORIES = ['SFW', 'NSFW', 'Game', 'Meme', 'Fanart', 'Chatting', 'Question'];
 export const CATEGORY_COLORS = ['#7cc4a8', '#ef6f8e', '#7f8cf0', '#f2a33c', '#c784e0', '#55b6e6', '#e0b33a', '#e57fb0', '#f08a5d', '#5fbf7f'];
@@ -17,7 +21,7 @@ export const THREAD_TITLE_LIMIT = 100;
 export const THREAD_BODY_LIMIT = 10000;
 export const COMMENT_LIMIT = 1000;
 
-export const state = { db: null, media: new Map(), uid: null, ready: false, error: null };
+export const state = { db: null, media: new Map(), uid: null, ready: false, error: null, email: null, recovery: false };
 
 const SESSION_KEY = 'anarchytext:session';
 let version = 0;
@@ -48,8 +52,51 @@ const persist = debounce(async () => {
 }, 250);
 
 function emit() { version++; listeners.forEach((fn) => fn()); }
-export function commit() { emit(); persist(); }
-export function flushSave() { persist.flush(); }
+export function commit() { emit(); if (!REMOTE) persist(); }
+export function flushSave() { if (!REMOTE) persist.flush(); }
+
+// ------------------------------------------------------- remote writes ---
+// Writes go out one at a time, in order, so e.g. a like never reaches the
+// server before the post it belongs to. The UI has already updated locally;
+// if the server says no, we show why and re-sync from the database.
+let writeChain = Promise.resolve();
+let pendingWrites = 0;
+function setSaving() {
+  const root = document.documentElement;
+  if (pendingWrites > 0) root.dataset.saving = 'true'; else delete root.dataset.saving;
+}
+function push(fn, { silent = false } = {}) {
+  if (!REMOTE) return Promise.resolve();
+  pendingWrites++;
+  setSaving();
+  const p = writeChain.then(fn);
+  writeChain = p.catch(() => {});
+  p.finally(() => { pendingWrites--; setSaving(); }).catch(() => {});
+  p.catch((e) => {
+    console.warn('[sync]', e);
+    if (!silent) { emitError(R.friendly(e)); resync(); }
+  });
+  return p;
+}
+// Don't lose a like or a comment that's still on its way to the server.
+window.addEventListener('beforeunload', (e) => {
+  if (REMOTE && pendingWrites > 0) { e.preventDefault(); e.returnValue = ''; }
+});
+
+const resync = debounce(() => { refreshRemote().catch(() => {}); }, 400);
+
+function newId(prefix) {
+  if (!REMOTE) return uid(prefix);
+  if (crypto.randomUUID) return crypto.randomUUID();
+  const b = crypto.getRandomValues(new Uint8Array(16));
+  b[6] = (b[6] & 0x0f) | 0x40; b[8] = (b[8] & 0x3f) | 0x80;
+  const h = [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
+
+const iso = (t = Date.now()) => new Date(t).toISOString();
+const settingsSave = (patch) => push(() => R.saveSettings(state.uid, patch));
+const profileSave = (patch) => push(() => R.saveProfile(state.uid, patch));
 
 const errorListeners = new Set();
 export function onError(fn) { errorListeners.add(fn); return () => errorListeners.delete(fn); }
@@ -68,6 +115,7 @@ export function getSession() {
 }
 
 export async function init() {
+  if (REMOTE) return initRemote();
   const { db, media } = await storage.loadAll();
   state.media = media;
   if (!db || !db.users || db.seedVersion !== SEED_VERSION && !db.userCreated) {
@@ -95,6 +143,100 @@ export async function init() {
     if (!ns.uid || state.db.users[ns.uid]) { state.uid = ns.uid; pendingSessionUid = null; emit(); }
     else { pendingSessionUid = ns.uid; reloadFromStorage(); }
   });
+  emit();
+}
+
+// ------------------------------------------------------------ remote boot ---
+let loadToken = 0;
+async function loadRemote(uid) {
+  const token = ++loadToken;
+  const db = await R.loadEverything(uid, defaultPrefs);
+  if (token !== loadToken) return; // a newer load won
+  state.db = db;
+  state.uid = uid && db.users[uid] ? uid : null;
+  R.listen(state.uid, { change: onRealtime });
+  if (state.uid) checkTitles();
+  emit();
+}
+
+export async function refreshRemote() {
+  if (!REMOTE || !R.sb) return;
+  await loadRemote(state.uid);
+}
+
+async function initRemote() {
+  await R.connect();
+  const qs = new URLSearchParams(location.search);
+  const fromLink = qs.has('code') || qs.has('error') || qs.has('error_description');
+  const user = await R.currentUser(); // also finishes email-link sign-ins (?code=…)
+  if (fromLink) {
+    const desc = qs.get('error_description');
+    history.replaceState(history.state, '', location.pathname + location.hash);
+    setTimeout(() => {
+      if (desc) emitError(desc.replace(/\+/g, ' '));
+      else if (!user) emitError('Your email is confirmed. Log in to continue.');
+    }, 600);
+  }
+  state.email = user?.email || null;
+  await loadRemote(user?.id || null);
+  if (user && !state.uid) { await R.signOut(); state.email = null; }
+  state.ready = true;
+  R.onAuthChange((event, session) => {
+    const id = session?.user?.id || null;
+    state.email = session?.user?.email || null;
+    if (event === 'PASSWORD_RECOVERY') {
+      state.recovery = true;
+      location.hash = '#/settings/account?recovery=1';
+    }
+    if (id !== state.uid) loadRemote(id).catch((e) => emitError(R.friendly(e)));
+  });
+  emit();
+}
+
+function onRealtime(table, payload) {
+  const db = state.db;
+  if (!db) return;
+  const uid = state.uid;
+  const row = payload.new;
+  const gone = payload.eventType === 'DELETE' ? payload.old?.id : null;
+  // Something new references a person/board/thread we haven't loaded yet
+  // (e.g. a brand-new account or board): pull a fresh copy instead.
+  if (!gone && row) {
+    const unknown = (table !== 'notifications' && row.author_id && !db.users[row.author_id])
+      || (table === 'threads' && !db.boards[row.board_id])
+      || (table === 'comments' && !db.threads[row.thread_id])
+      || (table === 'posts' && row.club_id && !db.clubs[row.club_id])
+      || (table === 'notifications' && row.actor && !db.users[row.actor]);
+    if (unknown) { resync(); return; }
+  }
+  if (table === 'posts') {
+    if (gone) delete db.posts[gone];
+    else {
+      const prev = db.posts[row.id];
+      const myOpt = prev?.poll ? prev.poll.options.findIndex((o) => o.votes.includes(uid)) : -1;
+      const p = R.toPost(row, uid, myOpt >= 0 ? myOpt : undefined);
+      if (prev) { p.likes = prev.likes; p.reposts = prev.reposts; }
+      db.posts[row.id] = p;
+    }
+  } else if (table === 'threads') {
+    if (gone) delete db.threads[gone];
+    else {
+      const prev = db.threads[row.id];
+      db.threads[row.id] = R.toThread(row, uid, prev?.votes?.[uid]);
+      const b = db.boards[row.board_id];
+      if (b && row.no >= (b.nextNo || 1)) b.nextNo = row.no + 1;
+    }
+  } else if (table === 'comments') {
+    if (gone) delete db.comments[gone];
+    else db.comments[row.id] = R.toComment(row, uid, db.comments[row.id]?.votes?.[uid]);
+  } else if (table === 'notifications') {
+    if (row && row.recipient === uid && !db.notifications.some((n) => n.id === row.id)) {
+      const n = R.toNotif(row);
+      // a re-like replaces the older copy of the same notification
+      db.notifications = db.notifications.filter((x) => !(x.type === n.type && x.from && x.from === n.from && x.target === n.target));
+      db.notifications.unshift(n);
+    }
+  }
   emit();
 }
 
@@ -127,6 +269,7 @@ function migrate(db) {
 let pendingSessionUid = null;
 
 export async function reloadFromStorage() {
+  if (REMOTE) { try { await refreshRemote(); } catch (e) { emitError(R.friendly(e)); } return; }
   try {
     const db = await storage.readDbOnly();
     if (!db) return;
@@ -153,7 +296,8 @@ export const boardBySlug = (slug) => Object.values(state.db.boards).find((b) => 
 export const getClub = (id) => state.db.clubs[id] || null;
 export const clubBySlug = (slug) => Object.values(state.db.clubs).find((c) => c.slug === slug) || null;
 export const threadByNo = (boardId, no) => Object.values(state.db.threads).find((t) => t.boardId === boardId && t.no === Number(no)) || null;
-export const mediaSrc = (id) => state.media.get(id) || null;
+// Media entries are ids into the local image store (demo) or {src,w,h} objects (Supabase).
+export const mediaSrc = (id) => (id && typeof id === 'object' ? id : state.media.get(id) || null);
 
 export function getIndex() {
   if (indexVersion === version && index) return index;
@@ -171,7 +315,7 @@ export function getIndex() {
     (comments[c.threadId] = comments[c.threadId] || []).push(c.id);
   }
   for (const t of Object.values(db.threads)) {
-    if (!t.deleted) (boardThreads[t.boardId] = boardThreads[t.boardId] || []).push(t.id);
+    if (!t.deleted && db.boards[t.boardId]) (boardThreads[t.boardId] = boardThreads[t.boardId] || []).push(t.id);
   }
   index = { replies, quotes, followers, comments, boardThreads, clubPosts };
   indexVersion = version;
@@ -209,6 +353,9 @@ export const memberCount = (c) => Object.keys(c.members || {}).length + (c.baseM
 export const isMember = (c, u = state.uid) => !!(u && c.members?.[u]);
 export const userClubs = (u) => Object.values(state.db.clubs).filter((c) => c.members?.[u]);
 export const categoryOf = (board, catId) => board?.categories.find((c) => c.id === catId) || null;
+export const isAdmin = () => !!me()?.isAdmin;
+export const isBoardManager = (b) => !!(b && state.uid && (b.ownerId === state.uid || isAdmin()));
+export const isClubManager = (c) => !!(c && state.uid && (c.ownerId === state.uid || isAdmin()));
 
 export function prefs() {
   return me()?.prefs || defaultPrefs();
@@ -279,12 +426,20 @@ function addSessionAccount(id) {
   writeSession({ uid: id, accounts });
 }
 
-export async function signup({ name, handle, password, avatar }) {
+export async function signup({ name, handle, password, avatar, email }) {
   const h = handle.trim().toLowerCase();
   const err = validateHandle(h);
   if (err) throw new ActionError(err);
   if (!name.trim()) throw new ActionError('Pick a display name');
   if (password.length < 6) throw new ActionError('Password needs 6+ characters');
+  if (REMOTE) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test((email || '').trim())) throw new ActionError('Enter a valid email address');
+    const { user, session } = await R.signUp({ email: email.trim(), password, name: name.trim().slice(0, 40), handle: h, avatar: avatar || randomAvatar() });
+    if (!session) return { needsConfirm: true, email: email.trim() };
+    state.email = user.email;
+    await loadRemote(user.id);
+    return me();
+  }
   const salt = uid('s');
   const pass = { salt, ...(await hashPassword(password, salt)) };
   const id = uid('u');
@@ -306,6 +461,13 @@ export async function signup({ name, handle, password, avatar }) {
 }
 
 export async function login(handle, password) {
+  if (REMOTE) {
+    const user = await R.signIn(handle.trim(), password);
+    state.email = user.email;
+    await loadRemote(user.id);
+    if (!me()) throw new ActionError('That account no longer exists');
+    return me();
+  }
   const u = userByHandle(handle.trim().replace(/^@/, ''));
   if (!u || u.demo || !u.pass) throw new ActionError('No account with that handle on this device');
   const { hash } = await hashPassword(password, u.pass.salt);
@@ -317,6 +479,7 @@ export async function login(handle, password) {
 }
 
 export function switchAccount(id) {
+  if (REMOTE) return;
   if (!state.db.users[id] || state.db.users[id].demo) return;
   state.uid = id;
   addSessionAccount(id);
@@ -324,6 +487,13 @@ export function switchAccount(id) {
 }
 
 export function logout() {
+  if (REMOTE) {
+    state.uid = null;
+    state.email = null;
+    emit();
+    R.signOut().finally(() => loadRemote(null).catch(() => {}));
+    return;
+  }
   const s = getSession();
   const accounts = s.accounts.filter((a) => a !== state.uid);
   state.uid = null;
@@ -331,11 +501,26 @@ export function logout() {
   emit();
 }
 
-export const sessionAccounts = () => getSession().accounts.map((id) => state.db.users[id]).filter((u) => u && !u.demo);
-export const deviceAccounts = () => Object.values(state.db.users).filter((u) => !u.demo);
+export const sessionAccounts = () => (REMOTE ? [] : getSession().accounts.map((id) => state.db.users[id]).filter((u) => u && !u.demo));
+export const deviceAccounts = () => (REMOTE ? [] : Object.values(state.db.users).filter((u) => !u.demo));
+
+export async function sendPasswordReset(email) {
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test((email || '').trim())) throw new ActionError('Enter the email you signed up with');
+  await R.sendPasswordReset(email.trim());
+}
 
 export async function changePassword(current, next) {
   const u = requireMe();
+  if (REMOTE) {
+    if (next.length < 6) throw new ActionError('New password needs 6+ characters');
+    if (!state.recovery) {
+      try { await R.signIn(state.email, current); } catch { throw new ActionError('Current password is wrong'); }
+    }
+    await R.setPassword(next);
+    state.recovery = false;
+    emit();
+    return;
+  }
   const { hash } = await hashPassword(current, u.pass.salt);
   if (hash !== u.pass.hash) throw new ActionError('Current password is wrong');
   if (next.length < 6) throw new ActionError('New password needs 6+ characters');
@@ -350,10 +535,26 @@ export function changeHandle(handle) {
   if (err) throw new ActionError(err);
   u.handle = handle.toLowerCase();
   commit();
+  profileSave({ handle: u.handle });
 }
 
 export async function deleteAccount(password) {
   const u = requireMe();
+  if (REMOTE) {
+    try { await R.signIn(state.email, password); } catch { throw new ActionError('Wrong password'); }
+    const mine = [
+      ...Object.values(state.db.posts).filter((p) => p.authorId === u.id).flatMap((p) => p.media || []),
+      ...Object.values(state.db.threads).filter((t) => t.authorId === u.id).flatMap((t) => t.media || []),
+      u.avatar?.type === 'img' ? u.avatar.media : null,
+      u.banner?.type === 'img' ? u.banner.media : null,
+    ].filter(Boolean);
+    await R.removeImages(mine);
+    await R.W.rpc('delete_my_account');
+    await R.signOut();
+    state.uid = null;
+    await loadRemote(null);
+    return;
+  }
   const { hash } = await hashPassword(password, u.pass.salt);
   if (hash !== u.pass.hash) throw new ActionError('Wrong password');
   const db = state.db;
@@ -382,6 +583,10 @@ export async function deleteAccount(password) {
 
 // --------------------------------------------------------------- media ---
 export async function addMedia(img) {
+  if (REMOTE) {
+    requireMe();
+    try { return await R.uploadImage(state.uid, img); } catch (e) { throw new ActionError(R.friendly(e)); }
+  }
   const id = uid('m');
   state.media.set(id, img);
   await storage.putMedia(id, img, state.media).catch((e) => {
@@ -391,6 +596,7 @@ export async function addMedia(img) {
   return id;
 }
 function dropMedia(ids) {
+  if (REMOTE) { R.removeImages(ids.filter((x) => x && typeof x === 'object')); return; }
   const real = ids.filter((id) => id && !String(id).startsWith('seed_'));
   real.forEach((id) => state.media.delete(id));
   storage.deleteMedia(real, state.media).catch(() => {});
@@ -400,6 +606,14 @@ function dropMedia(ids) {
 const NOTIF_PREF = { like: 'like', repost: 'repost', reply: 'reply', mention: 'mention', follow: 'follow', quote: 'quote', comment: 'comment', comment_reply: 'comment', thread_vote: 'vote', club_join: 'club', board_sub: 'club' };
 
 function pushNotif(to, n) {
+  if (REMOTE) {
+    // Everything else is created by database triggers.
+    if (to !== state.uid || n.type !== 'title') return;
+    const id = newId('n');
+    state.db.notifications.unshift({ id, to, read: false, at: Date.now(), ...n });
+    push(() => R.W.insert('notifications', { id, recipient: to, type: 'title', target: n.target }));
+    return;
+  }
   const target = state.db.users[to];
   if (!target || target.demo) return;
   if (n.from && n.from === to) return;
@@ -420,11 +634,15 @@ export const unreadCount = () => myNotifications().filter((n) => !n.read).length
 export function markAllRead() {
   let changed = false;
   for (const n of myNotifications()) if (!n.read) { n.read = true; changed = true; }
-  if (changed) commit();
+  if (changed) {
+    commit();
+    push(() => R.W.update('notifications', { read: true }, { recipient: state.uid, read: false }));
+  }
 }
 export function clearNotifications() {
   state.db.notifications = state.db.notifications.filter((n) => n.to !== state.uid);
   commit();
+  push(() => R.W.remove('notifications', { recipient: state.uid }));
 }
 
 // --------------------------------------------------------------- posts ---
@@ -436,7 +654,7 @@ export function createPost({ text = '', media = [], poll = null, replyTo = null,
   if (clubId && !isMember(state.db.clubs[clubId])) throw new ActionError('Join the club to post there');
   const parent = replyTo ? state.db.posts[replyTo] : null;
   if (replyTo && (!parent || parent.deleted)) throw new ActionError('That post is no longer available');
-  const id = uid('p');
+  const id = newId('p');
   const now = Date.now();
   const p = {
     id, authorId: u.id, text, media, createdAt: now, editedAt: null,
@@ -455,6 +673,10 @@ export function createPost({ text = '', media = [], poll = null, replyTo = null,
     if (m && m.id !== parent?.authorId) pushNotif(m.id, { type: 'mention', from: u.id, kind: 'post', target: id });
   }
   scheduleDemo('post', id);
+  push(() => R.W.insert('posts', {
+    id, author_id: u.id, text, media, reply_to: replyTo, quote_of: quoteOf, club_id: p.clubId, sensitive: !!sensitive,
+    poll: p.poll ? { options: p.poll.options.map((o) => o.text), endsAt: p.poll.endsAt } : null,
+  }));
   checkTitles();
   commit();
   return p;
@@ -469,6 +691,7 @@ export function editPost(id, text) {
   p.text = text;
   p.editedAt = Date.now();
   commit();
+  push(() => R.W.update('posts', { text, edited_at: iso(p.editedAt) }, { id }));
 }
 
 export function deletePost(id) {
@@ -479,20 +702,29 @@ export function deletePost(id) {
   const hasReplies = (getIndex().replies[id] || []).length > 0;
   if (hasReplies) Object.assign(p, { deleted: true, text: '', media: [], poll: null });
   else delete state.db.posts[id];
-  if (u.pinnedPost === id) u.pinnedPost = null;
+  if (u.pinnedPost === id) { u.pinnedPost = null; profileSave({ pinnedPost: null }); }
   state.db.notifications = state.db.notifications.filter((n) => !(n.kind === 'post' && n.target === id));
   commit();
+  push(() => (hasReplies
+    ? R.W.update('posts', { deleted: true, text: '', media: [], poll: null }, { id })
+    : R.W.remove('posts', { id })));
 }
 
 export function toggleLike(id) {
   const u = requireMe();
   const p = state.db.posts[id];
   if (!p || p.deleted) return false;
-  if (p.likes[u.id]) { delete p.likes[u.id]; commit(); return false; }
+  if (p.likes[u.id]) {
+    delete p.likes[u.id];
+    commit();
+    push(() => R.W.remove('post_likes', { post_id: id, user_id: u.id }));
+    return false;
+  }
   p.likes[u.id] = Date.now();
   pushNotif(p.authorId, { type: 'like', from: u.id, kind: 'post', target: id });
   checkTitles(p.authorId);
   commit();
+  push(() => R.W.insert('post_likes', { post_id: id, user_id: u.id }));
   return true;
 }
 
@@ -500,20 +732,28 @@ export function toggleRepost(id) {
   const u = requireMe();
   const p = state.db.posts[id];
   if (!p || p.deleted) return false;
-  if (p.reposts[u.id]) { delete p.reposts[u.id]; commit(); return false; }
+  if (p.reposts[u.id]) {
+    delete p.reposts[u.id];
+    commit();
+    push(() => R.W.remove('post_reposts', { post_id: id, user_id: u.id }));
+    return false;
+  }
   p.reposts[u.id] = Date.now();
   pushNotif(p.authorId, { type: 'repost', from: u.id, kind: 'post', target: id });
   commit();
+  push(() => R.W.insert('post_reposts', { post_id: id, user_id: u.id }));
   return true;
 }
 
 export function toggleBookmark(k, id) {
   const u = requireMe();
   const i = u.bookmarks.findIndex((b) => b.k === k && b.id === id);
-  if (i >= 0) { u.bookmarks.splice(i, 1); commit(); return false; }
+  if (i >= 0) { u.bookmarks.splice(i, 1); commit(); settingsSave({ bookmarks: u.bookmarks }); return false; }
   u.bookmarks.unshift({ k, id, at: Date.now() });
+  u.bookmarks.length = Math.min(u.bookmarks.length, 2000);
   checkTitles();
   commit();
+  settingsSave({ bookmarks: u.bookmarks });
   return true;
 }
 
@@ -523,8 +763,10 @@ export function votePoll(id, optionIndex) {
   if (!p?.poll) return;
   if (Date.now() > p.poll.endsAt) throw new ActionError('This poll has ended');
   if (p.poll.options.some((o) => o.votes.includes(u.id))) return;
-  p.poll.options[optionIndex]?.votes.push(u.id);
+  if (!p.poll.options[optionIndex]) return;
+  p.poll.options[optionIndex].votes.push(u.id);
   commit();
+  push(() => R.W.insert('poll_votes', { post_id: id, user_id: u.id, option: optionIndex }));
 }
 
 export const pollVoted = (p) => !!(state.uid && p.poll?.options.some((o) => o.votes.includes(state.uid)));
@@ -533,6 +775,7 @@ export function togglePin(id) {
   const u = requireMe();
   u.pinnedPost = u.pinnedPost === id ? null : id;
   commit();
+  profileSave({ pinnedPost: u.pinnedPost });
   return u.pinnedPost === id;
 }
 
@@ -547,21 +790,29 @@ export function markViewed(kind, id) {
   if (!item) return;
   item.views = (item.views || 0) + 1;
   commit();
+  if (REMOTE) R.W.rpc('increment_views', { p_kind: kind, p_id: id }).catch(() => {});
 }
 
 export function hidePost(id) {
   const u = requireMe();
   if (!u.hidden.includes(id)) u.hidden.push(id);
   commit();
+  settingsSave({ hidden: u.hidden });
 }
 
 // -------------------------------------------------------------- people ---
 export function toggleFollow(targetId) {
   const u = requireMe();
   if (targetId === u.id) return false;
-  if (u.following[targetId]) { delete u.following[targetId]; commit(); return false; }
+  if (u.following[targetId]) {
+    delete u.following[targetId];
+    commit();
+    push(() => R.W.remove('follows', { follower_id: u.id, followee_id: targetId }));
+    return false;
+  }
   u.following[targetId] = Date.now();
-  u.blocked = u.blocked.filter((b) => b !== targetId);
+  if (u.blocked.includes(targetId)) { u.blocked = u.blocked.filter((b) => b !== targetId); settingsSave({ blocked: u.blocked }); }
+  push(() => R.W.insert('follows', { follower_id: u.id, followee_id: targetId }));
   pushNotif(targetId, { type: 'follow', from: u.id, kind: 'user', target: targetId });
   if (state.db.users[targetId]?.demo) scheduleDemo('follow', targetId);
   checkTitles();
@@ -575,6 +826,7 @@ export function toggleMute(targetId) {
   const on = !u.muted.includes(targetId);
   u.muted = on ? [...u.muted, targetId] : u.muted.filter((x) => x !== targetId);
   commit();
+  settingsSave({ muted: u.muted });
   return on;
 }
 
@@ -584,6 +836,11 @@ export function toggleBlock(targetId) {
   u.blocked = on ? [...u.blocked, targetId] : u.blocked.filter((x) => x !== targetId);
   if (on) { delete u.following[targetId]; const t = state.db.users[targetId]; if (t) delete t.following[u.id]; }
   commit();
+  settingsSave({ blocked: u.blocked });
+  if (on) {
+    push(() => R.W.remove('follows', { follower_id: u.id, followee_id: targetId }));
+    push(() => R.W.remove('follows', { follower_id: targetId, followee_id: u.id }));
+  }
   return on;
 }
 
@@ -594,23 +851,27 @@ export function updateProfile(patch) {
   if (patch.avatar && old.avatar?.type === 'img' && old.avatar.media !== patch.avatar.media) dropMedia([old.avatar.media]);
   if (patch.banner && old.banner?.type === 'img' && old.banner.media !== patch.banner.media) dropMedia([old.banner.media]);
   commit();
+  profileSave(patch);
 }
 
 export function updatePrefs(patch) {
   const u = requireMe();
   u.prefs = { ...u.prefs, ...patch };
   commit();
+  settingsSave({ prefs: u.prefs });
 }
 
+const saveAppearanceRemote = debounce(() => { const u = me(); if (u) settingsSave({ appearance: u.appearance }); }, 800);
 export function saveAppearance(app) {
   const u = me();
-  if (u) { u.appearance = app; commit(); }
+  if (u) { u.appearance = app; commit(); saveAppearanceRemote(); }
 }
 
 export function setMutedWords(words) {
   const u = requireMe();
   u.mutedWords = words;
   commit();
+  settingsSave({ mutedWords: words });
 }
 
 export function suggestedUsers(limit = 5) {
@@ -651,16 +912,20 @@ let titleToast = null;
 export function onTitleUnlocked(fn) { titleToast = fn; }
 
 export function checkTitles(id = state.uid) {
+  if (REMOTE && id !== state.uid) return; // other people's titles are theirs to earn on their own device
   const u = state.db.users[id];
   if (!u || u.demo) return;
   const s = userStats(id);
+  let changed = false;
   for (const t of TITLES) {
     if (!u.unlocked[t.id] && t.test(s)) {
       u.unlocked[t.id] = Date.now();
+      changed = true;
       pushNotif(id, { type: 'title', target: t.id });
       if (id === state.uid && titleToast) setTimeout(() => titleToast(t), 400);
     }
   }
+  if (changed && REMOTE) profileSave({ unlocked: u.unlocked });
 }
 
 export function setTitle(title) {
@@ -669,6 +934,7 @@ export function setTitle(title) {
   if (title?.kind === 'custom') title = { kind: 'custom', text: String(title.text || '').trim().slice(0, 24), color: title.color || 'accent' };
   u.title = title?.kind === 'custom' && !title.text ? null : title;
   commit();
+  profileSave({ title: u.title });
 }
 
 export function displayTitle(u) {
@@ -680,7 +946,7 @@ export function displayTitle(u) {
 
 // -------------------------------------------------------------- boards ---
 function makeCategories(names) {
-  return names.map((n, i) => ({ id: uid('c'), name: n, color: DEFAULT_CAT_COLORS[n] || CATEGORY_COLORS[i % CATEGORY_COLORS.length] }));
+  return names.map((n, i) => ({ id: newId('c'), name: n, color: DEFAULT_CAT_COLORS[n] || CATEGORY_COLORS[i % CATEGORY_COLORS.length] }));
 }
 
 export function validateSlug(slug, kind, exceptId) {
@@ -691,29 +957,37 @@ export function validateSlug(slug, kind, exceptId) {
   return null;
 }
 
-export function createBoard({ name, slug, description, icon, color, categories }) {
+export async function createBoard({ name, slug, description, icon, color, categories }) {
   const u = requireMe();
   name = name.trim();
   if (name.length < 2) throw new ActionError('Board name is too short');
   slug = slug || slugify(name) || uid('b').slice(-6);
   const err = validateSlug(slug, 'board');
   if (err) throw new ActionError(err);
-  const id = uid('b');
-  state.db.boards[id] = {
+  const id = newId('b');
+  const board = {
     id, slug, name: name.slice(0, 40), description: (description || '').trim().slice(0, 200), icon: icon || '💬', color: color || '#f6a5c0',
     ownerId: u.id, categories: makeCategories(categories?.length ? categories : DEFAULT_CATEGORIES),
     allowUserCategories: true, bestThreshold: 10, createdAt: Date.now(), subscribers: { [u.id]: Date.now() }, nextNo: 1,
   };
+  if (REMOTE) {
+    await push(async () => {
+      await R.W.insert('boards', { id, slug, name: board.name, description: board.description, icon: board.icon, color: board.color, owner_id: u.id });
+      await R.W.insert('categories', board.categories.map((c, i) => ({ id: c.id, board_id: id, name: c.name, color: c.color, position: i, created_by: u.id })));
+      await R.W.insert('board_subs', { board_id: id, user_id: u.id });
+    }, { silent: true }).catch((e) => { resync(); throw new ActionError(R.friendly(e)); });
+  }
+  state.db.boards[id] = board;
   checkTitles();
   commit();
-  return state.db.boards[id];
+  return board;
 }
 
 function requireBoardOwner(boardId) {
   const u = requireMe();
   const b = state.db.boards[boardId];
   if (!b) throw new ActionError('Board not found');
-  if (b.ownerId !== u.id) throw new ActionError('Only the board manager can do that');
+  if (b.ownerId !== u.id && !u.isAdmin) throw new ActionError('Only the board manager can do that');
   return b;
 }
 
@@ -726,6 +1000,10 @@ export function updateBoard(boardId, patch) {
   if (patch.name !== undefined && patch.name.trim().length < 2) throw new ActionError('Board name is too short');
   Object.assign(b, patch);
   commit();
+  const cols = { name: 'name', description: 'description', icon: 'icon', color: 'color', slug: 'slug', allowUserCategories: 'allow_user_categories', bestThreshold: 'best_threshold' };
+  const row = {};
+  for (const [k, c] of Object.entries(cols)) if (k in patch) row[c] = patch[k];
+  push(() => R.W.update('boards', row, { id: boardId }));
 }
 
 export function deleteBoard(boardId) {
@@ -739,20 +1017,27 @@ export function deleteBoard(boardId) {
   }
   delete state.db.boards[b.id];
   commit();
+  push(() => R.W.remove('boards', { id: b.id }));
 }
 
 export function toggleSubscribe(boardId) {
   const u = requireMe();
   const b = state.db.boards[boardId];
-  if (b.subscribers[u.id]) { delete b.subscribers[u.id]; commit(); return false; }
+  if (b.subscribers[u.id]) {
+    delete b.subscribers[u.id];
+    commit();
+    push(() => R.W.remove('board_subs', { board_id: b.id, user_id: u.id }));
+    return false;
+  }
   b.subscribers[u.id] = Date.now();
   pushNotif(b.ownerId, { type: 'board_sub', from: u.id, kind: 'board', target: b.id });
   commit();
+  push(() => R.W.insert('board_subs', { board_id: b.id, user_id: u.id }));
   return true;
 }
 
 export function canAddCategory(b) {
-  return !!state.uid && (b.ownerId === state.uid || b.allowUserCategories);
+  return !!state.uid && (b.ownerId === state.uid || b.allowUserCategories || isAdmin());
 }
 
 export function addCategory(boardId, name, color) {
@@ -765,9 +1050,11 @@ export function addCategory(boardId, name, color) {
   const existing = b.categories.find((c) => c.name.toLowerCase() === name.toLowerCase());
   if (existing) return existing;
   if (b.categories.length >= 24) throw new ActionError('This board already has 24 categories');
-  const cat = { id: uid('c'), name, color: color || CATEGORY_COLORS[b.categories.length % CATEGORY_COLORS.length], by: u.id };
+  const cat = { id: newId('c'), name, color: color || CATEGORY_COLORS[b.categories.length % CATEGORY_COLORS.length], by: u.id };
   b.categories.push(cat);
   commit();
+  const position = b.categories.length - 1;
+  push(() => R.W.insert('categories', { id: cat.id, board_id: b.id, name: cat.name, color: cat.color, position, created_by: u.id }));
   return cat;
 }
 
@@ -781,6 +1068,10 @@ export function updateCategory(boardId, catId, patch) {
   }
   Object.assign(c, patch);
   commit();
+  const row = {};
+  if ('name' in patch) row.name = patch.name;
+  if ('color' in patch) row.color = patch.color;
+  push(() => R.W.update('categories', row, { id: catId }));
 }
 
 export function moveCategory(boardId, catId, dir) {
@@ -790,6 +1081,9 @@ export function moveCategory(boardId, catId, dir) {
   if (i < 0 || j < 0 || j >= b.categories.length) return;
   [b.categories[i], b.categories[j]] = [b.categories[j], b.categories[i]];
   commit();
+  const [a, c] = [b.categories[i], b.categories[j]];
+  push(() => R.W.update('categories', { position: i }, { id: a.id }));
+  push(() => R.W.update('categories', { position: j }, { id: c.id }));
 }
 
 export function removeCategory(boardId, catId) {
@@ -799,10 +1093,11 @@ export function removeCategory(boardId, catId) {
   const fallback = b.categories.find((c) => c.name === 'Chatting') || b.categories[0];
   for (const t of Object.values(state.db.threads)) if (t.boardId === b.id && t.categoryId === catId) t.categoryId = fallback.id;
   commit();
+  push(() => R.W.rpc('remove_category', { p_category: catId }));
 }
 
 // ------------------------------------------------------------- threads ---
-export function createThread({ boardId, title, body, media = [], categoryId, tags = [], nsfw = false }) {
+export async function createThread({ boardId, title, body, media = [], categoryId, tags = [], nsfw = false }) {
   const u = requireMe();
   const b = state.db.boards[boardId];
   if (!b) throw new ActionError('Pick a board');
@@ -813,13 +1108,21 @@ export function createThread({ boardId, title, body, media = [], categoryId, tag
   if (body.length > THREAD_BODY_LIMIT) throw new ActionError('Body is too long');
   if (!body && !media.length) throw new ActionError('Write something in the body');
   const cat = categoryOf(b, categoryId) || b.categories[0];
-  const id = uid('t');
-  const no = b.nextNo || 1;
-  b.nextNo = no + 1;
+  const id = newId('t');
+  let no = b.nextNo || 1;
   const cleanTags = [...new Set(tags.map(normalizeTag).filter(Boolean))].slice(0, 10);
+  const isNsfw = nsfw || cat.name === 'NSFW';
+  if (REMOTE) {
+    // The server hands out the board-local thread number.
+    const row = await push(() => R.W.insertReturning('threads', {
+      id, board_id: boardId, author_id: u.id, title, body, media, category_id: cat.id, tags: cleanTags, nsfw: isNsfw,
+    }), { silent: true }).catch((e) => { throw new ActionError(R.friendly(e)); });
+    no = row.no;
+  }
+  b.nextNo = Math.max(b.nextNo || 1, no + 1);
   state.db.threads[id] = {
     id, boardId, no, authorId: u.id, title, body, media, categoryId: cat.id, tags: cleanTags,
-    nsfw: nsfw || cat.name === 'NSFW', createdAt: Date.now(), editedAt: null, views: 0, votes: {}, baseUp: 0, baseDown: 0, notice: false,
+    nsfw: isNsfw, createdAt: Date.now(), editedAt: null, views: 0, votes: {}, baseUp: 0, baseDown: 0, notice: false,
   };
   for (const h of extractMentions(body)) {
     const m = userByHandle(h);
@@ -846,6 +1149,9 @@ export function updateThread(id, patch) {
   const cat = categoryOf(b, t.categoryId);
   if (cat?.name === 'NSFW') t.nsfw = true;
   commit();
+  push(() => R.W.update('threads', {
+    title: t.title, body: t.body, media: t.media, category_id: t.categoryId, tags: t.tags, nsfw: t.nsfw, edited_at: iso(t.editedAt),
+  }, { id }));
 }
 
 export function deleteThread(id) {
@@ -853,13 +1159,16 @@ export function deleteThread(id) {
   const t = state.db.threads[id];
   if (!t) return;
   const b = state.db.boards[t.boardId];
-  if (t.authorId !== u.id && b?.ownerId !== u.id) throw new ActionError('You cannot delete this thread');
+  if (t.authorId !== u.id && !isBoardManager(b)) throw new ActionError('You cannot delete this thread');
   dropMedia(t.media || []);
   for (const c of Object.values(state.db.comments)) if (c.threadId === id) delete state.db.comments[c.id];
   delete state.db.threads[id];
+  const hadBookmark = u.bookmarks.some((x) => x.k === 'thread' && x.id === id);
   u.bookmarks = u.bookmarks.filter((x) => !(x.k === 'thread' && x.id === id));
   state.db.notifications = state.db.notifications.filter((n) => !(n.kind === 'thread' && n.target === id));
   commit();
+  push(() => R.W.remove('threads', { id }));
+  if (hadBookmark) settingsSave({ bookmarks: u.bookmarks });
 }
 
 export function toggleNotice(id) {
@@ -867,6 +1176,7 @@ export function toggleNotice(id) {
   requireBoardOwner(t.boardId);
   t.notice = !t.notice;
   commit();
+  push(() => R.W.rpc('toggle_notice', { p_thread: id }));
   return t.notice;
 }
 
@@ -886,6 +1196,9 @@ export function voteThread(id, dir) {
   if (next === 1) pushNotif(t.authorId, { type: 'thread_vote', from: u.id, kind: 'thread', target: id });
   if (!wasBest && isBest(t)) checkTitles(t.authorId);
   commit();
+  push(() => (next === 0
+    ? R.W.remove('thread_votes', { thread_id: id, user_id: u.id })
+    : R.W.upsert('thread_votes', { thread_id: id, user_id: u.id, value: next }, 'thread_id,user_id')));
   return next;
 }
 
@@ -895,6 +1208,9 @@ export function voteComment(id, dir) {
   if (!c || c.deleted) return 0;
   const next = applyVote(c, u, dir);
   commit();
+  push(() => (next === 0
+    ? R.W.remove('comment_votes', { comment_id: id, user_id: u.id })
+    : R.W.upsert('comment_votes', { comment_id: id, user_id: u.id, value: next }, 'comment_id,user_id')));
   return next;
 }
 
@@ -907,7 +1223,7 @@ export function addComment({ threadId, parentId = null, body }) {
   if (body.length > COMMENT_LIMIT) throw new ActionError('Comment is too long');
   let parent = parentId ? state.db.comments[parentId] : null;
   if (parent?.parentId) parent = state.db.comments[parent.parentId] || parent; // keep one level deep, like most boards
-  const id = uid('k');
+  const id = newId('k');
   state.db.comments[id] = { id, threadId, parentId: parent ? parent.id : null, authorId: u.id, body, createdAt: Date.now(), votes: {}, baseUp: 0, baseDown: 0 };
   if (parent) pushNotif(parent.authorId, { type: 'comment_reply', from: u.id, kind: 'thread', target: threadId, extra: id });
   if (!parent || parent.authorId !== t.authorId) pushNotif(t.authorId, { type: 'comment', from: u.id, kind: 'thread', target: threadId, extra: id });
@@ -915,6 +1231,7 @@ export function addComment({ threadId, parentId = null, body }) {
     const m = userByHandle(h);
     if (m && m.id !== t.authorId && m.id !== parent?.authorId) pushNotif(m.id, { type: 'mention', from: u.id, kind: 'thread', target: threadId, extra: id });
   }
+  push(() => R.W.insert('comments', { id, thread_id: threadId, parent_id: parent ? parent.id : null, author_id: u.id, body }));
   checkTitles();
   commit();
   return state.db.comments[id];
@@ -926,11 +1243,12 @@ export function deleteComment(id) {
   if (!c) return;
   const t = state.db.threads[c.threadId];
   const b = t && state.db.boards[t.boardId];
-  if (c.authorId !== u.id && b?.ownerId !== u.id) throw new ActionError('You cannot delete this comment');
+  if (c.authorId !== u.id && !isBoardManager(b)) throw new ActionError('You cannot delete this comment');
   const hasReplies = Object.values(state.db.comments).some((x) => x.parentId === id && !x.deleted);
   if (hasReplies) Object.assign(c, { deleted: true, body: '' });
   else delete state.db.comments[id];
   commit();
+  push(() => R.W.rpc('delete_comment', { p_comment: id }));
 }
 
 export function allTags() {
@@ -945,7 +1263,7 @@ export function allTags() {
 export function hotThreads(limit = 10, since = 7 * DAY) {
   const now = Date.now();
   return Object.values(state.db.threads)
-    .filter((t) => !t.deleted && now - t.createdAt < since && !isHiddenFor(t, t.title + ' ' + t.body))
+    .filter((t) => !t.deleted && state.db.boards[t.boardId] && now - t.createdAt < since && !isHiddenFor(t, t.title + ' ' + t.body))
     .map((t) => {
       const { score } = voteTally(t);
       const hrs = (now - t.createdAt) / HOUR;
@@ -957,27 +1275,34 @@ export function hotThreads(limit = 10, since = 7 * DAY) {
 }
 
 // --------------------------------------------------------------- clubs ---
-export function createClub({ name, slug, description, icon, color, rules }) {
+export async function createClub({ name, slug, description, icon, color, rules }) {
   const u = requireMe();
   name = name.trim();
   if (name.length < 2) throw new ActionError('Club name is too short');
   slug = slug || slugify(name) || uid('c').slice(-6);
   const err = validateSlug(slug, 'club');
   if (err) throw new ActionError(err);
-  const id = uid('cl');
-  state.db.clubs[id] = {
+  const id = newId('cl');
+  const club = {
     id, slug, name: name.slice(0, 40), description: (description || '').trim().slice(0, 200), icon: icon || '🌷', color: color || '#ffb3c7',
     rules: (rules || '').trim().slice(0, 600), ownerId: u.id, members: { [u.id]: Date.now() }, createdAt: Date.now(),
   };
+  if (REMOTE) {
+    await push(async () => {
+      await R.W.insert('clubs', { id, slug, name: club.name, description: club.description, icon: club.icon, color: club.color, rules: club.rules, owner_id: u.id });
+      await R.W.insert('club_members', { club_id: id, user_id: u.id });
+    }, { silent: true }).catch((e) => { resync(); throw new ActionError(R.friendly(e)); });
+  }
+  state.db.clubs[id] = club;
   checkTitles();
   commit();
-  return state.db.clubs[id];
+  return club;
 }
 
 export function updateClub(id, patch) {
   const u = requireMe();
   const c = state.db.clubs[id];
-  if (!c || c.ownerId !== u.id) throw new ActionError('Only the club owner can edit it');
+  if (!c || !isClubManager(c)) throw new ActionError('Only the club owner can edit it');
   if (patch.slug && patch.slug !== c.slug) {
     const err = validateSlug(patch.slug, 'club', id);
     if (err) throw new ActionError(err);
@@ -985,16 +1310,20 @@ export function updateClub(id, patch) {
   if (patch.name !== undefined && patch.name.trim().length < 2) throw new ActionError('Club name is too short');
   Object.assign(c, patch);
   commit();
+  const row = {};
+  for (const k of ['slug', 'name', 'description', 'rules', 'icon', 'color']) if (k in patch) row[k] = patch[k];
+  push(() => R.W.update('clubs', row, { id }));
 }
 
 export function deleteClub(id) {
   const u = requireMe();
   const c = state.db.clubs[id];
-  if (!c || c.ownerId !== u.id) throw new ActionError('Only the club owner can delete it');
+  if (!c || !isClubManager(c)) throw new ActionError('Only the club owner can delete it');
   for (const p of Object.values(state.db.posts)) if (p.clubId === id) p.clubId = null;
   for (const x of Object.values(state.db.users)) if (x.featuredClub === id) x.featuredClub = null;
   delete state.db.clubs[id];
   commit();
+  push(() => R.W.remove('clubs', { id }));
 }
 
 export function toggleJoin(id) {
@@ -1004,12 +1333,14 @@ export function toggleJoin(id) {
   if (c.members[u.id]) {
     if (c.ownerId === u.id) throw new ActionError('Owners cannot leave their own club');
     delete c.members[u.id];
-    if (u.featuredClub === id) u.featuredClub = null;
+    if (u.featuredClub === id) { u.featuredClub = null; profileSave({ featuredClub: null }); }
     commit();
+    push(() => R.W.remove('club_members', { club_id: id, user_id: u.id }));
     return false;
   }
   c.members[u.id] = Date.now();
   pushNotif(c.ownerId, { type: 'club_join', from: u.id, kind: 'club', target: id });
+  push(() => R.W.insert('club_members', { club_id: id, user_id: u.id }));
   checkTitles();
   commit();
   return true;
@@ -1106,6 +1437,7 @@ export function search(q) {
 function demoUsers() { return Object.values(state.db.users).filter((u) => u.demo && u.id !== 'u_official'); }
 
 function scheduleDemo(kind, id) {
+  if (REMOTE) return;
   const u = me();
   if (!u || !u.prefs?.demo) return;
   const pool = shuffle(demoUsers());
@@ -1154,6 +1486,16 @@ export function processDemoQueue() {
 
 // ----------------------------------------------------------------- data ---
 export function exportData() {
+  if (REMOTE) {
+    const u = me();
+    const db = state.db;
+    const mine = (o) => Object.values(o).filter((x) => x.authorId === u?.id);
+    return JSON.stringify({
+      app: 'anarchytext', kind: 'my-data', exportedAt: new Date().toISOString(),
+      profile: u, posts: mine(db.posts), threads: mine(db.threads), comments: mine(db.comments),
+      boards: Object.values(db.boards).filter((b) => b.ownerId === u?.id), clubs: Object.values(db.clubs).filter((c) => c.ownerId === u?.id),
+    }, null, 2);
+  }
   const media = {};
   state.media.forEach((v, k) => { if (!String(k).startsWith('seed_')) media[k] = v; });
   return JSON.stringify({ app: 'anarchytext', exportedAt: new Date().toISOString(), db: state.db, media });
@@ -1191,4 +1533,4 @@ export function newestPostTime() {
   return t;
 }
 
-export { storage, DEFAULT_APPEARANCE, MIN };
+export { storage, DEFAULT_APPEARANCE, MIN, R as remote };

@@ -148,7 +148,7 @@ async function boot() {
     await init();
   } catch (e) {
     console.error(e);
-    root.innerHTML = '<div class="boot-error"><h1>Something went wrong</h1><p>Anarchytext couldn’t start. Try reloading the page.</p></div>';
+    root.innerHTML = '<div class="boot-error"><h1>Can’t reach Anarchytext</h1><p>Check your internet connection and try again.</p><p><button class="btn btn-primary" onclick="location.reload()">Try again</button></p></div>';
     return;
   }
   // Start page preference for fresh visits.

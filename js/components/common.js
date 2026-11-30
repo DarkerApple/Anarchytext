@@ -4,7 +4,7 @@ import { Creature } from '../avatar.js';
 import { BANNERS } from '../themes.js';
 import { tokenize, prettyUrl, timeAgo, fullDate, compact } from '../utils.js';
 import {
-  state, me, userByHandle, mediaSrc, displayTitle, isFollowing, toggleFollow, getClub, followerCount,
+  state, me, userByHandle, mediaSrc, displayTitle, isFollowing, toggleFollow, getClub, followerCount, REMOTE,
 } from '../store.js';
 import { openModal, closeLayer, openLightbox, errorToast, toast } from '../ui.js';
 import { navigate, currentKey } from '../router.js';
@@ -308,7 +308,7 @@ function AuthPrompt({ reason, layerId }) {
   return html`<div class="auth-prompt">
     <${Mascot} size=${88}/>
     <h2>Join the fun</h2>
-    <p>Create an account to ${reason}. It only takes a few seconds, and everything stays in this browser.</p>
+    <p>Create an account to ${reason}. It only takes a few seconds${REMOTE ? '.' : ', and everything stays in this browser.'}</p>
     <div class="stack-sm">
       <button class="btn btn-primary btn-lg btn-block" onClick=${() => navigate('#/signup')}>Create account</button>
       <button class="btn btn-outline btn-lg btn-block" onClick=${() => navigate('#/login')}>Log in</button>

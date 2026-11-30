@@ -6,8 +6,9 @@ import { navigate } from '../router.js';
 import {
   state, me, prefs, updatePrefs, saveAppearance, setMutedWords, toggleMute, toggleBlock, getUser, changePassword,
   changeHandle, deleteAccount, logout, sessionAccounts, switchAccount, exportData, importData, resetEverything,
-  validateHandle, storage, flushSave,
+  validateHandle, storage, flushSave, REMOTE,
 } from '../store.js';
+import { useRoute } from '../router.js';
 import { THEMES, FONTS, ACCENT_SWATCHES, applyAppearance, loadDeviceAppearance, themeVars } from '../themes.js';
 import { toast, errorToast, confirmDialog } from '../ui.js';
 import { downloadText, compact } from '../utils.js';
@@ -24,14 +25,18 @@ const SECTIONS = [
   { id: 'about', label: 'About', icon: 'info', desc: 'How Anarchytext works' },
 ];
 
+// The demo-community section only makes sense in the offline demo.
+const visibleSections = () => SECTIONS.filter((x) => !(REMOTE && x.id === 'demo'))
+  .map((x) => (REMOTE && x.id === 'account' ? { ...x, desc: 'Handle, email and password' } : REMOTE && x.id === 'data' ? { ...x, desc: 'Download your data, where it lives' } : x));
+
 export function SettingsPage({ section }) {
-  const s = SECTIONS.find((x) => x.id === section);
+  const s = visibleSections().find((x) => x.id === section);
   useTitle(s ? s.label : 'Settings');
   if (!s) {
     return html`<div>
       <${PageHeader} title="Settings"/>
       <nav class="settings-list">
-        ${SECTIONS.map((x) => html`<a class="settings-link" href=${'#/settings/' + x.id}>
+        ${visibleSections().map((x) => html`<a class="settings-link" href=${'#/settings/' + x.id}>
           <span class="settings-icon"><${Icon} name=${x.icon} size=${20}/></span>
           <span class="settings-text"><span class="settings-label">${x.label}</span><span class="settings-desc">${x.desc}</span></span>
           <${Icon} name="chevronRight" size=${18}/>
@@ -53,6 +58,8 @@ function NeedLogin({ what }) {
 // ------------------------------------------------------------ account ---
 function AccountSettings() {
   const u = me();
+  const route = useRoute();
+  const recovering = REMOTE && (state.recovery || route.query.recovery === '1');
   const [handle, setHandle] = useState(u?.handle || '');
   const [cur, setCur] = useState('');
   const [next, setNext] = useState('');
@@ -72,23 +79,31 @@ function AccountSettings() {
       </${Field}>
       <button class="btn btn-primary btn-sm" disabled=${handle === u.handle || !!handleErr} onClick=${() => { try { changeHandle(handle); toast('Handle updated', { icon: 'check' }); } catch (e) { errorToast(e); } }}>Save handle</button>
     </section>
-    <section class="card pad">
-      <h2 class="card-title">Password</h2>
-      <${Field} label="Current password"><input class="input" type="password" autocomplete="current-password" value=${cur} onInput=${(e) => setCur(e.currentTarget.value)}/></${Field}>
+    ${REMOTE && state.email ? html`<section class="card pad">
+      <h2 class="card-title">Email</h2>
+      <p>${state.email}</p>
+      <p class="muted small-text">Only you can see this. It’s used to log in and to reset your password.</p>
+    </section>` : null}
+    <section class=${cx('card pad', recovering && state.recovery && 'highlight-card')} id="password">
+      <h2 class="card-title">${recovering && state.recovery ? 'Choose a new password' : 'Password'}</h2>
+      ${recovering && state.recovery ? null : html`<${Field} label="Current password"><input class="input" type="password" autocomplete="current-password" value=${cur} onInput=${(e) => setCur(e.currentTarget.value)}/></${Field}>`}
       <${Field} label="New password" hint="At least 6 characters"><input class="input" type="password" autocomplete="new-password" value=${next} onInput=${(e) => setNext(e.currentTarget.value)}/></${Field}>
-      <button class="btn btn-primary btn-sm" disabled=${!cur || next.length < 6} onClick=${async () => { try { await changePassword(cur, next); setCur(''); setNext(''); toast('Password changed', { icon: 'lock' }); } catch (e) { errorToast(e); } }}>Change password</button>
+      <button class="btn btn-primary btn-sm" disabled=${(!cur && !(recovering && state.recovery)) || next.length < 6} onClick=${async () => { try { await changePassword(cur, next); setCur(''); setNext(''); toast('Password changed', { icon: 'lock' }); } catch (e) { errorToast(e); } }}>${recovering && state.recovery ? 'Save new password' : 'Change password'}</button>
     </section>
-    <section class="card pad">
+    ${REMOTE ? html`<section class="card pad">
+      <h2 class="card-title">Session</h2>
+      <button class="btn btn-outline btn-sm" onClick=${() => { logout(); toast('Logged out', { icon: 'logout' }); navigate('#/', { replace: true }); }}><${Icon} name="logout" size=${16}/> Log out</button>
+    </section>` : html`<section class="card pad">
       <h2 class="card-title">Accounts on this device</h2>
       ${others.length ? others.map((a) => html`<${UserRow} user=${a} sub=${null} action=${html`<button class="btn btn-outline btn-sm" onClick=${() => { switchAccount(a.id); toast(`Switched to @${a.handle}`, { icon: 'userCheck' }); }}>Switch</button>`}/>`) : html`<p class="muted small-text">Only this account is signed in here.</p>`}
       <div class="row-gap mt">
         <a class="btn btn-soft btn-sm" href="#/login?add=1"><${Icon} name="userPlus" size=${16}/> Add account</a>
         <button class="btn btn-outline btn-sm" onClick=${() => { logout(); toast('Logged out', { icon: 'logout' }); navigate('#/', { replace: true }); }}><${Icon} name="logout" size=${16}/> Log out</button>
       </div>
-    </section>
+    </section>`}
     <section class="card pad danger-zone">
       <h2 class="card-title">Delete account</h2>
-      <p class="muted small-text">Removes your profile, posts, threads, comments and votes from this browser. This can’t be undone.</p>
+      <p class="muted small-text">Removes your profile, posts, threads, comments and votes${REMOTE ? ' for good' : ' from this browser'}. This can’t be undone.</p>
       <${Field} label="Confirm with your password"><input class="input" type="password" value=${delPw} onInput=${(e) => setDelPw(e.currentTarget.value)}/></${Field}>
       <button class="btn btn-danger btn-sm" disabled=${!delPw} onClick=${async () => {
         if (await confirmDialog({ title: 'Delete your account?', body: 'Everything you made will be removed.', confirm: 'Delete forever', danger: true })) {
@@ -247,7 +262,27 @@ function DemoSettings() {
   </div>`;
 }
 
+function RemoteDataSettings() {
+  const u = me();
+  return html`<div class="stack">
+    <section class="card pad">
+      <h2 class="card-title">Where your data lives</h2>
+      <p class="muted small-text">Your profile, posts, threads, comments and images are stored on Anarchytext’s server so everyone sees the same site on any device. Posts, threads, comments, likes and follows are public. Your email, bookmarks, muted words, mutes, blocks, poll and vote choices are private to you.</p>
+    </section>
+    ${u ? html`<section class="card pad">
+      <h2 class="card-title">Download my data</h2>
+      <p class="muted small-text">A JSON file with your profile and everything you’ve written.</p>
+      <button class="btn btn-primary btn-sm" onClick=${() => { downloadText(`anarchytext-${u.handle}-${new Date().toISOString().slice(0, 10)}.json`, exportData()); toast('Download started', { icon: 'download' }); }}><${Icon} name="download" size=${16}/> Download</button>
+    </section>` : null}
+    <section class="card pad">
+      <h2 class="card-title">This device</h2>
+      <p class="muted small-text">Theme and layout choices are also remembered on this device so the site looks right before you log in.</p>
+    </section>
+  </div>`;
+}
+
 function DataSettings() {
+  if (REMOTE) return html`<${RemoteDataSettings}/>`;
   const [usage, setUsage] = useState(null);
   const fileRef = useRef();
   useEffect(() => { storage.estimateUsage().then(setUsage); }, []);
@@ -312,15 +347,19 @@ function About() {
     <section class="card pad">
       <h2 class="card-title">How it works</h2>
       <ul class="plain-list">
-        <li>It’s a static site — no server, no tracking. Everything is stored in your browser.</li>
+        ${REMOTE ? html`
+        <li>Posts, threads and clubs are shared with everyone, and new posts, threads and comments appear live.</li>
+        <li>Pull down (or tap the current tab again) to refresh likes and vote counts.</li>
+        <li>No ads, no tracking.</li>` : html`
+        <li>Demo mode: no server, no tracking. Everything is stored in your browser.</li>
         <li>Other people you see are demo accounts so the place feels lived in. You can create several real accounts on one device and switch between them.</li>
-        <li>Changes from another tab show up when you refresh (pull down, or tap the current tab again).</li>
+        <li>Changes from another tab show up when you refresh (pull down, or tap the current tab again).</li>`}
         <li>Installable: use “Add to Home Screen” on your phone for an app-like experience.</li>
       </ul>
     </section>
     <section class="card pad">
       <h2 class="card-title">Credits</h2>
-      <p class="muted small-text">Built with Preact and htm (MIT/Apache-2.0). Icons adapted from Lucide (ISC). Fonts: Nunito, Pretendard, Lora, Gowun Batang and Gaegu (SIL Open Font License).</p>
+      <p class="muted small-text">Built with Preact, htm and Supabase (MIT/Apache-2.0). Icons adapted from Lucide (ISC). Fonts: Nunito, Pretendard, Lora, Gowun Batang and Gaegu (SIL Open Font License).</p>
     </section>
   </div>`;
 }

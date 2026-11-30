@@ -4,7 +4,7 @@ import { PageHeader, Field, Toggle, cx, Empty, CategoryChip } from '../component
 import { navigate } from '../router.js';
 import {
   me, boardBySlug, createBoard, updateBoard, deleteBoard, addCategory, updateCategory, removeCategory, moveCategory,
-  DEFAULT_CATEGORIES, CATEGORY_COLORS, validateSlug, boardThreadList,
+  DEFAULT_CATEGORIES, CATEGORY_COLORS, validateSlug, boardThreadList, isBoardManager,
 } from '../store.js';
 import { toast, errorToast, confirmDialog } from '../ui.js';
 import { slugify } from '../utils.js';
@@ -53,11 +53,11 @@ export function BoardCreatePage() {
     setCats([...cats, { name: n, on: true }]);
     setExtra('');
   };
-  const submit = (e) => {
+  const submit = async (e) => {
     e.preventDefault();
     setBusy(true);
     try {
-      const b = createBoard({ name, slug: effSlug, description, icon, color, categories: cats.filter((c) => c.on).map((c) => c.name) });
+      const b = await createBoard({ name, slug: effSlug, description, icon, color, categories: cats.filter((c) => c.on).map((c) => c.name) });
       toast(`${b.name} is live!`, { icon: 'check' });
       navigate('#/b/' + b.slug, { replace: true });
     } catch (err) { errorToast(err); }
@@ -104,7 +104,7 @@ export function BoardManagePage({ slug }) {
   const [editing, setEditing] = useState(null);
   useTitle('Manage board');
   if (!b) return html`<div><${PageHeader} title="Manage" backTo="#/threads"/><${Empty} mood="sad" title="Board not found"/></div>`;
-  if (!u || u.id !== b.ownerId) return html`<div><${PageHeader} title="Manage" backTo=${'#/b/' + b.slug}/><${Empty} mood="sad" title="Only the board manager can see this"/></div>`;
+  if (!isBoardManager(b)) return html`<div><${PageHeader} title="Manage" backTo=${'#/b/' + b.slug}/><${Empty} mood="sad" title="Only the board manager can see this"/></div>`;
   const run = (fn, msg) => { try { fn(); if (msg) toast(msg, { icon: 'check' }); } catch (e) { errorToast(e); } };
   const usage = {};
   for (const t of boardThreadList(b.id)) usage[t.categoryId] = (usage[t.categoryId] || 0) + 1;

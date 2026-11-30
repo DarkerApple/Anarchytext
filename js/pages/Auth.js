@@ -5,7 +5,7 @@ import { Creature, randomAvatar } from '../avatar.js';
 import { useRoute, navigate } from '../router.js';
 import {
   state, me, signup, login, validateHandle, deviceAccounts, sessionAccounts, switchAccount, suggestedUsers, memberCount,
-  isMember, toggleJoin, saveAppearance,
+  isMember, toggleJoin, saveAppearance, REMOTE, sendPasswordReset,
 } from '../store.js';
 import { THEMES, applyAppearance, loadDeviceAppearance } from '../themes.js';
 import { openModal, closeLayer, toast, errorToast } from '../ui.js';
@@ -46,6 +46,7 @@ function LoginForm({ adding }) {
   const [show, setShow] = useState(false);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [resetSent, setResetSent] = useState(false);
   const signedIn = sessionAccounts();
   const others = deviceAccounts();
   const cur = me();
@@ -59,6 +60,18 @@ function LoginForm({ adding }) {
     } catch (err) { setError(err.message); }
     setBusy(false);
   };
+  const forgot = async () => {
+    setError(null);
+    try { await sendPasswordReset(handle); setResetSent(true); } catch (err) { setError(err.message); }
+  };
+  if (resetSent) {
+    return html`<div class="auth-form">
+      <${Mascot} size=${80}/>
+      <h1>Check your inbox</h1>
+      <p class="muted">If an account uses <strong>${handle}</strong>, we sent a link to set a new password. Open it in this browser.</p>
+      <button class="btn btn-outline btn-lg btn-block" onClick=${() => setResetSent(false)}>Back to log in</button>
+    </div>`;
+  }
   return html`<form class="auth-form" onSubmit=${submit}>
     <h1>${adding ? 'Add an account' : 'Welcome back'}</h1>
     <p class="muted">${adding ? 'Log in to another account on this device.' : 'Log in to keep posting.'}</p>
@@ -67,46 +80,62 @@ function LoginForm({ adding }) {
       ${signedIn.filter((a) => a.id !== cur?.id).map((a) => html`<button type="button" class="saved-account" onClick=${() => { switchAccount(a.id); toast(`Switched to @${a.handle}`, { icon: 'userCheck' }); navigate('#/', { replace: true }); }}>
         <${Avatar} user=${a} size=${36} link=${false}/><span><strong>${a.name}</strong><span class="muted">@${a.handle}</span></span><${Icon} name="chevronRight" size=${18}/></button>`)}
     </div>` : null}
-    <${Field} label="Handle">
+    ${REMOTE ? html`<${Field} label="Email">
+      <input class="input" type="email" value=${handle} autocomplete="email" autocapitalize="none" spellcheck="false" onInput=${(e) => setHandle(e.currentTarget.value)} autofocus required/>
+    </${Field}>` : html`<${Field} label="Handle">
       <div class="input-prefix"><span>@</span><input class="input" value=${handle} autocomplete="username" autocapitalize="none" spellcheck="false" onInput=${(e) => setHandle(e.currentTarget.value.replace(/^@/, ''))} autofocus required/></div>
-    </${Field}>
+    </${Field}>`}
     ${others.length && !handle ? html`<div class="chip-row wrap">${others.filter((a) => a.id !== cur?.id).slice(0, 4).map((a) => html`<button type="button" class="chip" onClick=${() => setHandle(a.handle)}><${Avatar} user=${a} size=${18} link=${false}/> @${a.handle}</button>`)}</div>` : null}
     <${Field} label="Password" error=${error}>
       <div class="input-suffix"><input class="input" type=${show ? 'text' : 'password'} value=${password} autocomplete="current-password" onInput=${(e) => setPassword(e.currentTarget.value)} required/>
       <button type="button" class="icon-btn sm" onClick=${() => setShow(!show)} aria-label=${show ? 'Hide password' : 'Show password'}><${Icon} name=${show ? 'eyeOff' : 'eye'} size=${18}/></button></div>
     </${Field}>
+    ${REMOTE ? html`<button type="button" class="link-btn small-text forgot-link" onClick=${forgot}>Forgot your password?</button>` : null}
     <button class="btn btn-primary btn-lg btn-block" disabled=${busy || !handle || !password}>${busy ? 'Logging in…' : 'Log in'}</button>
     <p class="center muted">New here? <a class="link" href=${'#/signup' + (adding ? '?add=1' : '')}>Create an account</a></p>
-    <p class="center muted small-text">Accounts live in this browser only. There’s no email or password reset — keep your password somewhere safe.</p>
+    ${REMOTE ? null : html`<p class="center muted small-text">Demo mode: accounts live in this browser only, so there’s no password reset — keep your password somewhere safe.</p>`}
   </form>`;
 }
 
 function SignupForm({ adding }) {
   const [name, setName] = useState('');
   const [handle, setHandle] = useState('');
+  const [email, setEmail] = useState('');
   const [touched, setTouched] = useState(false);
   const [password, setPassword] = useState('');
   const [show, setShow] = useState(false);
   const [avatar, setAvatar] = useState(() => randomAvatar());
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [sentTo, setSentTo] = useState(null);
   const suggested = name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9_]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 20);
   const eff = touched ? handle : (suggested.length >= 3 ? suggested : handle);
   const handleErr = eff ? validateHandle(eff) : null;
   const pwErr = password && password.length < 6 ? 'At least 6 characters' : null;
+  const emailOk = !REMOTE || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
   const submit = async (e) => {
     e.preventDefault();
     setBusy(true); setError(null);
     try {
-      await signup({ name, handle: eff, password, avatar });
+      const res = await signup({ name, handle: eff, password, avatar, email });
+      if (res && res.needsConfirm) { setSentTo(res.email); setBusy(false); return; }
       navigate('#/', { replace: true });
       setTimeout(() => openModal(Onboarding, {}, { size: 'md', label: 'Welcome' }), 120);
     } catch (err) { setError(err.message); }
     setBusy(false);
   };
+  if (sentTo) {
+    return html`<div class="auth-form">
+      <${Mascot} size=${80}/>
+      <h1>Confirm your email</h1>
+      <p class="muted">We sent a link to <strong>${sentTo}</strong>. Open it to finish creating <strong>@${eff}</strong>, then log in.</p>
+      <a class="btn btn-primary btn-lg btn-block" href="#/login">Go to log in</a>
+      <p class="center muted small-text">No email? Check spam, or wait a minute and try again.</p>
+    </div>`;
+  }
   return html`<form class="auth-form" onSubmit=${submit}>
     <h1>Create your account</h1>
-    <p class="muted">Takes about ten seconds. No email needed.</p>
+    <p class="muted">${REMOTE ? 'Takes about ten seconds.' : 'Takes about ten seconds. No email needed.'}</p>
     <div class="signup-avatar">
       <button type="button" class="signup-avatar-btn" onClick=${() => setAvatar(randomAvatar())} aria-label="Shuffle avatar"><${Creature} a=${avatar} size=${84}/><span class="shuffle-badge"><${Icon} name="shuffle" size=${14}/></span></button>
       <span class="muted small-text">Tap to shuffle. You can fine-tune it later.</span>
@@ -116,13 +145,16 @@ function SignupForm({ adding }) {
       <div class="input-prefix"><span>@</span><input class="input" value=${eff} maxLength="20" autocapitalize="none" spellcheck="false" autocomplete="username"
         onInput=${(e) => { setTouched(true); setHandle(e.currentTarget.value.toLowerCase().replace(/[^a-z0-9_]/g, '')); }} required/></div>
     </${Field}>
+    ${REMOTE ? html`<${Field} label="Email" hint="Used to log in and reset your password. Never shown publicly.">
+      <input class="input" type="email" value=${email} autocomplete="email" autocapitalize="none" spellcheck="false" onInput=${(e) => setEmail(e.currentTarget.value)} required/>
+    </${Field}>` : null}
     <${Field} label="Password" error=${pwErr || error}>
       <div class="input-suffix"><input class="input" type=${show ? 'text' : 'password'} value=${password} autocomplete="new-password" onInput=${(e) => setPassword(e.currentTarget.value)} required/>
       <button type="button" class="icon-btn sm" onClick=${() => setShow(!show)} aria-label=${show ? 'Hide password' : 'Show password'}><${Icon} name=${show ? 'eyeOff' : 'eye'} size=${18}/></button></div>
     </${Field}>
-    <button class="btn btn-primary btn-lg btn-block" disabled=${busy || !name.trim() || !eff || !!handleErr || password.length < 6}>${busy ? 'Creating…' : 'Create account'}</button>
+    <button class="btn btn-primary btn-lg btn-block" disabled=${busy || !name.trim() || !eff || !!handleErr || password.length < 6 || !emailOk}>${busy ? 'Creating…' : 'Create account'}</button>
     <p class="center muted">Already have one? <a class="link" href=${'#/login' + (adding ? '?add=1' : '')}>Log in</a></p>
-    <p class="center muted small-text">Your account is stored only in this browser.</p>
+    <p class="center muted small-text">${REMOTE ? 'By joining you agree to be kind. Posts you make are public.' : 'Demo mode: your account is stored only in this browser.'}</p>
   </form>`;
 }
 

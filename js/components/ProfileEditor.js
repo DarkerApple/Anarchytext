@@ -4,7 +4,7 @@ import { Avatar, Banner, Field, Tabs, Toggle, cx, TitlePill } from './common.js'
 import { Creature, AVATAR_PARTS, PART_LABELS, randomAvatar } from '../avatar.js';
 import { BANNERS, ACCENT_SWATCHES } from '../themes.js';
 import { TITLES, TITLE_COLORS } from '../titles.js';
-import { me, updateProfile, setTitle, addMedia, userStats, userClubs, mediaSrc } from '../store.js';
+import { me, updateProfile, setTitle, addMedia, userStats, userClubs, mediaSrc, REMOTE } from '../store.js';
 import { closeLayer, toast, errorToast } from '../ui.js';
 import { readFileAsDataURL, safeUrl } from '../utils.js';
 
@@ -122,7 +122,7 @@ export function ProfileEditor({ layerId, initialTab = 'profile' }) {
           <button class="btn btn-sm btn-ghost" onClick=${() => { setPending({ ...pending, avatar: null }); set({ avatar: randomAvatar() }); }}><${Icon} name="shuffle" size=${16}/> Surprise me</button>
           <input ref=${avatarFile} type="file" accept="image/*" hidden onChange=${async (e) => { const f = e.currentTarget.files[0]; e.currentTarget.value = ''; if (!f) return; try { setPending({ ...pending, avatar: await cropSquare(f) }); } catch (err) { errorToast(err); } }}/>
         </div>
-        ${form.avatar?.type === 'gen' && !pending.avatar ? html`<${AvatarMaker} value=${form.avatar} onChange=${(a) => set({ avatar: a })}/>` : html`<p class="muted small-text">Photos are cropped to a square and stored only in this browser.</p>`}` : null}
+        ${form.avatar?.type === 'gen' && !pending.avatar ? html`<${AvatarMaker} value=${form.avatar} onChange=${(a) => set({ avatar: a })}/>` : html`<p class="muted small-text">${REMOTE ? 'Photos are cropped to a square and visible to everyone.' : 'Photos are cropped to a square and stored only in this browser.'}</p>`}` : null}
 
       ${tab === 'banner' ? html`
         <div class="banner-grid">

@@ -18,7 +18,11 @@ export function HomePage() {
   const [, bump] = useState(0);
   useTitle('Home');
 
-  const order = useMemo(() => (tab === 'following' ? followingFeed() : forYouFeed(feedState.seed)), [tab, feedState.seed, u?.id]);
+  const order = useMemo(() => {
+    // Anything already in a freshly built feed isn't "new" anymore.
+    feedState.snapshot = Date.now();
+    return tab === 'following' ? followingFeed() : forYouFeed(feedState.seed);
+  }, [tab, feedState.seed, u?.id]);
 
   // Fresh posts: mine show up instantly at the top, others wait behind a pill.
   const fresh = Object.values(state.db.posts).filter((p) => p.createdAt > feedState.snapshot && !p.replyTo && visiblePost(p));

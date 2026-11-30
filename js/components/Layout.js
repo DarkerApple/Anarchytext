@@ -3,7 +3,7 @@ import { Icon, Logo } from '../icons.js';
 import { Avatar, UserName, cx, FollowButton } from './common.js';
 import {
   me, unreadCount, sessionAccounts, switchAccount, logout, allTags, suggestedUsers, hotThreads, getBoard,
-  commentCount, followerCount, followingCount, voteTally, saveAppearance, clubBySlug, isMember,
+  commentCount, followerCount, followingCount, voteTally, saveAppearance, clubBySlug, isMember, REMOTE,
 } from '../store.js';
 import { useRoute, navigate } from '../router.js';
 import { openMenu, closeLayer, toast } from '../ui.js';
@@ -116,9 +116,9 @@ export function accountMenu(anchor) {
   const others = sessionAccounts().filter((a) => a.id !== u?.id);
   openMenu(anchor, [
     ...others.map((a) => ({ label: `Switch to @${a.handle}`, icon: 'user', onClick: () => { switchAccount(a.id); toast(`Switched to @${a.handle}`, { icon: 'userCheck' }); } })),
-    { label: 'Add another account', icon: 'userPlus', onClick: () => navigate('#/login?add=1') },
+    REMOTE ? null : { label: 'Add another account', icon: 'userPlus', onClick: () => navigate('#/login?add=1') },
     { label: `Log out @${u.handle}`, icon: 'logout', onClick: () => { logout(); toast('Logged out', { icon: 'logout' }); navigate('#/', { replace: true }); } },
-  ], { align: 'left' });
+  ].filter(Boolean), { align: 'left' });
 }
 
 export function BottomNav() {
@@ -195,7 +195,7 @@ export function DrawerContent({ layerId }) {
     </div>
     <div class="drawer-foot">
       ${u ? html`
-        <a href="#/login?add=1" class="drawer-link small"><${Icon} name="userPlus" size=${20}/><span>Add account</span></a>
+        ${REMOTE ? null : html`<a href="#/login?add=1" class="drawer-link small"><${Icon} name="userPlus" size=${20}/><span>Add account</span></a>`}
         <button class="drawer-link small" onClick=${() => { closeLayer(layerId); setTimeout(() => { logout(); toast('Logged out', { icon: 'logout' }); navigate('#/', { replace: true }); }, 50); }}><${Icon} name="logout" size=${20}/><span>Log out</span></button>`
         : html`<a href="#/signup" class="btn btn-primary btn-block">Sign up</a><a href="#/login" class="btn btn-outline btn-block">Log in</a>`}
     </div>

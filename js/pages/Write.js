@@ -95,7 +95,7 @@ export function WritePage({ slug, no }) {
         toast('Thread updated', { icon: 'check' });
         navigate(`#/b/${board.slug}/${thread.no}`, { replace: true });
       } else {
-        const t = createThread({ boardId: board.id, title, body, media, categoryId: cat.id, tags, nsfw: nsfw || isNsfwCat });
+        const t = await createThread({ boardId: board.id, title, body, media, categoryId: cat.id, tags, nsfw: nsfw || isNsfwCat });
         try { localStorage.removeItem(draftKey); } catch { /* ignore */ }
         toast('Thread posted', { icon: 'check' });
         navigate(`#/b/${board.slug}/${t.no}`, { replace: true });

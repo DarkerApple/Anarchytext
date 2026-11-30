@@ -11,13 +11,26 @@ A cozy, customizable social space that runs entirely as a static site.
 
 ## How data works
 
-There is no server. Accounts, posts, threads and images are stored in the visitor's browser (IndexedDB). That means:
+Anarchytext uses **Supabase** (hosted Postgres + auth + file storage) as its backend, so everyone shares the same posts, threads, clubs and notifications, and new posts/threads/comments/notifications show up live.
 
-- Each browser is its own little world. Demo accounts make it feel lived in; you can create several real accounts on one device and switch between them.
-- Changes made in another tab appear when you refresh (pull down or re-tap the tab).
-- **Settings → Your data** exports/imports a JSON backup.
+- Accounts use email + password (Supabase Auth). Handles, profiles and everything people post are public; email, bookmarks, mutes/blocks, muted words and vote/poll choices are private.
+- Every table is protected by row-level security (see `supabase/migrations/`). The key in `js/config.js` is the *publishable* key, which is meant to be in browser code.
+- Images go to the `media` storage bucket (each user can only write to their own folder).
+- **The first account to sign up becomes the site admin** and can manage the default boards and clubs. Change admins later with SQL: `update profiles set is_admin = true where handle = '...';`
+- Add `?demo` to the URL (e.g. `https://yoursite/?demo`) to try the offline demo with fake people; it never touches the database.
 
-When you want real multi-user sync, every read and write goes through `js/store.js`, so its functions can be pointed at a hosted backend (e.g. Supabase or Firebase) without rewriting the UI.
+### One-time Supabase dashboard settings
+
+These two settings can't be changed from code — do them in the Supabase dashboard for the *Anarchytext* project:
+
+1. **Authentication → URL Configuration**: set **Site URL** to your site (e.g. `https://yourdomain.com`) and add it (plus `http://localhost:8000` for local testing) under **Redirect URLs**. Email-confirmation and password-reset links go there.
+2. **Email sending**: Supabase's built-in email service only sends a handful of emails per hour. Either
+   - turn off **Authentication → Sign In / Providers → Email → Confirm email** (people can post right after signing up), or
+   - set up your own SMTP under **Authentication → Emails → SMTP Settings** (e.g. Resend, Brevo, SES) and keep confirmation on.
+
+### Changing the database
+
+Schema changes live in `supabase/migrations/` (applied in filename order). To point the site at a different Supabase project, run those files in its SQL editor and update `js/config.js`.
 
 ## Run locally
 
@@ -52,17 +65,20 @@ All paths in the app are relative, so it works both at a domain root and under `
 
 ```
 index.html            app shell
+js/config.js          Supabase URL + publishable key (empty URL = offline demo)
+js/remote.js          Supabase client: loading, writes, uploads, live updates, auth
 css/base.css          tokens, reset, buttons, form controls
 css/app.css           layout and components
 js/main.js            routes, keyboard shortcuts, boot
-js/store.js           all data + actions (swap this for a backend later)
+js/store.js           all data + actions (optimistic UI, then syncs to Supabase)
 js/seed.js            demo community
 js/themes.js          theme presets and appearance settings
 js/components/        shared UI (post card, composer, overlays, layout…)
 js/pages/             one file per section
 sw.js                 network-first service worker (offline + installable)
+supabase/migrations/  database schema, security rules, triggers, default boards/clubs
 ```
 
 ## Credits
 
-Preact & htm (MIT / Apache-2.0), icons adapted from Lucide (ISC), fonts from Google Fonts and Pretendard (OFL).
+Preact & htm (MIT / Apache-2.0), supabase-js (MIT), icons adapted from Lucide (ISC), fonts from Google Fonts and Pretendard (OFL).
