@@ -45,11 +45,15 @@ No build step, no dependencies to install. Preact and htm are vendored in `js/ve
 
 ## Deploy to GitHub Pages
 
-1. Merge this branch into `main` (or pick this branch in step 2).
-2. Repo **Settings → Pages → Build and deployment**: Source = **Deploy from a branch**, Branch = `main`, folder = `/ (root)`. Save.
-3. After a minute the site is live at `https://<user>.github.io/<repo>/`.
+Live at **https://darkerapple.github.io/Anarchytext/**.
 
-The `.nojekyll` file makes Pages serve files as-is. `404.html` sends unknown paths back into the app.
+1. Repo **Settings → Pages → Build and deployment**: Source = **Deploy from a branch**, Branch = `main`, folder = `/ (root)`. Save.
+2. Every push to `main` redeploys in about a minute (watch it under the repo's **Actions** tab, "pages build and deployment").
+3. In Supabase, **Authentication → URL Configuration**: Site URL = `https://darkerapple.github.io/Anarchytext/` (and the same under Redirect URLs), so sign-up and password-reset emails link back to the site.
+
+The `.nojekyll` file makes Pages serve files as-is (without it, Pages runs Jekyll and shows this README instead of the app). `404.html` sends unknown paths back into the app.
+
+If a deploy sits at "Deploy to GitHub Pages" for many minutes and then fails with "Timeout reached", that's a GitHub-side hiccup: push any new commit (or re-run the job from the Actions tab) to try again.
 
 ## Use your own domain
 
