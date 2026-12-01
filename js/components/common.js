@@ -5,6 +5,7 @@ import { BANNERS } from '../themes.js';
 import { tokenize, prettyUrl, timeAgo, fullDate, compact } from '../utils.js';
 import {
   state, me, userByHandle, mediaSrc, displayTitle, isFollowing, toggleFollow, getClub, followerCount, REMOTE,
+  ROLES, isBanned, BAN_FOREVER,
 } from '../store.js';
 import { openModal, closeLayer, openLightbox, errorToast, toast } from '../ui.js';
 import { navigate, currentKey } from '../router.js';
@@ -70,6 +71,33 @@ export function TitlePill({ title, small }) {
   return html`<span class=${cx('title-pill', TITLE_CLASS[title.color] || 't-accent', small && 'small')}>${title.text}</span>`;
 }
 
+// Admin team role: a small pill, or just the icon where space is tight.
+export function RoleBadge({ user, compact = false }) {
+  const r = ROLES[user?.role];
+  if (!r) return null;
+  return html`<span class=${cx('role-badge', 'role-' + user.role, compact && 'compact')} title=${r.label} aria-label=${r.label} role="img">
+    <${Icon} name=${r.icon} size=${compact ? 11 : 12} stroke=${2.4}/>${compact ? null : html`<span>${r.label}</span>`}</span>`;
+}
+
+export function banLabel(u) {
+  if (!isBanned(u)) return '';
+  return u.bannedUntil >= BAN_FOREVER ? t('Banned forever') : t('Banned until {date}', { date: fullDate(u.bannedUntil) });
+}
+
+// Shown on every page while the signed-in account is banned.
+export function SuspendedBanner() {
+  const u = me();
+  if (!isBanned(u)) return null;
+  return html`<div class="suspended-banner" role="status">
+    <${Icon} name="ban" size=${20}/>
+    <div>
+      <strong>${u.bannedUntil >= BAN_FOREVER ? t('Your account is suspended') : t('Your account is suspended until {date}', { date: fullDate(u.bannedUntil) })}</strong>
+      ${u.banReason ? html`<span>${t('Reason: {reason}', { reason: u.banReason })}</span>` : null}
+      <span class="muted">You can still read, but you can’t post, comment, vote or follow.</span>
+    </div>
+  </div>`;
+}
+
 export function Verified() {
   return html`<svg class="verified" width="16" height="16" viewBox="0 0 24 24" aria-label="Official account" role="img">
     <path style="fill:var(--accent)" d="M12 1.8l2.4 1.9 3-.3 1.1 2.9 2.7 1.4-.6 3 1.4 2.7-2.2 2.1-.3 3-3 .5-1.8 2.4-2.7-1.3-2.8 1.3-1.8-2.4-3-.5-.3-3L1.9 13.8l1.4-2.7-.6-3 2.7-1.4 1.1-2.9 3 .3z"/>
@@ -84,6 +112,7 @@ export function UserName({ user, title = true, handle = true, link = true, club 
   return html`<span class=${cx('uname', cls)}>
     ${link ? html`<a href=${'#/u/' + user.handle} class="uname-link">${name}</a>` : name}
     ${user.verified ? html`<${Verified}/>` : null}
+    <${RoleBadge} user=${user} compact/>
     ${t ? html`<${TitlePill} title=${t} small/>` : null}
     ${c ? html`<${Pic} item=${c} size=${18} class="club-dot" title=${c.name}/>` : null}
     ${handle ? html`<span class="uname-handle">${raw('@' + user.handle)}</span>` : null}

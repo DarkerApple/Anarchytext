@@ -2,7 +2,9 @@ import { html, raw, t } from '../lib.js';
 import { Icon } from '../icons.js';
 import {
   PageHeader, Tabs, Empty, Avatar, Banner, RichText, TitlePill, Verified, FollowButton, InfiniteList, UserRow, cx, ClubIcon, Pic,
+  RoleBadge, banLabel,
 } from '../components/common.js';
+import { moderationItems } from '../components/Moderation.js';
 import { PostCard } from '../components/PostCard.js';
 import { ThreadCard } from '../components/ThreadBits.js';
 import { ProfileEditor } from '../components/ProfileEditor.js';
@@ -10,7 +12,7 @@ import { usePageRefresh } from '../components/PullToRefresh.js';
 import { useRoute, setQuery, navigate } from '../router.js';
 import {
   state, me, userByHandle, profileItems, displayTitle, followerCount, followingCount, isFollowing, userClubs,
-  toggleMute, toggleBlock, getPost, mediaSrc, followersOf, isHiddenFor, prefs,
+  toggleMute, toggleBlock, getPost, mediaSrc, followersOf, isHiddenFor, prefs, isStaff, isBanned,
 } from '../store.js';
 import { openModal, openMenu, toast, confirmDialog } from '../ui.js';
 import { compact, monthYear, safeUrl, prettyUrl, copyText, siteUrl } from '../utils.js';
@@ -57,6 +59,7 @@ export function ProfilePage({ handle }) {
     ];
     if (u && !mine) {
       const hv = { handle: user.handle };
+      items.push(...moderationItems(user));
       items.push({ label: t(mutedByMe ? 'Unmute @{handle}' : 'Mute @{handle}', hv), icon: 'mute', onClick: () => { const on = toggleMute(user.id); toast(t(on ? 'Muted @{handle}' : 'Unmuted @{handle}', hv), { icon: 'mute' }); } });
       items.push({ label: t(blockedByMe ? 'Unblock @{handle}' : 'Block @{handle}', hv), icon: 'ban', danger: !blockedByMe, onClick: async () => {
         if (blockedByMe || await confirmDialog({ title: t('Block @{handle}?', hv), body: 'They won’t be able to follow you and you won’t see their content.', confirm: 'Block', danger: true })) {
@@ -84,7 +87,9 @@ export function ProfilePage({ handle }) {
       <div class="profile-info">
         <h2 class="profile-name">${raw(user.name)}${user.verified ? html`<${Verified}/>` : null}</h2>
         <div class="profile-handle">${raw('@' + user.handle)}${followsYou ? html`<span class="follows-you">Follows you</span>` : null}${mutedByMe ? html`<span class="follows-you">Muted</span>` : null}</div>
-        ${title || featured ? html`<div class="profile-badges">
+        ${(mine || isStaff()) && isBanned(user) ? html`<div class="ban-note"><${Icon} name="ban" size=${15}/> ${banLabel(user)}${user.banReason ? html` · ${raw(user.banReason)}` : null}</div>` : null}
+        ${title || featured || user.role ? html`<div class="profile-badges">
+          <${RoleBadge} user=${user}/>
           ${title ? html`<${TitlePill} title=${title}/>` : null}
           ${featured ? html`<a class="club-badge" href=${'#/c/' + featured.slug} style=${{ '--club': featured.color }}><${Pic} item=${featured} size=${18}/>${raw(featured.name)}</a>` : null}
         </div>` : null}

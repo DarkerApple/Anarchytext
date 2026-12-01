@@ -1,9 +1,9 @@
 import { html, raw, t as tt, tx, useState, useRef } from '../lib.js';
 import { Icon } from '../icons.js';
-import { Avatar, UserName, RichText, Time, cx, withAuth, CategoryChip, AnimatedCount, TitlePill, Pic } from './common.js';
+import { Avatar, UserName, RichText, Time, cx, withAuth, CategoryChip, AnimatedCount, TitlePill, Pic, RoleBadge } from './common.js';
 import {
   me, getUser, getBoard, categoryOf, voteTally, myVote, voteThread, voteComment, commentCount, isBest,
-  addComment, deleteComment, prefs, displayTitle, mediaSrc, threadComments, COMMENT_LIMIT, isHiddenFor, isBoardManager,
+  addComment, deleteComment, prefs, displayTitle, mediaSrc, threadComments, COMMENT_LIMIT, isHiddenFor, isBoardManager, canModerate,
 } from '../store.js';
 import { navigate } from '../router.js';
 import { compact, boardDate, haptic, HOUR, normalizeTag } from '../utils.js';
@@ -180,7 +180,7 @@ export function CommentItem({ c, thread, board, replying, setReplying }) {
   const a = getUser(c.authorId);
   const u = me();
   const isOp = c.authorId === thread.authorId;
-  const canDelete = u && (u.id === c.authorId || isBoardManager(board));
+  const canDelete = u && (u.id === c.authorId || isBoardManager(board) || canModerate(a));
   const hidden = !c.deleted && isHiddenFor(c, c.body);
   const [show, setShow] = useState(false);
   const del = async () => {
@@ -196,6 +196,7 @@ export function CommentItem({ c, thread, board, replying, setReplying }) {
     <div class="comment-main">
       <div class="comment-head">
         <a href=${'#/u/' + a?.handle} class="comment-name">${raw(a?.name)}</a>
+        <${RoleBadge} user=${a} compact/>
         ${t ? html`<${TitlePill} title=${t} small/>` : null}
         ${isOp ? html`<span class="op-tag">OP</span>` : null}
         ${a && board.ownerId === a.id ? html`<span class="mod-tag" title="Board manager"><${Icon} name="crown" size=${12}/></span>` : null}

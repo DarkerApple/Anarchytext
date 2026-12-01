@@ -19,7 +19,7 @@ Anarchytext uses **Supabase** (hosted Postgres + auth + file storage) as its bac
 - Accounts use email + password (Supabase Auth). Handles, profiles and everything people post are public; email, bookmarks, mutes/blocks, muted words and vote/poll choices are private.
 - Every table is protected by row-level security (see `supabase/migrations/`). The key in `js/config.js` is the *publishable* key, which is meant to be in browser code.
 - Images go to the `media` storage bucket (each user can only write to their own folder).
-- **The first account to sign up becomes the site admin** and can manage the default boards and clubs. Change admins later with SQL: `update profiles set is_admin = true where handle = '...';`
+- **The first account to sign up becomes the Owner.** See *Admin team* below for the other roles.
 - Add `?demo` to the URL (e.g. `https://yoursite/?demo`) to try the offline demo with fake people; it never touches the database.
 
 ### One-time Supabase dashboard settings
@@ -88,6 +88,26 @@ js/pages/             one file per section
 sw.js                 network-first service worker (offline + installable)
 supabase/migrations/  database schema, security rules, triggers, default boards/clubs
 ```
+
+## Admin team
+
+Three ranks: **Owner > Elder Moderator > Moderator**. Manage them on the **Admin team** page (`#/team`) or from the ⋯ menu on anyone's profile.
+
+| | Owner | Elder Moderator | Moderator |
+|---|:-:|:-:|:-:|
+| Post in Announcements | ✓ | ✓ | ✓ |
+| Delete posts, threads and comments | ✓ | ✓ | ✓ |
+| Ban (1 hour – 30 days, or forever) and unban | ✓ | ✓ | ✓ |
+| Wipe an account and everything it posted | ✓ | ✓ | ✓ |
+| Manage every board and club | ✓ | ✓ | |
+| Appoint Moderators | ✓ | ✓ | |
+| Appoint Elder Moderators | ✓ | | |
+
+- Team members can only act on people ranked **below** them, never on themselves or their own rank.
+- Banned people can still read, but can't post, comment, vote, follow or edit their profile; the database enforces this, not just the app.
+- Every team action is written to a moderation log that only the team can read (shown on the Admin team page).
+- Only the admin team can start threads in Announcements. Any board can be switched to "Only the admin team can start threads" in Manage.
+- To hand the Owner role to someone else, run in the SQL editor: `update profiles set role = 'owner' where handle = 'new_owner'; update profiles set role = 'elder' where handle = 'old_owner';`
 
 ## Translations
 

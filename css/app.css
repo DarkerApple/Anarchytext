@@ -1139,3 +1139,45 @@ a.notif.unread:hover { background: var(--accent-soft); }
 .lang-sub { font-size: .86em; color: var(--text2); }
 .auth-lang { display: flex; justify-content: center; margin-top: 16px; }
 .auth-lang select { appearance: none; -webkit-appearance: none; border: 1px solid var(--border); background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 10px center; color: var(--text2); border-radius: 999px; padding: 6px 30px 6px 12px; font: inherit; font-size: .88rem; cursor: pointer; }
+
+/* ---------- admin team ---------- */
+.role-badge { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 7px 0 6px; border-radius: 999px; font-size: .72rem; font-weight: 800; letter-spacing: .01em; white-space: nowrap; vertical-align: middle; flex-shrink: 0; }
+.role-badge.compact { width: 18px; height: 18px; padding: 0; justify-content: center; }
+.role-owner { background: color-mix(in srgb, #e0a92e 18%, var(--surface)); color: #a06d00; }
+.role-elder { background: color-mix(in srgb, #7f8cf0 18%, var(--surface)); color: #4a55c4; }
+.role-moderator { background: color-mix(in srgb, #3fa77a 16%, var(--surface)); color: #23784f; }
+:root[data-scheme="dark"] .role-owner { color: #f1c25a; }
+:root[data-scheme="dark"] .role-elder { color: #a9b2ff; }
+:root[data-scheme="dark"] .role-moderator { color: #6fd3a3; }
+.uname .role-badge.compact { margin-left: 1px; }
+
+.suspended-banner { display: flex; gap: 12px; align-items: flex-start; margin: 12px 16px 0; padding: 12px 14px; border-radius: var(--r); background: var(--danger-soft); color: var(--text); border: 1px solid color-mix(in srgb, var(--danger) 30%, transparent); }
+.suspended-banner > .icon, .suspended-banner > svg { color: var(--danger); flex-shrink: 0; margin-top: 1px; }
+.suspended-banner div { display: grid; gap: 2px; font-size: .92rem; }
+.ban-note { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; padding: 4px 10px; border-radius: 999px; background: var(--danger-soft); color: var(--danger); font-size: .85rem; font-weight: 700; }
+
+.mod-dialog { padding: 22px; display: grid; gap: 12px; }
+.mod-dialog h2 { font-size: 1.2rem; font-weight: 900; }
+.mod-dialog p { font-size: .92rem; }
+.ban-durations { display: flex; flex-wrap: wrap; gap: 6px; }
+.mod-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+
+.team-page .card-title { margin-bottom: 0; }
+.pad-x { padding-left: 16px; padding-right: 16px; padding-top: 14px; }
+.pad-b { padding-bottom: 16px; }
+.role-list { display: grid; gap: 14px; margin-bottom: 12px; }
+.role-row { display: flex; gap: 12px; align-items: flex-start; }
+.role-row p { margin-top: 2px; }
+.role-icon { width: 36px; height: 36px; border-radius: 12px; display: grid; place-items: center; flex-shrink: 0; }
+.team-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 4px; }
+.ban-pill { display: inline-flex; align-items: center; min-height: 20px; padding: 2px 8px; border-radius: 10px; line-height: 1.3; background: var(--danger-soft); color: var(--danger); font-size: .72rem; font-weight: 800; }
+.team-add { display: grid; gap: 10px; }
+.team-add-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; align-items: center; }
+@media (max-width: 520px) { .team-add-row { grid-template-columns: minmax(0, 1fr) auto; } .team-add-row .btn { grid-column: 1 / -1; } }
+.mod-log { list-style: none; margin: 6px 0 0; padding: 0 0 6px; }
+.mod-log li { display: flex; gap: 12px; padding: 10px 16px; border-top: 1px solid var(--border); }
+.mod-log li p { margin: 0; }
+.mod-log-icon { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; flex-shrink: 0; background: var(--sunken); color: var(--text-2); }
+.mod-log-icon.ban, .mod-log-icon.wipe { background: var(--danger-soft); color: var(--danger); }
+.mod-log-icon.set_role { background: color-mix(in srgb, #7f8cf0 16%, var(--surface)); color: #4a55c4; }
+.ban-durations .chip.on { background: var(--text); color: var(--surface); border-color: var(--text); }

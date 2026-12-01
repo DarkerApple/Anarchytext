@@ -3,7 +3,7 @@ import { Icon, Logo, Wordmark } from '../icons.js';
 import { Avatar, UserName, cx, FollowButton, Pic } from './common.js';
 import {
   me, unreadCount, sessionAccounts, switchAccount, logout, allTags, suggestedUsers, hotThreads, getBoard,
-  commentCount, followerCount, followingCount, voteTally, saveAppearance, clubBySlug, isMember, REMOTE,
+  commentCount, followerCount, followingCount, voteTally, saveAppearance, clubBySlug, isMember, REMOTE, isStaff,
 } from '../store.js';
 import { useRoute, navigate } from '../router.js';
 import { openMenu, closeLayer, toast } from '../ui.js';
@@ -19,6 +19,7 @@ export function navSection(path) {
   if (path.startsWith('/clubs') || path.startsWith('/c/')) return 'clubs';
   if (path.startsWith('/bookmarks')) return 'bookmarks';
   if (path.startsWith('/settings')) return 'settings';
+  if (path.startsWith('/team')) return 'team';
   const u = me();
   if (u && (path === '/u/' + u.handle || path.startsWith('/u/' + u.handle + '/'))) return 'profile';
   return '';
@@ -53,6 +54,7 @@ function useNavItems() {
     { id: 'bookmarks', label: 'Bookmarks', icon: 'bookmark', href: '#/bookmarks', auth: true },
     { id: 'profile', label: 'Profile', icon: 'user', href: u ? '#/u/' + u.handle : '#/login', auth: true },
     { id: 'settings', label: 'Settings', icon: 'settings', href: '#/settings' },
+    ...(isStaff() ? [{ id: 'team', label: 'Admin team', icon: 'shield', href: '#/team' }] : []),
   ];
 }
 
@@ -189,6 +191,7 @@ export function DrawerContent({ layerId }) {
       ${u ? link('#/bookmarks', 'bookmark', 'Bookmarks') : null}
       ${link('#/threads', 'threads', 'Threads')}
       ${link('#/settings', 'settings', 'Settings')}
+      ${link('#/team', 'shield', 'Admin team')}
       ${link('#/settings/appearance', 'palette', 'Themes & appearance')}
       <button class="drawer-link" onClick=${() => { const next = { ...app, mode: dark ? 'light' : 'dark', customized: true }; applyAppearance(next); saveAppearance(next); closeLayer(layerId); }}>
         <${Icon} name=${dark ? 'sun' : 'moon'} size=${22}/><span>${dark ? 'Light mode' : 'Dark mode'}</span></button>

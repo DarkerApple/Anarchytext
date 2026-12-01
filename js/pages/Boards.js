@@ -5,7 +5,7 @@ import { cropSquare } from '../components/ProfileEditor.js';
 import { navigate } from '../router.js';
 import {
   me, boardBySlug, createBoard, updateBoard, deleteBoard, addCategory, updateCategory, removeCategory, moveCategory,
-  DEFAULT_CATEGORIES, CATEGORY_COLORS, validateSlug, boardThreadList, isBoardManager, addMedia, REMOTE,
+  DEFAULT_CATEGORIES, CATEGORY_COLORS, validateSlug, boardThreadList, isBoardManager, addMedia, REMOTE, isAdmin,
 } from '../store.js';
 import { PRESETS } from '../presets.js';
 import { toast, errorToast, confirmDialog } from '../ui.js';
@@ -178,6 +178,8 @@ export function BoardManagePage({ slug }) {
         <h2 class="card-title">Rules</h2>
         <${Toggle} checked=${b.postPolicy === 'managers'} onChange=${(v) => run(() => updateBoard(b.id, { postPolicy: v ? 'managers' : 'everyone' }), 'Saved')}
           label="Only managers can start threads" desc="Everyone can still read and comment. Good for announcements."/>
+        ${isAdmin() || b.postPolicy === 'staff' ? html`<${Toggle} checked=${b.postPolicy === 'staff'} disabled=${!isAdmin()} onChange=${(v) => run(() => updateBoard(b.id, { postPolicy: v ? 'staff' : 'everyone' }), 'Saved')}
+          label="Only the admin team can start threads" desc="Owner, Elder Moderators and Moderators. Used for Announcements."/>` : null}
         <${Toggle} checked=${b.allowUserCategories} onChange=${(v) => run(() => updateBoard(b.id, { allowUserCategories: v }))} label="Let anyone add categories" desc="People can create a new category while writing a thread."/>
         <div class="toggle-row">
           <span class="toggle-text"><span class="toggle-label">Best threshold</span><span class="toggle-desc">Upvotes needed to land in the Best tab.</span></span>

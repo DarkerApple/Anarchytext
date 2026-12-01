@@ -94,12 +94,22 @@ function safeBanner(b) {
   return { type: 'grad', value: 0 };
 }
 
+// Bans: null = not banned, 'infinity' = forever (stored as the latest representable date).
+function banTime(v) {
+  if (!v) return 0;
+  if (v === 'infinity') return 8.64e15;
+  const t = Date.parse(v);
+  return Number.isFinite(t) ? t : 0;
+}
+
 export function toUser(r, defaultPrefs) {
   return {
     id: r.id, handle: r.handle, name: r.name, bio: r.bio, location: r.location, website: r.website, pronouns: r.pronouns,
     avatar: safeAvatar(r.avatar), banner: safeBanner(r.banner), accent: r.accent, title: r.title || null,
     featuredClub: r.featured_club, pinnedPost: r.pinned_post, unlocked: r.unlocked || {}, createdAt: ts(r.created_at),
-    demo: false, verified: !!r.is_admin, isAdmin: !!r.is_admin,
+    demo: false, verified: r.role === 'owner', isAdmin: !!r.is_admin,
+    role: ['owner', 'elder', 'moderator'].includes(r.role) ? r.role : null,
+    bannedUntil: banTime(r.banned_until), banReason: r.ban_reason || '',
     following: {}, bookmarks: [], muted: [], blocked: [], mutedWords: [], hidden: [], prefs: defaultPrefs(), appearance: null, baseFollowers: 0,
   };
 }
@@ -241,6 +251,15 @@ export const W = {
   rpc: (fn, args) => run(sb.rpc(fn, args)),
   insertReturning: async (table, row) => check(await sb.from(table).insert(row).select().single()),
 };
+
+// The admin team's moderation log (the database only lets the team read it).
+export async function fetchModLog() {
+  const rows = check(await sb.from('mod_actions').select('*').order('created_at', { ascending: false }).limit(200)) || [];
+  return rows.map((r) => ({
+    id: r.id, at: ts(r.created_at), actor: r.actor, actorHandle: r.actor_handle, target: r.target,
+    targetHandle: r.target_handle, action: r.action, detail: r.detail,
+  }));
+}
 
 export function saveSettings(uid, patch) {
   const row = { user_id: uid };

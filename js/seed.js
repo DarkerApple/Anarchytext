@@ -4,6 +4,9 @@ import { HOUR, MIN, DAY, mulberry32 } from './utils.js';
 
 export const SEED_VERSION = 5;
 
+// Demo admin team (the first account you create in the demo becomes the Owner).
+export const DEMO_ROLES = { u_official: 'elder', u_mochi: 'moderator' };
+
 // Preset artwork for the demo boards and clubs (see assets/presets).
 export const SEED_IMAGES = {
   b_lounge: 'preset:chat', b_games: 'preset:gamepad', b_art: 'preset:palette', b_study: 'preset:book', b_drama: 'preset:tv',
@@ -157,7 +160,7 @@ export function buildSeed(now) {
   USERS.forEach(([id, handle, name, bio, location, website, avatar, bannerIdx, title, baseFollowers], i) => {
     db.users[id] = {
       id, handle, name, bio, location, website, pronouns: '', avatar, banner: { type: 'grad', value: bannerIdx },
-      accent: null, title, featuredClub: null, createdAt: now - (120 + i * 9) * DAY, demo: true, verified: id === 'u_official',
+      accent: null, title, featuredClub: null, createdAt: now - (120 + i * 9) * DAY, demo: true, verified: id === 'u_official', role: DEMO_ROLES[id] || null,
       following: {}, bookmarks: [], muted: [], blocked: [], mutedWords: [], hidden: [], pinnedPost: null, unlocked: {},
       baseFollowers, prefs: {},
     };

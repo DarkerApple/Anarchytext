@@ -8,7 +8,8 @@ import { isTypingTarget } from './utils.js';
 import { Sidebar, BottomNav, Rail, Fab, writeThread } from './components/Layout.js';
 import { Overlays } from './components/Overlays.js';
 import { PullToRefresh } from './components/PullToRefresh.js';
-import { setDrawerOpener, Empty, PageHeader, useNow, Mascot } from './components/common.js';
+import { setDrawerOpener, Empty, PageHeader, useNow, Mascot, SuspendedBanner } from './components/common.js';
+import { TeamPage } from './pages/Team.js';
 import { openCompose } from './components/PostCard.js';
 import { HomePage } from './pages/Home.js';
 import { PostPage } from './pages/Post.js';
@@ -47,6 +48,7 @@ function matchRoute(parts) {
     case 'clubs': return { page: html`<${ClubsPage}/>` };
     case 'c': return b ? { page: html`<${ClubPage} slug=${b}/>` } : null;
     case 'settings': return { page: html`<${SettingsPage} section=${b}/>` };
+    case 'team': return { page: html`<${TeamPage}/>` };
     case 'login': return { auth: true, page: html`<${AuthPage} mode="login"/>` };
     case 'signup': return { auth: true, page: html`<${AuthPage} mode="signup"/>` };
     default: return null;
@@ -84,6 +86,7 @@ function App() {
     <div class=${'app' + (m.wide ? ' is-wide' : '')}>
       <${Sidebar}/>
       <main class="main" id="main" tabindex="-1">
+        <${SuspendedBanner}/>
         <div class="page" key=${route.path}>${m.page}</div>
       </main>
       ${m.wide ? null : html`<${Rail}/>`}

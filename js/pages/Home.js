@@ -5,7 +5,7 @@ import { PostCard } from '../components/PostCard.js';
 import { Composer } from '../components/Composer.js';
 import { usePageRefresh } from '../components/PullToRefresh.js';
 import { useRoute, setQuery, navigate } from '../router.js';
-import { me, getPost, visiblePost, forYouFeed, followingFeed, state, getUser, followingCount } from '../store.js';
+import { me, getPost, visiblePost, forYouFeed, followingFeed, state, getUser, followingCount, isBanned } from '../store.js';
 import { useTitle } from './util.js';
 
 // Kept outside the component so the feed order survives navigating away and back.
@@ -58,7 +58,7 @@ export function HomePage() {
       <span class="new-pill-avatars">${[...new Set(othersNew.map((p) => p.authorId))].slice(0, 3).map((id) => html`<${Avatar} user=${getUser(id)} size=${22} link=${false}/>`)}</span>
       ${t(othersNew.length === 1 ? '{n} new post' : '{n} new posts', { n: othersNew.length })}
     </button>` : null}
-    ${u ? html`<div class="home-composer desktop-only"><${Composer} inline draftKey="post"/></div>` : html`<${WelcomeCard}/>`}
+    ${u ? (isBanned(u) ? null : html`<div class="home-composer desktop-only"><${Composer} inline draftKey="post"/></div>`) : html`<${WelcomeCard}/>`}
     <${InfiniteList} items=${items} cacheKey=${'home-' + tab}
       render=${(it) => html`<${PostCard} key=${it.key} postId=${it.postId} repostBy=${it.repostBy}/>`}
       empty=${tab === 'following'

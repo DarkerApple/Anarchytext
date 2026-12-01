@@ -12,7 +12,7 @@ import { useRoute, setQuery, navigate } from '../router.js';
 import {
   state, me, getUser, boardBySlug, threadByNo, categoryOf, boardThreadList, voteTally, commentCount, isBest, hotThreads,
   subscriberCount, toggleSubscribe, markViewed, prefs, isBookmarked, toggleBookmark, deleteThread, toggleNotice,
-  isHiddenFor, getBoard, updatePrefs, mediaSrc, isBoardManager, canStartThread,
+  isHiddenFor, getBoard, updatePrefs, mediaSrc, isBoardManager, canStartThread, canModerate,
 } from '../store.js';
 import { toast, confirmDialog, errorToast, openMenu, openLightbox } from '../ui.js';
 import { compact, copyText, siteUrl, fullDate } from '../utils.js';
@@ -175,6 +175,7 @@ export function BoardPage({ slug }) {
           <span><${Icon} name="crown" size=${13}/> ${owner ? html`<a href=${'#/u/' + owner.handle}>${raw(owner.name)}</a>` : 'Official'}</span>
           <span>${tt('{n} subscribers', { n: compact(subscriberCount(b)) })}</span>
           ${b.postPolicy === 'managers' ? html`<span><${Icon} name="shield" size=${13}/> Managers post</span>` : null}
+          ${b.postPolicy === 'staff' ? html`<span><${Icon} name="shield" size=${13}/> Admin team posts</span>` : null}
         </div>
       </div>
       <div class="board-hero-actions">
@@ -246,7 +247,7 @@ export function ThreadPage({ slug, no }) {
     if (mine) items.push({ label: 'Edit thread', icon: 'edit', onClick: () => navigate(`#/b/${b.slug}/${t.no}/edit`) });
     if (manager) items.push({ label: t.notice ? 'Remove from notices' : 'Pin as notice', icon: 'pin', onClick: () => { const on = toggleNotice(t.id); toast(on ? 'Pinned as notice' : 'Removed from notices', { icon: 'pin' }); } });
     items.push({ label: 'Copy link', icon: 'link', onClick: share });
-    if (mine || manager) items.push({ label: 'Delete thread', icon: 'trash', danger: true, onClick: async () => {
+    if (mine || manager || canModerate(a)) items.push({ label: mine || manager ? 'Delete thread' : 'Delete thread (admin team)', icon: 'trash', danger: true, onClick: async () => {
       if (await confirmDialog({ title: 'Delete this thread?', body: 'The thread and all of its comments will be removed.', confirm: 'Delete', danger: true })) {
         try { deleteThread(t.id); toast('Thread deleted', { icon: 'trash' }); navigate('#/b/' + b.slug, { replace: true }); } catch (err) { errorToast(err); }
       }

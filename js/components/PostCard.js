@@ -6,8 +6,9 @@ import {
 import {
   me, getUser, getPost, getClub, likeCount, repostCount, replyCount, hasLiked, hasReposted, isBookmarked,
   toggleLike, toggleRepost, toggleBookmark, votePoll, pollVoted, deletePost, togglePin, toggleFollow, toggleMute,
-  toggleBlock, hidePost, isFollowing, visiblePost, prefs, quoteCount,
+  toggleBlock, hidePost, isFollowing, visiblePost, prefs, quoteCount, canModerate,
 } from '../store.js';
+import { moderationItems } from './Moderation.js';
 import { openMenu, openModal, toast, confirmDialog, errorToast } from '../ui.js';
 import { navigate } from '../router.js';
 import { compact, copyText, siteUrl, haptic } from '../utils.js';
@@ -165,6 +166,14 @@ function postMenu(anchor, p) {
     const f = isFollowing(u.id, p.authorId);
     items.push({ label: t(f ? 'Unfollow @{handle}' : 'Follow @{handle}', { handle: author.handle }), icon: f ? 'userCheck' : 'userPlus', onClick: () => toggleFollow(p.authorId) });
     items.push({ label: 'Not interested in this post', icon: 'eyeOff', onClick: () => { hidePost(p.id); toast('Got it. You’ll see less like this.', { icon: 'eyeOff' }); } });
+    if (canModerate(author)) {
+      items.push({ divider: true }, { label: 'Delete post (admin team)', icon: 'trash', danger: true, onClick: async () => {
+        if (await confirmDialog({ title: 'Delete this post?', body: 'It will be removed for everyone. This is logged for the admin team.', confirm: 'Delete', danger: true })) {
+          try { deletePost(p.id); toast('Post deleted', { icon: 'trash' }); if (location.hash === '#/post/' + p.id) history.back(); } catch (e) { errorToast(e); }
+        }
+      } });
+      items.push(...moderationItems(author).filter((i) => !i.divider));
+    }
     items.push({ label: t('Mute @{handle}', { handle: author.handle }), icon: 'mute', onClick: () => { toggleMute(p.authorId); toast(t('Muted @{handle}', { handle: author.handle }), { icon: 'mute', action: 'Undo', onAction: () => toggleMute(p.authorId) }); } });
     items.push({ label: t('Block @{handle}', { handle: author.handle }), icon: 'ban', danger: true, onClick: async () => {
       if (await confirmDialog({ title: t('Block @{handle}?', { handle: author.handle }), body: 'They won’t be able to follow you, and you won’t see their posts or threads.', confirm: 'Block', danger: true })) {

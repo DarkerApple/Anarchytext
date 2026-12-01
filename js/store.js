@@ -3,7 +3,7 @@
 import { useEffect, useReducer } from './lib.js';
 import * as storage from './storage.js';
 import { uid, extractMentions, extractTags, normalizeTag, slugify, HANDLE_RE, MIN, HOUR, DAY, hashString, mulberry32, shuffle, debounce } from './utils.js';
-import { buildSeed, SEED_VERSION, SEED_IMAGES } from './seed.js';
+import { buildSeed, SEED_VERSION, SEED_IMAGES, DEMO_ROLES } from './seed.js';
 import { TITLES, titleById } from './titles.js';
 import { DEFAULT_APPEARANCE } from './themes.js';
 import { randomAvatar } from './avatar.js';
@@ -249,6 +249,13 @@ function migrate(db) {
   db.demoQueue = db.demoQueue || [];
   db.clubs = db.clubs || {};
   db.boards = db.boards || {};
+  // Older demo data predates the admin team.
+  for (const [id, role] of Object.entries(DEMO_ROLES)) if (db.users[id] && db.users[id].role === undefined) db.users[id].role = role;
+  if (!Object.values(db.users).some((u) => u.role === 'owner')) {
+    const first = Object.values(db.users).filter((u) => !u.demo).sort((a, b) => a.createdAt - b.createdAt)[0];
+    if (first) first.role = 'owner';
+  }
+  db.modLog = db.modLog || [];
   // Older demo data predates board and club artwork.
   for (const [id, img] of Object.entries(SEED_IMAGES)) { const x = db.boards[id] || db.clubs[id]; if (x && !x.image) x.image = img; }
   db.threads = db.threads || {};
@@ -355,11 +362,34 @@ export const memberCount = (c) => Object.keys(c.members || {}).length + (c.baseM
 export const isMember = (c, u = state.uid) => !!(u && c.members?.[u]);
 export const userClubs = (u) => Object.values(state.db.clubs).filter((c) => c.members?.[u]);
 export const categoryOf = (board, catId) => board?.categories.find((c) => c.id === catId) || null;
-export const isAdmin = () => !!me()?.isAdmin;
+// ---- admin team: Owner > Elder Moderator > Moderator ----
+export const ROLES = {
+  owner: { label: 'Owner', rank: 3, icon: 'crown' },
+  elder: { label: 'Elder Moderator', rank: 2, icon: 'shield' },
+  moderator: { label: 'Moderator', rank: 1, icon: 'shield' },
+};
+export const roleRank = (u) => ROLES[u?.role]?.rank || 0;
+export const myRank = () => roleRank(me());
+export const isStaff = () => myRank() >= 1;
+// Owner and Elder Moderators manage every board and club.
+export const isAdmin = () => myRank() >= 2;
+export const isBanned = (u) => !!u && (u.bannedUntil || 0) > Date.now();
+// The team can act on people ranked below them, never on themselves.
+export const canModerate = (target) => !!(target && state.uid && target.id !== state.uid && isStaff() && roleRank(target) < myRank());
+// Roles the signed-in person may hand out: always below their own rank.
+export const assignableRoles = () => Object.keys(ROLES).filter((r) => r !== 'owner' && ROLES[r].rank < myRank());
+export const teamMembers = () => Object.values(state.db.users).filter((u) => ROLES[u.role]).sort((a, b) => roleRank(b) - roleRank(a) || a.createdAt - b.createdAt);
+
 export const isBoardManager = (b) => !!(b && state.uid && (b.ownerId === state.uid || isAdmin()));
 export const isClubManager = (c) => !!(c && state.uid && (c.ownerId === state.uid || isAdmin()));
-// Some boards (like Announcements) only let their managers start threads.
-export const canStartThread = (b) => !!(b && state.uid && ((b.postPolicy || 'everyone') === 'everyone' || isBoardManager(b)));
+// Who may start threads: everyone, the board's managers, or only the admin team (Announcements).
+export function canStartThread(b) {
+  if (!b || !state.uid || isBanned(me())) return false;
+  const policy = b.postPolicy || 'everyone';
+  if (policy === 'staff') return isStaff();
+  if (policy === 'managers') return isBoardManager(b);
+  return true;
+}
 
 export function prefs() {
   return me()?.prefs || defaultPrefs();
@@ -393,6 +423,12 @@ export class ActionError extends Error {}
 function requireMe() {
   const u = me();
   if (!u) throw new ActionError('Log in to do that');
+  return u;
+}
+// Signed in and not banned: needed for anything that posts or changes public data.
+function requireActive() {
+  const u = requireMe();
+  if (isBanned(u)) throw new ActionError('Your account is suspended');
   return u;
 }
 
@@ -454,6 +490,8 @@ export async function signup({ name, handle, password, avatar, email }) {
     title: { kind: 'badge', id: 'newbie' }, featuredClub: null, createdAt: now, demo: false,
     following: {}, bookmarks: [], muted: [], blocked: [], mutedWords: [], hidden: [], pinnedPost: null,
     unlocked: { newbie: now }, appearance: null, prefs: defaultPrefs(), pass,
+    // The first account made in the demo runs it.
+    role: Object.values(state.db.users).some((x) => x.role === 'owner') ? null : 'owner',
   };
   state.db.userCreated = true;
   state.uid = id;
@@ -588,7 +626,7 @@ export async function deleteAccount(password) {
 // --------------------------------------------------------------- media ---
 export async function addMedia(img) {
   if (REMOTE) {
-    requireMe();
+    requireActive();
     try { return await R.uploadImage(state.uid, img); } catch (e) { throw new ActionError(R.friendly(e)); }
   }
   const id = uid('m');
@@ -651,7 +689,7 @@ export function clearNotifications() {
 
 // --------------------------------------------------------------- posts ---
 export function createPost({ text = '', media = [], poll = null, replyTo = null, quoteOf = null, clubId = null, sensitive = false }) {
-  const u = requireMe();
+  const u = requireActive();
   text = text.trim();
   if (!text && !media.length && !poll && !quoteOf) throw new ActionError('Write something first');
   if ([...text].length > POST_LIMIT * 1.2) throw new ActionError('That post is too long');
@@ -687,7 +725,7 @@ export function createPost({ text = '', media = [], poll = null, replyTo = null,
 }
 
 export function editPost(id, text) {
-  const u = requireMe();
+  const u = requireActive();
   const p = state.db.posts[id];
   if (!p || p.authorId !== u.id) throw new ActionError('You can only edit your own posts');
   text = text.trim();
@@ -701,7 +739,11 @@ export function editPost(id, text) {
 export function deletePost(id) {
   const u = requireMe();
   const p = state.db.posts[id];
-  if (!p || p.authorId !== u.id) throw new ActionError('You can only delete your own posts');
+  if (!p) return;
+  const own = p.authorId === u.id;
+  const asMod = !own && canModerate(getUser(p.authorId));
+  if (!own && !asMod) throw new ActionError('You can only delete your own posts');
+  if (asMod) logModAction(p.authorId, 'delete_post', p.text);
   dropMedia(p.media || []);
   const hasReplies = (getIndex().replies[id] || []).length > 0;
   if (hasReplies) Object.assign(p, { deleted: true, text: '', media: [], poll: null });
@@ -709,13 +751,13 @@ export function deletePost(id) {
   if (u.pinnedPost === id) { u.pinnedPost = null; profileSave({ pinnedPost: null }); }
   state.db.notifications = state.db.notifications.filter((n) => !(n.kind === 'post' && n.target === id));
   commit();
-  push(() => (hasReplies
-    ? R.W.update('posts', { deleted: true, text: '', media: [], poll: null }, { id })
-    : R.W.remove('posts', { id })));
+  push(() => (asMod ? R.W.rpc('mod_delete', { p_kind: 'post', p_id: id })
+    : hasReplies ? R.W.update('posts', { deleted: true, text: '', media: [], poll: null }, { id })
+      : R.W.remove('posts', { id })));
 }
 
 export function toggleLike(id) {
-  const u = requireMe();
+  const u = requireActive();
   const p = state.db.posts[id];
   if (!p || p.deleted) return false;
   if (p.likes[u.id]) {
@@ -733,7 +775,7 @@ export function toggleLike(id) {
 }
 
 export function toggleRepost(id) {
-  const u = requireMe();
+  const u = requireActive();
   const p = state.db.posts[id];
   if (!p || p.deleted) return false;
   if (p.reposts[u.id]) {
@@ -762,7 +804,7 @@ export function toggleBookmark(k, id) {
 }
 
 export function votePoll(id, optionIndex) {
-  const u = requireMe();
+  const u = requireActive();
   const p = state.db.posts[id];
   if (!p?.poll) return;
   if (Date.now() > p.poll.endsAt) throw new ActionError('This poll has ended');
@@ -776,7 +818,7 @@ export function votePoll(id, optionIndex) {
 export const pollVoted = (p) => !!(state.uid && p.poll?.options.some((o) => o.votes.includes(state.uid)));
 
 export function togglePin(id) {
-  const u = requireMe();
+  const u = requireActive();
   u.pinnedPost = u.pinnedPost === id ? null : id;
   commit();
   profileSave({ pinnedPost: u.pinnedPost });
@@ -806,7 +848,7 @@ export function hidePost(id) {
 
 // -------------------------------------------------------------- people ---
 export function toggleFollow(targetId) {
-  const u = requireMe();
+  const u = requireActive();
   if (targetId === u.id) return false;
   if (u.following[targetId]) {
     delete u.following[targetId];
@@ -849,7 +891,7 @@ export function toggleBlock(targetId) {
 }
 
 export function updateProfile(patch) {
-  const u = requireMe();
+  const u = requireActive();
   const old = { avatar: u.avatar, banner: u.banner };
   Object.assign(u, patch);
   if (patch.avatar && old.avatar?.type === 'img' && old.avatar.media !== patch.avatar.media) dropMedia([old.avatar.media]);
@@ -933,7 +975,7 @@ export function checkTitles(id = state.uid) {
 }
 
 export function setTitle(title) {
-  const u = requireMe();
+  const u = requireActive();
   if (title?.kind === 'badge' && !u.unlocked[title.id]) throw new ActionError('You have not unlocked that title yet');
   if (title?.kind === 'custom') title = { kind: 'custom', text: String(title.text || '').trim().slice(0, 24), color: title.color || 'accent' };
   u.title = title?.kind === 'custom' && !title.text ? null : title;
@@ -962,7 +1004,7 @@ export function validateSlug(slug, kind, exceptId) {
 }
 
 export async function createBoard({ name, slug, description, icon, color, categories, image = null }) {
-  const u = requireMe();
+  const u = requireActive();
   name = name.trim();
   if (name.length < 2) throw new ActionError('Board name is too short');
   slug = slug || slugify(name) || uid('b').slice(-6);
@@ -1026,7 +1068,7 @@ export function deleteBoard(boardId) {
 }
 
 export function toggleSubscribe(boardId) {
-  const u = requireMe();
+  const u = requireActive();
   const b = state.db.boards[boardId];
   if (b.subscribers[u.id]) {
     delete b.subscribers[u.id];
@@ -1046,7 +1088,7 @@ export function canAddCategory(b) {
 }
 
 export function addCategory(boardId, name, color) {
-  const u = requireMe();
+  const u = requireActive();
   const b = state.db.boards[boardId];
   if (!b) throw new ActionError('Board not found');
   if (!canAddCategory(b)) throw new ActionError('Only the manager can add categories here');
@@ -1101,12 +1143,123 @@ export function removeCategory(boardId, catId) {
   push(() => R.W.rpc('remove_category', { p_category: catId }));
 }
 
+// ----------------------------------------------------------- moderation ---
+// "Forever" is stored as the latest date JavaScript can represent, so it
+// survives JSON (Infinity would not).
+export const BAN_FOREVER = 8.64e15;
+
+function requireOutrank(id) {
+  const t = getUser(id);
+  if (!t) throw new ActionError('That account no longer exists');
+  if (!isStaff()) throw new ActionError('Only the admin team can do that');
+  if (!canModerate(t)) throw new ActionError('You can only moderate people ranked below you');
+  return t;
+}
+
+// The demo keeps its own moderation log; on the live site the database writes it.
+function logModAction(targetId, action, detail = '') {
+  if (REMOTE) return;
+  const u = me();
+  const t = getUser(targetId);
+  state.db.modLog = [{
+    id: uid('m'), at: Date.now(), actor: u?.id || null, actorHandle: u?.handle || '',
+    target: targetId, targetHandle: t?.handle || '', action, detail: String(detail || '').slice(0, 200),
+  }, ...(state.db.modLog || [])].slice(0, 300);
+}
+
+export async function modLog() {
+  if (!isStaff()) return [];
+  if (REMOTE) return R.fetchModLog();
+  return state.db.modLog || [];
+}
+
+// hours: how long the ban lasts; 0 means forever.
+export function banUser(id, hours, reason = '') {
+  const t = requireOutrank(id);
+  reason = String(reason || '').trim().slice(0, 200);
+  t.bannedUntil = hours > 0 ? Date.now() + hours * HOUR : BAN_FOREVER;
+  t.banReason = reason;
+  logModAction(id, 'ban', (hours > 0 ? hours + 'h' : 'forever') + (reason ? ' · ' + reason : ''));
+  commit();
+  push(() => R.W.rpc('mod_ban', { p_user: id, p_hours: hours > 0 ? hours : null, p_reason: reason }));
+}
+
+export function unbanUser(id) {
+  const t = requireOutrank(id);
+  t.bannedUntil = 0;
+  t.banReason = '';
+  logModAction(id, 'unban');
+  commit();
+  push(() => R.W.rpc('mod_unban', { p_user: id }));
+}
+
+// role: 'elder', 'moderator', or null to take someone off the team.
+export function setTeamRole(id, role) {
+  const t = requireOutrank(id);
+  if (role && !assignableRoles().includes(role)) throw new ActionError('You can only give roles below your own');
+  t.role = role || null;
+  t.isAdmin = roleRank(t) >= 2;
+  logModAction(id, 'set_role', role || 'member');
+  commit();
+  push(() => R.W.rpc('set_team_role', { p_user: id, p_role: role || null }));
+}
+
+// Deletes the account and everything it posted. Boards and clubs it ran stay, run by the site.
+export async function wipeAccount(id) {
+  requireOutrank(id);
+  if (REMOTE) {
+    await push(() => R.W.rpc('mod_wipe', { p_user: id }), { silent: true })
+      .catch((e) => { throw new ActionError(R.friendly(e)); });
+  } else {
+    logModAction(id, 'wipe');
+  }
+  purgeUserLocally(id);
+  commit();
+  if (REMOTE) resync();
+}
+
+function purgeUserLocally(id) {
+  const db = state.db;
+  const goneComments = new Set();
+  for (const p of Object.values(db.posts)) {
+    if (p.authorId === id) { delete db.posts[p.id]; continue; }
+    delete p.likes?.[id];
+    delete p.reposts?.[id];
+    p.poll?.options.forEach((o) => { o.votes = o.votes.filter((v) => v !== id); });
+  }
+  for (const p of Object.values(db.posts)) {
+    if (p.replyTo && !db.posts[p.replyTo]) p.replyTo = null;
+    if (p.quoteOf && !db.posts[p.quoteOf]) p.quoteOf = null;
+  }
+  for (const t of Object.values(db.threads)) {
+    if (t.authorId === id) { delete db.threads[t.id]; continue; }
+    delete t.votes?.[id];
+  }
+  for (const c of Object.values(db.comments)) {
+    if (c.authorId === id || !db.threads[c.threadId]) { goneComments.add(c.id); delete db.comments[c.id]; continue; }
+    delete c.votes?.[id];
+  }
+  // Replies under removed comments go with them, as in the database.
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const c of Object.values(db.comments)) {
+      if (c.parentId && goneComments.has(c.parentId)) { goneComments.add(c.id); delete db.comments[c.id]; changed = true; }
+    }
+  }
+  for (const u of Object.values(db.users)) delete u.following?.[id];
+  for (const c of Object.values(db.clubs)) { delete c.members?.[id]; if (c.ownerId === id) c.ownerId = null; }
+  for (const b of Object.values(db.boards)) { delete b.subscribers?.[id]; if (b.ownerId === id) b.ownerId = null; }
+  db.notifications = db.notifications.filter((n) => n.to !== id && n.from !== id);
+  delete db.users[id];
+}
+
 // ------------------------------------------------------------- threads ---
 export async function createThread({ boardId, title, body, media = [], categoryId, tags = [], nsfw = false }) {
-  const u = requireMe();
+  const u = requireActive();
   const b = state.db.boards[boardId];
   if (!b) throw new ActionError('Pick a board');
-  if (!canStartThread(b)) throw new ActionError('Only the board managers can start threads here');
+  if (!canStartThread(b)) throw new ActionError(b.postPolicy === 'staff' ? 'Only the admin team can post here' : 'Only the board managers can start threads here');
   title = title.trim();
   body = body.trim();
   if (title.length < 2) throw new ActionError('Add a title');
@@ -1141,7 +1294,7 @@ export async function createThread({ boardId, title, body, media = [], categoryI
 }
 
 export function updateThread(id, patch) {
-  const u = requireMe();
+  const u = requireActive();
   const t = state.db.threads[id];
   if (!t || t.authorId !== u.id) throw new ActionError('You can only edit your own threads');
   const b = state.db.boards[t.boardId];
@@ -1165,7 +1318,9 @@ export function deleteThread(id) {
   const t = state.db.threads[id];
   if (!t) return;
   const b = state.db.boards[t.boardId];
-  if (t.authorId !== u.id && !isBoardManager(b)) throw new ActionError('You cannot delete this thread');
+  const asMod = t.authorId !== u.id && canModerate(getUser(t.authorId));
+  if (t.authorId !== u.id && !asMod && !isBoardManager(b)) throw new ActionError('You cannot delete this thread');
+  if (asMod) logModAction(t.authorId, 'delete_thread', t.title);
   dropMedia(t.media || []);
   for (const c of Object.values(state.db.comments)) if (c.threadId === id) delete state.db.comments[c.id];
   delete state.db.threads[id];
@@ -1173,7 +1328,7 @@ export function deleteThread(id) {
   u.bookmarks = u.bookmarks.filter((x) => !(x.k === 'thread' && x.id === id));
   state.db.notifications = state.db.notifications.filter((n) => !(n.kind === 'thread' && n.target === id));
   commit();
-  push(() => R.W.remove('threads', { id }));
+  push(() => (asMod ? R.W.rpc('mod_delete', { p_kind: 'thread', p_id: id }) : R.W.remove('threads', { id })));
   if (hadBookmark) settingsSave({ bookmarks: u.bookmarks });
 }
 
@@ -1194,7 +1349,7 @@ function applyVote(item, u, dir) {
 }
 
 export function voteThread(id, dir) {
-  const u = requireMe();
+  const u = requireActive();
   const t = state.db.threads[id];
   if (!t) return 0;
   const wasBest = isBest(t);
@@ -1209,7 +1364,7 @@ export function voteThread(id, dir) {
 }
 
 export function voteComment(id, dir) {
-  const u = requireMe();
+  const u = requireActive();
   const c = state.db.comments[id];
   if (!c || c.deleted) return 0;
   const next = applyVote(c, u, dir);
@@ -1221,7 +1376,7 @@ export function voteComment(id, dir) {
 }
 
 export function addComment({ threadId, parentId = null, body }) {
-  const u = requireMe();
+  const u = requireActive();
   const t = state.db.threads[threadId];
   if (!t) throw new ActionError('Thread not found');
   body = body.trim();
@@ -1249,12 +1404,14 @@ export function deleteComment(id) {
   if (!c) return;
   const t = state.db.threads[c.threadId];
   const b = t && state.db.boards[t.boardId];
-  if (c.authorId !== u.id && !isBoardManager(b)) throw new ActionError('You cannot delete this comment');
+  const asMod = c.authorId !== u.id && canModerate(getUser(c.authorId));
+  if (c.authorId !== u.id && !asMod && !isBoardManager(b)) throw new ActionError('You cannot delete this comment');
+  if (asMod) logModAction(c.authorId, 'delete_comment', c.body);
   const hasReplies = Object.values(state.db.comments).some((x) => x.parentId === id && !x.deleted);
   if (hasReplies) Object.assign(c, { deleted: true, body: '' });
   else delete state.db.comments[id];
   commit();
-  push(() => R.W.rpc('delete_comment', { p_comment: id }));
+  push(() => (asMod ? R.W.rpc('mod_delete', { p_kind: 'comment', p_id: id }) : R.W.rpc('delete_comment', { p_comment: id })));
 }
 
 export function allTags() {
@@ -1282,7 +1439,7 @@ export function hotThreads(limit = 10, since = 7 * DAY) {
 
 // --------------------------------------------------------------- clubs ---
 export async function createClub({ name, slug, description, icon, color, rules, image = null }) {
-  const u = requireMe();
+  const u = requireActive();
   name = name.trim();
   if (name.length < 2) throw new ActionError('Club name is too short');
   slug = slug || slugify(name) || uid('c').slice(-6);
@@ -1333,7 +1490,7 @@ export function deleteClub(id) {
 }
 
 export function toggleJoin(id) {
-  const u = requireMe();
+  const u = requireActive();
   const c = state.db.clubs[id];
   if (!c) return false;
   if (c.members[u.id]) {
