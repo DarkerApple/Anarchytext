@@ -215,7 +215,7 @@ export function BookmarksPage() {
   const posts = u.bookmarks.filter((b) => b.k === 'post' && getPost(b.id) && !getPost(b.id).deleted).map((b) => ({ key: b.id, postId: b.id }));
   const threads = u.bookmarks.filter((b) => b.k === 'thread' && getThread(b.id)).map((b) => getThread(b.id));
   return html`<div>
-    <${PageHeader} title="Bookmarks" sub=${raw('@' + u.handle)}>
+    <${PageHeader} title="Bookmarks">
       <${Tabs} tabs=${[{ id: 'posts', label: tt('Posts') + (posts.length ? ' · ' + posts.length : '') }, { id: 'threads', label: tt('Threads') + (threads.length ? ' · ' + threads.length : '') }]} active=${tab} onChange=${(t) => setQuery({ tab: t === 'posts' ? '' : t })}/>
     </${PageHeader}>
     ${tab === 'posts'

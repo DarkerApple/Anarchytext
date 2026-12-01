@@ -50,7 +50,6 @@ html.ptr-active .page { transition: none; }
 .side-cta-icon { display: none; }
 .side-auth { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; padding: 0 4px; }
 .side-spacer { flex: 1; min-height: 16px; }
-.theme-toggle { font-size: 1rem; color: var(--text-2); padding: 9px 16px; margin-bottom: 4px; }
 .account-chip {
   display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: var(--r-btn); width: 100%; text-align: left;
   transition: background-color .15s;
@@ -710,8 +709,9 @@ a.trow:visited .tc-title-text { color: color-mix(in srgb, var(--text) 72%, var(-
 .rthread-src { min-width: 0; font-size: .82rem; line-height: 1.4; }
 .rthread-board { font-weight: 850; color: var(--text); }
 .rthread-board:hover, .rthread-author a:hover { text-decoration: underline; }
-.rthread-author { display: flex; align-items: center; gap: 6px; color: var(--text-2); font-weight: 650; }
-.rthread-author .muted { display: inline-flex; align-items: center; gap: 3px; margin-left: 4px; }
+.rthread-author { display: flex; align-items: center; gap: 6px; font-weight: 800; font-size: .9rem; }
+.rthread-src > .muted { font-size: .8rem; }
+.rthread-views { display: inline-flex; align-items: center; gap: 3px; }
 .rthread .thread-body { margin: 12px 0; }
 .rthread .ractions { margin-top: 14px; }
 .more-in .tcards { margin: 0 calc(-1 * var(--pad-x)); }
@@ -1082,9 +1082,7 @@ a.notif.unread:hover { background: var(--accent-soft); }
 .drawer-head { padding: 6px 18px 16px; border-bottom: 1px solid var(--border); }
 .drawer-head-row { display: flex; justify-content: space-between; align-items: flex-start; }
 .drawer-accounts { display: flex; gap: 6px; }
-.drawer-name { margin-top: 10px; font-size: 1.1rem; }
-.drawer-follow { display: flex; gap: 16px; margin-top: 10px; color: var(--text-2); font-size: .92rem; }
-.drawer-follow strong { color: var(--text); }
+.drawer-name { display: block; margin-top: 10px; font-size: 1.1rem; }
 .drawer-links { display: flex; flex-direction: column; padding: 8px 0; }
 .drawer-link { display: flex; align-items: center; gap: 16px; padding: 13px 18px; font-size: 1.08rem; font-weight: 750; width: 100%; text-align: left; transition: background-color .12s; }
 .drawer-link:hover, .drawer-link:active { background: var(--hover); }

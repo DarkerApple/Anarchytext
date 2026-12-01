@@ -91,7 +91,7 @@ export function TeamPage() {
   const manage = (e, u) => openMenu(e.currentTarget, moderationItems(u).filter((i) => !i.divider));
 
   return html`<div class="team-page">
-    <${PageHeader} title="Admin team" sub="Owner, Elder Moderators and Moderators"/>
+    <${PageHeader} title="Admin team"/>
     <div class="settings-body stack">
       <section class="card pad">
         <div class="role-list">

@@ -53,7 +53,7 @@ export function ClubsPage() {
   const all = Object.values(state.db.clubs).sort((a, b) => memberCount(b) - memberCount(a));
   const list = tab === 'joined' ? all.filter((c) => isMember(c)) : all;
   return html`<div>
-    <${PageHeader} title="Clubs" sub="Find your people"
+    <${PageHeader} title="Clubs"
       actions=${html`<button class="btn btn-primary btn-sm" onClick=${() => withAuth(() => openModal(ClubForm, {}, { size: 'md', full: true, label: 'New club' }), 'create clubs')}><${Icon} name="plus" size=${16}/> New club</button>`}>
       ${u ? html`<${Tabs} tabs=${[{ id: 'discover', label: 'Discover' }, { id: 'joined', label: 'Joined' }]} active=${tab} onChange=${(id) => setQuery({ tab: id === 'discover' ? '' : id })}/>` : null}
     </${PageHeader}>
@@ -75,7 +75,7 @@ export function ClubPage({ slug }) {
   const posts = (getIndex().clubPosts[club.id] || []).map(getPost).filter(visiblePost).sort((a, b) => b.createdAt - a.createdAt).map((p) => ({ key: p.id, postId: p.id }));
   const members = Object.entries(club.members).sort((a, b) => a[1] - b[1]).map(([id]) => getUser(id)).filter(Boolean);
   return html`<div class="club-page" style=${{ '--club': club.color }}>
-    <${PageHeader} title=${raw(club.name)} sub=${t('{n} members', { n: compact(memberCount(club)) })} backTo="#/clubs"
+    <${PageHeader} title=${raw(club.name)} backTo="#/clubs"
       actions=${isClubManager(club) ? html`<button class="btn btn-outline btn-sm" onClick=${() => openModal(ClubForm, { clubId: club.id }, { size: 'md', full: true, label: 'Edit club' })}>Edit</button>` : null}/>
     <section class="club-hero">
       <div class="club-hero-bg"></div>

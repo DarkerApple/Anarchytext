@@ -14,7 +14,7 @@ import { useRoute, setQuery, navigate } from '../router.js';
 import {
   state, me, getUser, boardBySlug, threadByNo, categoryOf, boardThreadList, voteTally, commentCount, isBest,
   subscriberCount, toggleSubscribe, markViewed, prefs, toggleNotice, deleteThread, isHiddenFor, mediaSrc, isBoardManager,
-  canStartThread, canModerate, saveAppearance, useEnsure, isLoaded, boardThreadCount, commit,
+  canModerate, saveAppearance, useEnsure, isLoaded, boardThreadCount, commit,
 } from '../store.js';
 import { toast, confirmDialog, errorToast, openMenu, openLightbox } from '../ui.js';
 import { compact, copyText, siteUrl, fullDate, DAY, monthYear } from '../utils.js';
@@ -86,10 +86,6 @@ function ViewToggle({ view, setView }) {
     <${Icon} name=${cur.icon} size=${18}/><${Icon} name="chevronDown" size=${14}/></button>`;
 }
 
-function writeButton(href) {
-  return html`<button class="btn btn-primary btn-sm" onClick=${() => withAuth(() => navigate(href), 'write threads')}><${Icon} name="edit" size=${16}/><span class="hide-xs">Write</span></button>`;
-}
-
 const writeEmpty = (title, body) => html`<${Empty} title=${title} body=${body || 'Start one and get the conversation going.'}
   action=${html`<button class="btn btn-primary" onClick=${() => withAuth(() => navigate('#/write'), 'write threads')}>Write a thread</button>`}/>`;
 
@@ -133,8 +129,8 @@ export function ThreadsHub() {
   }
 
   return html`<div class="threads-hub">
-    <${PageHeader} title="Threads" sub="Boards for longer conversations" actions=${writeButton('#/write')}>
-      <${Tabs} tabs=${[{ id: 'home', label: 'Home' }, { id: 'popular', label: 'Popular' }, { id: 'boards', label: 'Boards' }]} active=${tab} onChange=${go}/>
+    <${PageHeader} title="Threads">
+      <${Tabs} tabs=${[{ id: 'home', label: 'Subscribed' }, { id: 'popular', label: 'Popular' }, { id: 'boards', label: 'Boards' }]} active=${tab} onChange=${go}/>
     </${PageHeader}>
     ${body}
   </div>`;
@@ -288,10 +284,8 @@ export function BoardPage({ slug }) {
   const pages = Math.max(1, Math.ceil(rest.length / per));
 
   return html`<div class="board-page" style=${{ '--board': b.color }}>
-    <${PageHeader} title=${raw(b.name)} sub=${raw('b/' + b.slug)} backTo="#/threads"
-      actions=${html`
-        <button class=${cx('icon-btn', searchOpen && 'on')} onClick=${() => setSearchOpen(!searchOpen)} aria-label="Search this board"><${Icon} name="search"/></button>
-        ${!u || canStartThread(b) ? writeButton(`#/b/${b.slug}/write`) : null}`}/>
+    <${PageHeader} title=${raw(b.name)} backTo="#/threads"
+      actions=${html`<button class=${cx('icon-btn', searchOpen && 'on')} onClick=${() => setSearchOpen(!searchOpen)} aria-label="Search this board"><${Icon} name="search"/></button>`}/>
     <${BoardHero} b=${b}/>
     ${searchOpen ? html`<form class="board-search" onSubmit=${runSearch}>
       <select class="select" value=${field} onChange=${(e) => setField(e.currentTarget.value)} aria-label="Search in">
@@ -366,16 +360,15 @@ export function ThreadPage({ slug, no }) {
   };
 
   return html`<div class="thread-page" style=${{ '--board': b.color }}>
-    <${PageHeader} title=${raw(b.name)} sub=${raw('b/' + b.slug)} backTo=${'#/b/' + b.slug}
+    <${PageHeader} title=${raw(b.name)} backTo=${'#/b/' + b.slug}
       actions=${html`<button class="icon-btn" onClick=${more} aria-label="Thread options"><${Icon} name="more"/></button>`}/>
     <article class="rthread">
       <div class="rthread-head">
-        <a href=${'#/b/' + b.slug} class="rthread-board-pic"><${Pic} item=${b} size=${36}/></a>
+        <${Avatar} user=${a} size=${36}/>
         <div class="rthread-src">
-          <div><a class="rthread-board" href=${'#/b/' + b.slug}>${raw('b/' + b.slug)}</a><span class="muted"> · </span><span class="muted" title=${fullDate(t.createdAt)}><${Time} ts=${t.createdAt}/></span>
-            ${t.editedAt ? html`<span class="muted"> · edited</span>` : null}</div>
-          <div class="rthread-author"><a href=${'#/u/' + (a?.handle || '')}>${raw(a?.name || '?')}</a><${RoleBadge} user=${a} compact/>
-            <span class="muted small-text"><${Icon} name="eye" size=${12}/> ${compact(t.views || 0)}</span></div>
+          <div class="rthread-author"><a href=${'#/u/' + (a?.handle || '')}>${raw(a?.name || '?')}</a><${RoleBadge} user=${a} compact/></div>
+          <div class="muted"><span title=${fullDate(t.createdAt)}><${Time} ts=${t.createdAt}/></span>${t.editedAt ? html`<span> · edited</span>` : null}
+            <span> · </span><span class="rthread-views"><${Icon} name="eye" size=${12}/> ${compact(t.views || 0)}</span></div>
         </div>
       </div>
       <h1 class="thread-title" dir="auto">${raw(t.title)}</h1>

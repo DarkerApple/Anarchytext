@@ -2,8 +2,8 @@ import { html, raw, t as tt, useState, useEffect } from '../lib.js';
 import { Icon, Logo, Wordmark } from '../icons.js';
 import { Avatar, UserName, cx, FollowButton, Pic, CategoryChip, withAuth } from './common.js';
 import {
-  me, unreadCount, sessionAccounts, switchAccount, logout, allTags, suggestedUsers, hotThreads, getBoard,
-  commentCount, followerCount, followingCount, voteTally, saveAppearance, clubBySlug, isMember, REMOTE, isStaff,
+  me, unreadCount, sessionAccounts, switchAccount, logout, allTags, suggestedUsers,
+  saveAppearance, clubBySlug, isMember, REMOTE, isStaff,
   state, boardBySlug, subscriberCount, boardThreadCount, toggleSubscribe, getUser,
 } from '../store.js';
 import { useRoute, navigate } from '../router.js';
@@ -85,7 +85,6 @@ export function Sidebar() {
         <a class="btn btn-outline btn-lg btn-block" href="#/login">Log in</a>
       </div>`}
       <div class="side-spacer"></div>
-      <${ThemeQuickToggle}/>
       ${u ? html`<button class="account-chip" onClick=${(e) => accountMenu(e.currentTarget)} aria-label="Account menu">
         <${Avatar} user=${u} size=${40} link=${false}/>
         <span class="account-chip-text"><span class="account-chip-name">${raw(u.name)}</span><span class="account-chip-handle">${raw('@' + u.handle)}</span></span>
@@ -100,18 +99,16 @@ export function writeThread() {
   navigate(r ? `#/b/${r[1]}/write` : '#/write');
 }
 
-function ThemeQuickToggle() {
+// One place to flip light/dark quickly (account menu, phone menu); the full
+// options live in Settings → Appearance.
+function isDark() { return resolveTheme(loadDeviceAppearance()).theme.dark; }
+function toggleDark() {
   const app = loadDeviceAppearance();
   const dark = resolveTheme(app).theme.dark;
-  const flip = () => {
-    const next = { ...app, mode: dark ? 'light' : 'dark', customized: true };
-    applyAppearance(next);
-    saveAppearance(next);
-    toast(dark ? 'Light mode' : 'Dark mode', { icon: dark ? 'sun' : 'moon' });
-  };
-  return html`<button class="side-link theme-toggle" onClick=${flip} title=${dark ? 'Switch to light mode' : 'Switch to dark mode'}>
-    <span class="side-icon"><${Icon} name=${dark ? 'sun' : 'moon'} size=${22}/></span><span class="side-label">${dark ? 'Light mode' : 'Dark mode'}</span>
-  </button>`;
+  const next = { ...app, mode: dark ? 'light' : 'dark', customized: true };
+  applyAppearance(next);
+  saveAppearance(next);
+  toast(dark ? 'Light mode' : 'Dark mode', { icon: dark ? 'sun' : 'moon' });
 }
 
 export function accountMenu(anchor) {
@@ -119,6 +116,7 @@ export function accountMenu(anchor) {
   const others = sessionAccounts().filter((a) => a.id !== u?.id);
   openMenu(anchor, [
     ...others.map((a) => ({ label: tt('Switch to @{handle}', { handle: a.handle }), icon: 'user', onClick: () => { switchAccount(a.id); toast(tt('Switched to @{handle}', { handle: a.handle }), { icon: 'userCheck' }); } })),
+    { label: isDark() ? 'Light mode' : 'Dark mode', icon: isDark() ? 'sun' : 'moon', onClick: toggleDark },
     REMOTE ? null : { label: 'Add another account', icon: 'userPlus', onClick: () => navigate('#/login?add=1') },
     { label: tt('Log out @{handle}', { handle: u.handle }), icon: 'logout', onClick: () => { logout(); toast('Logged out', { icon: 'logout' }); navigate('#/', { replace: true }); } },
   ].filter(Boolean), { align: 'left' });
@@ -133,8 +131,8 @@ export function BottomNav() {
     { id: 'home', label: 'Home', icon: 'home', href: '#/' },
     { id: 'threads', label: 'Threads', icon: 'threads', href: '#/threads' },
     { id: 'explore', label: 'Explore', icon: 'search', href: '#/explore' },
-    u ? { id: 'notifications', label: 'Alerts', icon: 'bell', href: '#/notifications', badge: unread } : { id: 'clubs', label: 'Clubs', icon: 'users', href: '#/clubs' },
-    u ? { id: 'profile', label: 'Me', icon: 'user', href: '#/u/' + u.handle } : { id: 'login', label: 'Log in', icon: 'key', href: '#/login' },
+    { id: 'clubs', label: 'Clubs', icon: 'users', href: '#/clubs' },
+    u ? { id: 'notifications', label: 'Alerts', icon: 'bell', href: '#/notifications', badge: unread } : { id: 'login', label: 'Log in', icon: 'key', href: '#/login' },
   ];
   return html`<nav class="bottom-nav" aria-label="Main">
     ${items.map((it) => html`<a href=${it.href} class=${cx('bn-item', active === it.id && 'active')} aria-current=${active === it.id ? 'page' : undefined}
@@ -169,8 +167,7 @@ export function DrawerContent({ layerId }) {
   const u = me();
   const others = sessionAccounts().filter((a) => a.id !== u?.id);
   const link = (href, icon, label) => html`<a href=${href} class="drawer-link"><${Icon} name=${icon} size=${22}/><span>${label}</span></a>`;
-  const app = loadDeviceAppearance();
-  const dark = resolveTheme(app).theme.dark;
+  const dark = isDark();
   return html`<div class="drawer-inner">
     ${u ? html`<div class="drawer-head">
       <div class="drawer-head-row">
@@ -179,22 +176,15 @@ export function DrawerContent({ layerId }) {
           ${others.map((a) => html`<button class="drawer-mini" onClick=${() => { switchAccount(a.id); closeLayer(layerId); toast(tt('Switched to @{handle}', { handle: a.handle }), { icon: 'userCheck' }); }} aria-label=${tt('Switch to @{handle}', { handle: a.handle })}><${Avatar} user=${a} size=${30} link=${false}/></button>`)}
         </div>
       </div>
-      <div class="drawer-name"><${UserName} user=${u} handle=${false} link=${false}/></div>
+      <a class="drawer-name" href=${'#/u/' + u.handle}><${UserName} user=${u} handle=${false} link=${false}/></a>
       <div class="muted">${raw('@' + u.handle)}</div>
-      <div class="drawer-follow">
-        <a href=${'#/u/' + u.handle + '/following'}><strong>${compact(followingCount(u.id))}</strong> Following</a>
-        <a href=${'#/u/' + u.handle + '/followers'}><strong>${compact(followerCount(u.id))}</strong> Followers</a>
-      </div>
     </div>` : html`<div class="drawer-head"><${Wordmark} size=${34}/><div class="drawer-name">Welcome!</div><div class="muted">Join to post, vote and make it yours.</div></div>`}
     <div class="drawer-links">
       ${u ? link('#/u/' + u.handle, 'user', 'Profile') : null}
-      ${link('#/clubs', 'users', 'Clubs')}
       ${u ? link('#/bookmarks', 'bookmark', 'Bookmarks') : null}
-      ${link('#/threads', 'threads', 'Threads')}
       ${link('#/settings', 'settings', 'Settings')}
-      ${link('#/team', 'shield', 'Admin team')}
-      ${link('#/settings/appearance', 'palette', 'Themes & appearance')}
-      <button class="drawer-link" onClick=${() => { const next = { ...app, mode: dark ? 'light' : 'dark', customized: true }; applyAppearance(next); saveAppearance(next); closeLayer(layerId); }}>
+      ${isStaff() ? link('#/team', 'shield', 'Admin team') : null}
+      <button class="drawer-link" onClick=${() => { toggleDark(); closeLayer(layerId); }}>
         <${Icon} name=${dark ? 'sun' : 'moon'} size=${22}/><span>${dark ? 'Light mode' : 'Dark mode'}</span></button>
     </div>
     <div class="drawer-foot">
@@ -251,11 +241,11 @@ export function Rail() {
   const who = suggestedUsers(3);
   const onExplore = route.path.startsWith('/explore');
   const inThreads = navSection(route.path) === 'threads';
-  const hot = inThreads ? [] : hotThreads(4);
+  const onDirectory = route.path === '/threads' && route.query.tab === 'boards';
   const boardSlug = route.path.match(/^\/b\/([^/]+)/)?.[1];
   const board = boardSlug ? boardBySlug(decodeURIComponent(boardSlug)) : null;
   const u = me();
-  const allBoards = inThreads && !board ? Object.values(state.db.boards) : [];
+  const allBoards = inThreads && !board && !onDirectory ? Object.values(state.db.boards) : [];
   const yours = u ? allBoards.filter((b) => b.subscribers[u.id] || b.ownerId === u.id).sort((a, b) => a.name.localeCompare(b.name)).slice(0, 8) : [];
   const popular = allBoards.filter((b) => !yours.includes(b)).sort((a, b) => subscriberCount(b) - subscriberCount(a)).slice(0, 5);
   return html`<aside class="rail">
@@ -267,24 +257,12 @@ export function Rail() {
       ${board ? html`<${BoardAboutCard} b=${board}/>` : null}
       <${BoardListCard} title="Your boards" icon="bookmark" boards=${yours} more=${null}/>
       <${BoardListCard} title="Popular boards" icon="trophy" boards=${popular} more="#/threads?tab=boards"/>
-      ${hot.length ? html`<section class="card rail-card">
-        <h2 class="card-title"><${Icon} name="flame" size=${18}/> Hot threads</h2>
-        ${hot.map((t) => {
-          const b = getBoard(t.boardId);
-          return html`<a class="rail-thread" href=${`#/b/${b.slug}/${t.no}`}>
-            <span class="rail-thread-board"><${Pic} item=${b} size=${16}/>${b.name}</span>
-            <span class="rail-thread-title">${t.nsfw ? html`<span class="nsfw-tag">NSFW</span> ` : null}${raw(t.title)}</span>
-            <span class="rail-thread-meta"><${Icon} name="up" size=${13}/> ${compact(voteTally(t).up)} · ${compact(commentCount(t.id))} comments</span>
-          </a>`;
-        })}
-        <a class="card-more" href="#/threads">Browse boards</a>
-      </section>` : null}
-      ${tags.length ? html`<section class="card rail-card">
+      ${tags.length && !onExplore && !inThreads ? html`<section class="card rail-card">
         <h2 class="card-title"><${Icon} name="hash" size=${18}/> Trending</h2>
         ${tags.map(([t, n], i) => html`<a class="trend" href=${'#/explore?q=' + encodeURIComponent('#' + t)}>
           <span class="trend-rank">${i + 1} · Trending</span><span class="trend-tag">${raw('#' + t)}</span><span class="trend-count">${tt(n === 1 ? '{n} post' : '{n} posts', { n })}</span></a>`)}
       </section>` : null}
-      ${who.length ? html`<section class="card rail-card">
+      ${who.length && !onExplore && !inThreads ? html`<section class="card rail-card">
         <h2 class="card-title"><${Icon} name="sparkle" size=${18}/> Who to follow</h2>
         ${who.map((u) => html`<div class="rail-user">
           <${Avatar} user=${u} size=${40}/>
@@ -294,7 +272,6 @@ export function Rail() {
         <a class="card-more" href="#/explore?tab=people">Show more</a>
       </section>` : null}
       <footer class="rail-foot">
-        <a href="#/settings/about">About</a><a href="#/settings/shortcuts">Shortcuts</a><a href="#/settings/data">Your data</a>
         <span>Made with care · ${new Date().getFullYear()}</span>
       </footer>
     </div>
