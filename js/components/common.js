@@ -24,9 +24,33 @@ export function Avatar({ user, size = 40, link = true, ring = false, class: cls 
   return html`<a href=${'#/u/' + user.handle} class="avatar-link" aria-label=${t('{name} profile', { name: user.name })} tabindex="-1">${content}</a>`;
 }
 
+// The site mascot: the logo's A wearing a gray ribbon blindfold, with the
+// crossbar as its mouth. Colours follow the logo, so it flips in dark mode.
+const MASCOT_MOUTH = { happy: 'M32.5 62 Q50 75 67.5 62', sad: 'M32.5 65 Q50 57 67.5 65', sleepy: 'M32.5 65.5 H67.5' };
+const BAND = '#71717a', BAND_DARK = '#52525b';
+const STITCH = 'stroke:#fff;stroke-opacity:.38;fill:none';
 export function Mascot({ size = 96, mood = 'happy' }) {
-  const a = { type: 'gen', bg: 'transparent', body: '#ffffff', ears: 'bunny', eyes: mood === 'sleepy' ? 'sleepy' : mood === 'sad' ? 'dot' : 'sparkle', mouth: mood === 'sad' ? 'o' : 'cat', blush: true, acc: 'bow' };
-  return html`<div class="mascot" style=${{ width: size, height: size }} aria-hidden="true"><${Creature} a=${a} size=${size}/></div>`;
+  const mouth = MASCOT_MOUTH[mood] || MASCOT_MOUTH.happy;
+  const ink = { stroke: 'var(--brand-ink, var(--surface))', fill: 'none' };
+  return html`<div class=${'mascot mascot-' + mood} style=${{ width: size, height: size }} aria-hidden="true">
+    <svg width=${size} height=${size} viewBox="0 0 100 100">
+      <circle cx="50" cy="52" r="44" style="fill:var(--brand, var(--text))"/>
+      <path d="M24 80 L50 24 L76 80" style=${ink} stroke-width="9.5" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d=${mouth} style=${ink} stroke-width="8.5" stroke-linecap="round"/>
+      <g opacity=".9">
+        <path d="M70.5 51 Q73.8 57.5 74.6 67 L77 64.6 L79.6 67.4 Q78.6 57 74 50Z" fill=${BAND_DARK}/>
+        <path d="M73.6 47.6 Q79.6 46.8 85.6 50.4 L82.6 52 L84 55.6 Q78.8 51.6 73.4 50.6Z" fill=${BAND_DARK}/>
+        <path d="M33.5 43 Q50 47 66.5 43 L71.5 54.5 Q50 58.5 28.5 54.5Z" fill=${BAND} stroke=${BAND} stroke-width="1.6" stroke-linejoin="round"/>
+        <path d="M28.5 54.5 L33.5 43 L36.2 43.6 L31.4 55.1Z" fill=${BAND_DARK}/>
+        <path d="M37.4 45.4 Q50 48.7 63 45.4" style=${STITCH} stroke-width=".8" stroke-dasharray="1.6 1.4" stroke-linecap="round"/>
+        <path d="M32.6 52.7 Q50 56.4 67.6 52.7" style=${STITCH} stroke-width=".8" stroke-dasharray="1.6 1.4" stroke-linecap="round"/>
+        <ellipse cx="72.3" cy="49.2" rx="3.6" ry="4.3" fill=${BAND_DARK}/>
+        <path d="M70.6 47.6 Q72.3 46.6 74 47.6" style="stroke:#fff;stroke-opacity:.3;fill:none" stroke-width=".9" stroke-linecap="round"/>
+      </g>
+      ${mood === 'sad' ? html`<path d="M25 55.5 q-2.4 3.6 0 5.4 q2.4-1.8 0-5.4z" fill="#7cc4f5"/>` : null}
+      ${mood === 'sleepy' ? html`<path class="mascot-z" d="M80 8h6l-6 6h6M89 0h4.5l-4.5 4.5h4.5" style="stroke:var(--text-2);fill:none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>` : null}
+    </svg>
+  </div>`;
 }
 
 export function Banner({ user, class: cls = '' }) {

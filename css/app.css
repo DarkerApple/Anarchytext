@@ -411,8 +411,10 @@ button.media-cell:hover img { filter: brightness(.96); }
 .empty p { color: var(--text-2); max-width: 360px; }
 .empty .btn { margin-top: 12px; }
 .empty-icon { width: 64px; height: 64px; border-radius: 50%; background: var(--accent-soft); color: var(--accent-text); display: flex; align-items: center; justify-content: center; }
-.mascot { border-radius: 50%; background: var(--accent-soft); display: inline-flex; flex-shrink: 0; overflow: hidden; animation: bob 3.2s ease-in-out infinite; }
-.mascot .creature { width: 100%; height: 100%; transform: translateY(6%); }
+.mascot { display: inline-flex; flex-shrink: 0; animation: bob 3.2s ease-in-out infinite; }
+.mascot svg { display: block; overflow: visible; }
+.mascot-z { animation: fade-in 1.6s ease-in-out infinite alternate; }
+@media (prefers-reduced-motion: reduce) { .mascot, .mascot-z { animation: none; } }
 @keyframes bob { 50% { transform: translateY(-4px); } }
 
 .welcome-card { display: flex; gap: 16px; align-items: flex-start; margin: 14px var(--pad-x); padding: 18px; border-radius: var(--r-xl); background: linear-gradient(135deg, var(--accent-soft), var(--accent-softer)); border: 1px solid var(--border); }
