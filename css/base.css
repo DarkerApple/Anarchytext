@@ -35,6 +35,9 @@
 }
 
 *, *::before, *::after { box-sizing: border-box; }
+/* No double-tap-to-zoom anywhere (scrolling and pinch-zoom still work). It has
+   to be on every element: scroll areas don't inherit it from the page. */
+* { touch-action: manipulation; }
 html {
   -webkit-text-size-adjust: 100%; text-size-adjust: 100%;
   background: var(--bg); color: var(--text);

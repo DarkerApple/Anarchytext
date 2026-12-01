@@ -1,7 +1,7 @@
 import { html, raw, useState, useEffect, useRef } from '../lib.js';
 import { t } from '../i18n.js';
 import { Icon } from '../icons.js';
-import { PageHeader, Field, Toggle, cx, Empty, CategoryChip } from '../components/common.js';
+import { PageHeader, Field, Toggle, cx, Empty, CategoryChip, Pic } from '../components/common.js';
 import { MentionTextarea, pickImages, EmojiPanel, insertAtCursor } from '../components/Composer.js';
 import { TagInput } from '../components/ThreadBits.js';
 import { navigate, back } from '../router.js';
@@ -13,6 +13,61 @@ import { toast, errorToast } from '../ui.js';
 import { useTitle } from './util.js';
 
 const MAX_IMAGES = 10;
+
+// "Choose a board" with search, for when there are hundreds of them.
+// Your boards come first.
+function BoardPicker({ boards, value, onChange }) {
+  const u = me();
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState('');
+  const [hi, setHi] = useState(0);
+  const ref = useRef();
+  const listRef = useRef();
+  const inputRef = useRef();
+  const cur = boards.find((b) => b.id === value);
+  useEffect(() => { if (open) inputRef.current?.focus(); }, [open]);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e) => { if (!ref.current?.contains(e.target)) setOpen(false); };
+    document.addEventListener('pointerdown', close);
+    return () => document.removeEventListener('pointerdown', close);
+  }, [open]);
+  useEffect(() => { listRef.current?.querySelector('.hi')?.scrollIntoView({ block: 'nearest' }); }, [hi, open]);
+  const term = q.trim().toLowerCase().replace(/^b\//, '');
+  const list = (term ? boards.filter((b) => (b.name + ' ' + b.slug + ' ' + (b.description || '')).toLowerCase().includes(term)) : boards).slice(0, 80);
+  const subbed = (b) => !!(u && (b.subscribers[u.id] || b.ownerId === u.id));
+  const firstOther = list.findIndex((b) => !subbed(b));
+  const pick = (b) => { onChange(b.id); setOpen(false); setQ(''); };
+  const onKey = (e) => {
+    if (e.key === 'ArrowDown') { e.preventDefault(); setHi((h) => Math.min(list.length - 1, h + 1)); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); setHi((h) => Math.max(0, h - 1)); }
+    else if (e.key === 'Enter') { e.preventDefault(); if (list[hi]) pick(list[hi]); }
+  };
+  return html`<div class="bpick" ref=${ref} onKeyDown=${(e) => { if (open && e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setOpen(false); ref.current?.querySelector('.bpick-btn')?.focus(); } }}>
+    <button type="button" class="bpick-btn" aria-haspopup="listbox" aria-expanded=${open} onClick=${() => { setOpen(!open); setHi(Math.max(0, list.findIndex((b) => b.id === value))); }}>
+      ${cur ? html`<${Pic} item=${cur} size=${30}/><span class="bpick-name"><strong>${raw(cur.name)}</strong><span class="muted">${raw('b/' + cur.slug)}</span></span>`
+        : html`<span class="bpick-name">Choose a board</span>`}
+      <${Icon} name="chevronDown" size=${18}/>
+    </button>
+    ${open ? html`<div class="bpick-pop">
+      <label class="bpick-search"><${Icon} name="search" size=${16}/>
+        <input ref=${inputRef} class="input" value=${q} placeholder="Search boards" aria-label="Search boards" autocomplete="off"
+          onInput=${(e) => { setQ(e.currentTarget.value); setHi(0); }} onKeyDown=${onKey}/></label>
+      <ul class="bpick-list" role="listbox" aria-label="Boards" ref=${listRef}>
+        ${list.map((b, i) => html`
+          ${!term && i === 0 && subbed(b) ? html`<li class="bpick-group" role="presentation">Your boards</li>` : null}
+          ${!term && i === firstOther && firstOther >= 0 ? html`<li class="bpick-group" role="presentation">${firstOther ? 'Other boards' : 'Boards'}</li>` : null}
+          <li role="option" aria-selected=${b.id === value} class=${cx('bpick-item', i === hi && 'hi', b.id === value && 'on')}
+            onMouseEnter=${() => setHi(i)} onClick=${() => pick(b)}>
+            <${Pic} item=${b} size=${30}/>
+            <span class="bpick-name"><strong>${raw(b.name)}</strong><span class="muted">${raw('b/' + b.slug)} · ${t(subscriberCount(b) === 1 ? '{n} subscriber' : '{n} subscribers', { n: subscriberCount(b) })}</span></span>
+            ${b.id === value ? html`<${Icon} name="check" size=${18}/>` : null}
+          </li>`)}
+        ${!list.length ? html`<li class="bpick-empty muted" role="presentation">No boards match</li>` : null}
+      </ul>
+    </div>` : null}
+  </div>`;
+}
 
 export function WritePage({ slug, no }) {
   const u = me();
@@ -117,11 +172,9 @@ export function WritePage({ slug, no }) {
     <${PageHeader} title=${editing ? 'Edit thread' : 'Write a thread'} sub=${raw(board.name)} backTo=${'#/b/' + board.slug}
       actions=${html`<button class="btn btn-primary btn-sm" type="submit" disabled=${busy}>${busy ? 'Saving…' : editing ? 'Save' : 'Post'}</button>`}/>
     <div class="write-body">
-      ${!editing ? html`<${Field} label="Board">
-        <select class="select" value=${boardId} onChange=${(e) => { setBoardId(e.currentTarget.value); setCatId(null); }}>
-          ${boards.map((b) => html`<option value=${b.id}>${b.name}</option>`)}
-        </select>
-      </${Field}>` : null}
+      ${!editing ? html`<div class="field"><span class="field-label">Board</span>
+        <${BoardPicker} boards=${boards} value=${boardId} onChange=${(id) => { if (id !== boardId) { setBoardId(id); setCatId(null); } }}/>
+      </div>` : null}
 
       <div class=${cx('field', errors.cat && 'has-error cat-error')}>
         <span class="field-label">Category</span>

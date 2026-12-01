@@ -12,7 +12,7 @@ import { usePageRefresh } from '../components/PullToRefresh.js';
 import { useRoute, setQuery, navigate } from '../router.js';
 import {
   state, me, userByHandle, profileItems, displayTitle, followerCount, followingCount, isFollowing, userClubs,
-  toggleMute, toggleBlock, getPost, mediaSrc, followersOf, isHiddenFor, prefs, isStaff, isBanned,
+  toggleMute, toggleBlock, getPost, mediaSrc, followersOf, isHiddenFor, prefs, isStaff, isBanned, useEnsure,
 } from '../store.js';
 import { openModal, openMenu, toast, confirmDialog } from '../ui.js';
 import { compact, monthYear, safeUrl, prettyUrl, copyText, siteUrl } from '../utils.js';
@@ -36,6 +36,7 @@ export function ProfilePage({ handle }) {
   const tab = TABS.some((t) => t.id === route.query.tab) ? route.query.tab : 'posts';
   useTitle(user ? `${user.name} (@${user.handle})` : 'Profile');
   usePageRefresh(() => null);
+  useEnsure(user && tab === 'threads' && 'u:' + user.id);
   const items = user && tab !== 'threads' ? profileItems(user.id, tab) : [];
 
   if (!user) {

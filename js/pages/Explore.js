@@ -7,7 +7,7 @@ import { usePageRefresh } from '../components/PullToRefresh.js';
 import { useRoute, setQuery, navigate } from '../router.js';
 import {
   state, me, search, allTags, suggestedUsers, hotThreads, memberCount, getUser, myNotifications, markAllRead, getPost,
-  getThread, getBoard, getClub, clearNotifications, isBookmarked, prefs, REMOTE,
+  getThread, getBoard, getClub, clearNotifications, isBookmarked, prefs, REMOTE, useEnsure,
 } from '../store.js';
 import { titleById } from '../titles.js';
 import { compact } from '../utils.js';
@@ -41,6 +41,7 @@ export function ExplorePage() {
     inputRef.current?.blur();
   };
 
+  useEnsure(q && 's:' + q.trim());
   const res = q ? search(q) : null;
   const nsfwOk = (t) => !(prefs().nsfw === 'hide' && t.nsfw);
   const tabs = [{ id: 'top', label: 'Top' }, { id: 'posts', label: 'Posts' }, { id: 'threads', label: 'Threads' }, { id: 'people', label: 'People' }, { id: 'clubs', label: 'Clubs' }];
@@ -77,7 +78,7 @@ function Discover({ recent, clearRecent }) {
         <span class="trend-num">${i + 1}</span><span class="trend-main"><span class="trend-tag">${raw('#' + t)}</span><span class="muted small-text">${tt(n === 1 ? '{n} post' : '{n} posts', { n })}</span></span><${Icon} name="chevronRight" size=${18}/></a>`)}</div>
     </section>
     <section class="section">
-      <div class="section-head"><h2 class="section-title"><${Icon} name="flame" size=${18}/> Hot threads</h2><a class="link small-text" href="#/threads?tab=hot">More</a></div>
+      <div class="section-head"><h2 class="section-title"><${Icon} name="flame" size=${18}/> Hot threads</h2><a class="link small-text" href="#/threads?tab=popular">More</a></div>
       <div class="tcards">${hot.map((t) => html`<${ThreadCard} key=${t.id} t=${t} showBoard/>`)}</div>
     </section>
     <section class="section">

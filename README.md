@@ -3,7 +3,7 @@
 A cozy, customizable social space that runs entirely as a static site.
 
 - **Home** – short posts like X/Bluesky: likes, reposts, quotes, replies, polls, photos, bookmarks, @mentions, #tags, pinned posts, edit (first hour), "For you" and "Following" feeds.
-- **Threads** – board-style discussions inspired by DC Inside galleries: boards with categories (말머리), numbered threads, Best tab (개념글), notices, up/downvotes, nested comments with votes, tags, search, pagination, table or card layout. Anyone can create a board; board managers add/rename/reorder/remove categories, and (if allowed) writers can create a category while posting. Default categories: SFW, NSFW, Game, Meme, Fanart, Chatting, Question.
+- **Threads** – Reddit-style boards (`b/name`): a Home feed of the boards you subscribe to, Popular across all boards, and a searchable board directory. Sort by Hot, New, Top (today → all time) or Best (개념글); vote right from the feed; card, compact or classic table layout; pinned threads; categories (말머리) as flairs; nested, collapsible comment trees (up to 8 levels) sorted by Best/Top/New/Old. Anyone can create a board; board managers add/rename/reorder/remove categories, and (if allowed) writers can create a category while posting. Default categories: SFW, NSFW, Game, Meme, Fanart, Chatting, Question.
 - **Clubs** – join communities, post to a club feed, show a club badge next to your name.
 - **Board & club artwork** – pick from 28 preset images (`assets/presets/`) or upload your own square picture.
 - **Announcements board** – the site starts with a single *Announcements* board where only managers can start threads (everyone can still comment). Any board can be switched to "Only managers can start threads" in Manage.
@@ -20,6 +20,7 @@ Anarchytext uses **Supabase** (hosted Postgres + auth + file storage) as its bac
 - Every table is protected by row-level security (see `supabase/migrations/`). The key in `js/config.js` is the *publishable* key, which is meant to be in browser code.
 - Images go to the `media` storage bucket (each user can only write to their own folder).
 - **The first account to sign up becomes the Owner.** See *Admin team* below for the other roles.
+- Built for hundreds of boards: the first load brings people, boards and posts plus only the last 30 days of threads (and your own threads/comments). A board's older threads, a thread's comments and someone's thread history load when opened; subscriber, thread and comment counts are kept on the rows by the database, so nothing has to download everything to count it.
 - Add `?demo` to the URL (e.g. `https://yoursite/?demo`) to try the offline demo with fake people; it never touches the database.
 
 ### One-time Supabase dashboard settings

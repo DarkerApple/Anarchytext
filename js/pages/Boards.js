@@ -5,7 +5,7 @@ import { cropSquare } from '../components/ProfileEditor.js';
 import { navigate } from '../router.js';
 import {
   me, boardBySlug, createBoard, updateBoard, deleteBoard, addCategory, updateCategory, removeCategory, moveCategory,
-  DEFAULT_CATEGORIES, CATEGORY_COLORS, validateSlug, boardThreadList, isBoardManager, addMedia, REMOTE, isAdmin,
+  DEFAULT_CATEGORIES, CATEGORY_COLORS, validateSlug, boardThreadList, isBoardManager, addMedia, REMOTE, isAdmin, useEnsure,
 } from '../store.js';
 import { PRESETS } from '../presets.js';
 import { toast, errorToast, confirmDialog } from '../ui.js';
@@ -128,6 +128,7 @@ export function BoardManagePage({ slug }) {
   const [newCat, setNewCat] = useState('');
   const [editing, setEditing] = useState(null);
   useTitle('Manage board');
+  useEnsure(b && 'b:' + b.id);
   if (!b) return html`<div><${PageHeader} title="Manage" backTo="#/threads"/><${Empty} mood="sad" title="Board not found"/></div>`;
   if (!isBoardManager(b)) return html`<div><${PageHeader} title="Manage" backTo=${'#/b/' + b.slug}/><${Empty} mood="sad" title="Only the board manager can see this"/></div>`;
   const run = (fn, msg) => { try { fn(); if (msg) toast(msg, { icon: 'check' }); } catch (e) { errorToast(e); } };

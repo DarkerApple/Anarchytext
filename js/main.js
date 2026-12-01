@@ -22,20 +22,24 @@ import { ExplorePage, NotificationsPage, BookmarksPage } from './pages/Explore.j
 import { SettingsPage } from './pages/Settings.js';
 import { AuthPage } from './pages/Auth.js';
 
+// Thread lists use the full width for the classic table; cards and compact
+// rows leave room for the side rail (board info, your boards), like Reddit.
+const tableWide = () => loadDeviceAppearance().threadView === 'table';
+
 function matchRoute(parts) {
   const [a, b, c, d] = parts;
   switch (a) {
     case undefined: return { page: html`<${HomePage}/>` };
     case 'post': return b ? { page: html`<${PostPage} id=${b}/>` } : null;
-    case 'threads': return { page: html`<${ThreadsHub}/>`, wide: true };
+    case 'threads': return { page: html`<${ThreadsHub}/>`, wide: tableWide() };
     case 'write': return { page: html`<${WritePage}/>`, wide: true };
     case 'boards': return b === 'new' ? { page: html`<${BoardCreatePage}/>`, wide: true } : null;
     case 'b':
       if (!b) return null;
-      if (!c) return { page: html`<${BoardPage} slug=${b}/>`, wide: true };
+      if (!c) return { page: html`<${BoardPage} slug=${b}/>`, wide: tableWide() };
       if (c === 'write') return { page: html`<${WritePage} slug=${b}/>`, wide: true };
       if (c === 'manage') return { page: html`<${BoardManagePage} slug=${b}/>`, wide: true };
-      if (/^\d+$/.test(c) && !d) return { page: html`<${ThreadPage} slug=${b} no=${c}/>`, wide: true };
+      if (/^\d+$/.test(c) && !d) return { page: html`<${ThreadPage} slug=${b} no=${c}/>` };
       if (/^\d+$/.test(c) && d === 'edit') return { page: html`<${WritePage} slug=${b} no=${c}/>`, wide: true };
       return null;
     case 'u':

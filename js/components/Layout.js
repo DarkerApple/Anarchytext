@@ -1,13 +1,14 @@
 import { html, raw, t as tt, useState, useEffect } from '../lib.js';
 import { Icon, Logo, Wordmark } from '../icons.js';
-import { Avatar, UserName, cx, FollowButton, Pic } from './common.js';
+import { Avatar, UserName, cx, FollowButton, Pic, CategoryChip, withAuth } from './common.js';
 import {
   me, unreadCount, sessionAccounts, switchAccount, logout, allTags, suggestedUsers, hotThreads, getBoard,
   commentCount, followerCount, followingCount, voteTally, saveAppearance, clubBySlug, isMember, REMOTE, isStaff,
+  state, boardBySlug, subscriberCount, boardThreadCount, toggleSubscribe, getUser,
 } from '../store.js';
 import { useRoute, navigate } from '../router.js';
 import { openMenu, closeLayer, toast } from '../ui.js';
-import { compact } from '../utils.js';
+import { compact, monthYear } from '../utils.js';
 import { applyAppearance, loadDeviceAppearance, resolveTheme } from '../themes.js';
 import { openCompose } from './PostCard.js';
 
@@ -205,19 +206,67 @@ export function DrawerContent({ layerId }) {
   </div>`;
 }
 
+// Desktop side cards for the threads section: what a board is about, or
+// your boards and the popular ones.
+function BoardAboutCard({ b }) {
+  const u = me();
+  const subbed = !!(u && b.subscribers[u.id]);
+  const owner = b.ownerId ? getUser(b.ownerId) : null;
+  const toggle = () => withAuth(() => {
+    const on = toggleSubscribe(b.id);
+    toast(on ? tt('Subscribed to {name}', { name: b.name }) : tt('Unsubscribed from {name}', { name: b.name }), { icon: 'bell' });
+  }, 'subscribe to boards');
+  return html`<section class="card rail-card rail-about" style=${{ '--board': b.color }}>
+    <h2 class="card-title"><${Pic} item=${b} size=${22}/> ${raw('b/' + b.slug)}</h2>
+    ${b.description ? html`<p class="rail-about-desc">${raw(b.description)}</p>` : null}
+    <div class="rail-about-stats">
+      <div><strong>${compact(subscriberCount(b))}</strong><span>Subscribers</span></div>
+      <div><strong>${compact(boardThreadCount(b))}</strong><span>Threads</span></div>
+    </div>
+    <div class="rail-about-rows">
+      <span><${Icon} name="crown" size=${14}/> ${owner ? html`<a class="link" href=${'#/u/' + owner.handle}>${raw(owner.name)}</a>` : 'Official'}</span>
+      ${b.createdAt ? html`<span><${Icon} name="calendar" size=${14}/> ${tt('Since {date}', { date: monthYear(b.createdAt) })}</span>` : null}
+    </div>
+    ${b.categories.length ? html`<div class="rail-about-flairs">${b.categories.map((c) => html`<a href=${`#/b/${b.slug}?cat=${c.id}`}><${CategoryChip} cat=${c} small/></a>`)}</div>` : null}
+    <button class=${cx('btn btn-sm btn-block', subbed ? 'btn-outline' : 'btn-primary')} onClick=${toggle}>${subbed ? 'Subscribed' : 'Subscribe'}</button>
+  </section>`;
+}
+
+function BoardListCard({ title, icon, boards, more }) {
+  if (!boards.length) return null;
+  return html`<section class="card rail-card">
+    <h2 class="card-title"><${Icon} name=${icon} size=${18}/> ${title}</h2>
+    ${boards.map((b) => html`<a class="rail-board" href=${'#/b/' + b.slug}>
+      <${Pic} item=${b} size=${30}/>
+      <span class="rail-board-text"><span class="rail-board-name">${raw(b.name)}</span><span class="muted">${tt(subscriberCount(b) === 1 ? '{n} subscriber' : '{n} subscribers', { n: compact(subscriberCount(b)) })}</span></span>
+    </a>`)}
+    ${more ? html`<a class="card-more" href=${more}>See all boards</a>` : null}
+  </section>`;
+}
+
 export function Rail() {
   const route = useRoute();
   const [q, setQ] = useState('');
   const tags = allTags().slice(0, 6);
   const who = suggestedUsers(3);
-  const hot = hotThreads(4);
   const onExplore = route.path.startsWith('/explore');
+  const inThreads = navSection(route.path) === 'threads';
+  const hot = inThreads ? [] : hotThreads(4);
+  const boardSlug = route.path.match(/^\/b\/([^/]+)/)?.[1];
+  const board = boardSlug ? boardBySlug(decodeURIComponent(boardSlug)) : null;
+  const u = me();
+  const allBoards = inThreads && !board ? Object.values(state.db.boards) : [];
+  const yours = u ? allBoards.filter((b) => b.subscribers[u.id] || b.ownerId === u.id).sort((a, b) => a.name.localeCompare(b.name)).slice(0, 8) : [];
+  const popular = allBoards.filter((b) => !yours.includes(b)).sort((a, b) => subscriberCount(b) - subscriberCount(a)).slice(0, 5);
   return html`<aside class="rail">
     <div class="rail-inner">
       ${onExplore ? null : html`<form class="rail-search" role="search" onSubmit=${(e) => { e.preventDefault(); if (q.trim()) navigate('#/explore?q=' + encodeURIComponent(q.trim())); }}>
         <${Icon} name="search" size=${18}/>
         <input class="input" type="search" placeholder="Search Anarchytext" value=${q} onInput=${(e) => setQ(e.currentTarget.value)} aria-label="Search"/>
       </form>`}
+      ${board ? html`<${BoardAboutCard} b=${board}/>` : null}
+      <${BoardListCard} title="Your boards" icon="bookmark" boards=${yours} more=${null}/>
+      <${BoardListCard} title="Popular boards" icon="trophy" boards=${popular} more="#/threads?tab=boards"/>
       ${hot.length ? html`<section class="card rail-card">
         <h2 class="card-title"><${Icon} name="flame" size=${18}/> Hot threads</h2>
         ${hot.map((t) => {

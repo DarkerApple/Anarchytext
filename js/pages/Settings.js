@@ -187,8 +187,8 @@ function AppearanceSettings() {
         <${Segmented} small value=${app.radius} onChange=${(v) => set({ radius: v })} options=${[{ value: 'sharp', label: 'Crisp' }, { value: 'soft', label: 'Soft' }, { value: 'bubbly', label: 'Bubbly' }]}/></div>
       <div class="toggle-row"><span class="toggle-text"><span class="toggle-label">Density</span></span>
         <${Segmented} small value=${app.density} onChange=${(v) => set({ density: v })} options=${[{ value: 'comfy', label: 'Comfy' }, { value: 'compact', label: 'Compact' }]}/></div>
-      <div class="toggle-row"><span class="toggle-text"><span class="toggle-label">Thread lists</span><span class="toggle-desc">Classic board table or cards</span></span>
-        <${Segmented} small value=${app.boardView} onChange=${(v) => set({ boardView: v })} options=${[{ value: 'table', label: 'Table' }, { value: 'cards', label: 'Cards' }]}/></div>
+      <div class="toggle-row"><span class="toggle-text"><span class="toggle-label">Thread lists</span><span class="toggle-desc">Cards with previews, compact rows, or a classic table</span></span>
+        <${Segmented} small value=${app.threadView} onChange=${(v) => set({ threadView: v })} options=${[{ value: 'cards', label: 'Card' }, { value: 'compact', label: 'Compact' }, { value: 'table', label: 'Table' }]}/></div>
       <div class="toggle-row"><span class="toggle-text"><span class="toggle-label">Animations</span></span>
         <${Segmented} small value=${app.motion} onChange=${(v) => set({ motion: v })} options=${[{ value: 'system', label: 'Auto' }, { value: 'full', label: 'On' }, { value: 'reduce', label: 'Less' }]}/></div>
       <${Toggle} checked=${app.navLabels} onChange=${(v) => set({ navLabels: v })} label="Labels in the bottom bar" desc="On phones"/>

@@ -142,7 +142,7 @@ function tally(r, mine) {
 export function toThread(r, uid, mine) {
   return {
     id: r.id, boardId: r.board_id, no: r.no, authorId: r.author_id, title: r.title, body: r.body || '', media: safeMedia(r.media),
-    categoryId: r.category_id, tags: r.tags || [], nsfw: !!r.nsfw, notice: !!r.notice, views: r.views || 0,
+    categoryId: r.category_id, tags: r.tags || [], nsfw: !!r.nsfw, notice: !!r.notice, views: r.views || 0, commentTotal: r.comment_count || 0,
     createdAt: ts(r.created_at), editedAt: ts(r.edited_at), votes: mine && uid ? { [uid]: mine } : {}, ...tally(r, mine),
   };
 }
@@ -170,7 +170,7 @@ function toBoard(r) {
     id: r.id, slug: r.slug, name: r.name, description: r.description, icon: r.icon, color: r.color, ownerId: r.owner_id,
     image: safeImage(r.image), postPolicy: r.post_policy || 'everyone',
     allowUserCategories: r.allow_user_categories, bestThreshold: r.best_threshold, nextNo: r.next_no, createdAt: ts(r.created_at),
-    categories: [], subscribers: {},
+    categories: [], subscribers: {}, subscriberTotal: r.subscriber_count || 0, threadTotal: r.thread_count || 0,
   };
 }
 
@@ -178,12 +178,33 @@ function toClub(r) {
   return { id: r.id, slug: r.slug, name: r.name, description: r.description, icon: r.icon, color: r.color, image: safeImage(r.image), rules: r.rules, ownerId: r.owner_id, createdAt: ts(r.created_at), members: {} };
 }
 
-// Everything the UI needs, in one go. Fine for a young community; the
-// queries can be paged per screen later as the site grows.
+// Your own vote on every thread and comment, so threads and comments that
+// load later (a board, a thread's comments) still show how you voted.
+export const myVotes = { thread: new Map(), comment: new Map() };
+
+// The first load is everything small (people, boards, posts, clubs) plus
+// threads from the last few weeks, your own threads and comments, and
+// whatever your bookmarks and notifications point at. A board's older threads,
+// a thread's comments and someone's thread history load when opened
+// (see the fetchers below), so hundreds of busy boards stay quick.
+const RECENT_DAYS = 30;
+const RECENT_LIMIT = 1000;
+const BY_ID_CHUNK = 100;
+
+async function byIds(table, ids) {
+  const out = [];
+  const list = [...new Set(ids)].filter((x) => /^[0-9a-f-]{36}$/i.test(x));
+  for (let i = 0; i < list.length; i += BY_ID_CHUNK) {
+    out.push(...check(await sb.from(table).select('*').in('id', list.slice(i, i + BY_ID_CHUNK))));
+  }
+  return out;
+}
+
 export async function loadEverything(uid, defaultPrefs) {
   const q = (t) => () => sb.from(t).select('*');
   const mine = (t, col = 'user_id') => (uid ? fetchAll(() => sb.from(t).select('*').eq(col, uid)) : Promise.resolve([]));
-  const [profiles, follows, posts, likes, reposts, boards, categories, subs, threads, comments, clubs, members, settings, notifs, pollVotes, threadVotes, commentVotes] = await Promise.all([
+  const since = new Date(Date.now() - RECENT_DAYS * 864e5).toISOString();
+  const [profiles, follows, posts, likes, reposts, boards, categories, subs, recent, myThreads, myComments, clubs, members, settings, notifs, pollVotes, threadVotes, commentVotes] = await Promise.all([
     fetchAll(q('profiles')),
     fetchAll(q('follows')),
     fetchAll(() => sb.from('posts').select('*').order('created_at', { ascending: false })),
@@ -191,9 +212,10 @@ export async function loadEverything(uid, defaultPrefs) {
     fetchAll(q('post_reposts')),
     fetchAll(q('boards')),
     fetchAll(() => sb.from('categories').select('*').order('position').order('created_at')),
-    fetchAll(q('board_subs')),
-    fetchAll(() => sb.from('threads').select('*').order('created_at', { ascending: false })),
-    fetchAll(q('comments')),
+    mine('board_subs'),
+    sb.from('threads').select('*').gte('created_at', since).order('created_at', { ascending: false }).limit(RECENT_LIMIT).then(check),
+    mine('threads', 'author_id'),
+    mine('comments', 'author_id'),
     fetchAll(q('clubs')),
     fetchAll(q('club_members')),
     mine('user_settings'),
@@ -202,6 +224,16 @@ export async function loadEverything(uid, defaultPrefs) {
     mine('thread_votes'),
     mine('comment_votes'),
   ]);
+
+  // Second pass: threads and comments your bookmarks and notifications mention.
+  const haveThreads = new Set([...recent, ...myThreads].map((r) => r.id));
+  const haveComments = new Set(myComments.map((r) => r.id));
+  const marks = Array.isArray(settings[0]?.bookmarks) ? settings[0].bookmarks : [];
+  const wantThreads = [...marks.filter((b) => b.k === 'thread').map((b) => b.id), ...notifs.filter((n) => n.kind === 'thread').map((n) => n.target)].filter((id) => id && !haveThreads.has(id));
+  const wantComments = notifs.filter((n) => n.kind === 'thread' && n.extra).map((n) => n.extra).filter((id) => !haveComments.has(id));
+  const [moreThreads, moreComments] = await Promise.all([byIds('threads', wantThreads), byIds('comments', wantComments)]);
+  const threads = [...recent, ...myThreads, ...moreThreads];
+  const comments = [...myComments, ...moreComments];
 
   const db = { remote: true, users: {}, posts: {}, boards: {}, threads: {}, comments: {}, clubs: {}, notifications: [], demoQueue: [] };
   for (const r of profiles) db.users[r.id] = toUser(r, defaultPrefs);
@@ -215,11 +247,15 @@ export async function loadEverything(uid, defaultPrefs) {
   for (const r of boards) db.boards[r.id] = toBoard(r);
   for (const c of categories) if (db.boards[c.board_id]) db.boards[c.board_id].categories.push({ id: c.id, name: c.name, color: c.color, position: c.position, by: c.created_by });
   for (const s of subs) if (db.boards[s.board_id]) db.boards[s.board_id].subscribers[s.user_id] = ts(s.created_at);
+  // Counts come from the server; the subscribers map holds only you.
+  for (const b of Object.values(db.boards)) b.baseSubscribers = Math.max(0, b.subscriberTotal - Object.keys(b.subscribers).length);
 
   const tv = new Map(threadVotes.map((v) => [v.thread_id, v.value]));
   for (const r of threads) db.threads[r.id] = toThread(r, uid, tv.get(r.id));
   const cv = new Map(commentVotes.map((v) => [v.comment_id, v.value]));
   for (const r of comments) db.comments[r.id] = toComment(r, uid, cv.get(r.id));
+  myVotes.thread = tv;
+  myVotes.comment = cv;
 
   for (const r of clubs) db.clubs[r.id] = toClub(r);
   for (const m of members) if (db.clubs[m.club_id]) db.clubs[m.club_id].members[m.user_id] = ts(m.joined_at);
@@ -238,6 +274,30 @@ export async function loadEverything(uid, defaultPrefs) {
     u.appearance = s.appearance || null;
   }
   return db;
+}
+
+// ------------------------------------------------------ on-demand reads ---
+const threadsWhere = (col, val) => fetchAll(() => sb.from('threads').select('*').eq(col, val).order('created_at', { ascending: false }));
+export const fetchBoardThreads = (boardId) => threadsWhere('board_id', boardId);
+export const fetchUserThreads = (userId) => threadsWhere('author_id', userId);
+export const fetchThreadsById = (ids) => byIds('threads', ids);
+export const fetchCommentsById = (ids) => byIds('comments', ids);
+export const fetchThreadComments = (threadId) => fetchAll(() => sb.from('comments').select('*').eq('thread_id', threadId).order('created_at'));
+// The best-voted threads of all time, for "Top" feeds that reach past the recent window.
+export const fetchTopThreads = (limit = 200) => sb.from('threads').select('*').order('up_count', { ascending: false }).limit(limit).then(check);
+
+// Thread search on the server, so older threads turn up too.
+export async function searchThreads(term) {
+  const t = String(term || '').trim();
+  if (!t) return [];
+  if (t.startsWith('#')) {
+    const tag = t.slice(1).toLowerCase().replace(/[^\p{L}\p{N}_]/gu, '');
+    return tag ? check(await sb.from('threads').select('*').contains('tags', [tag]).order('created_at', { ascending: false }).limit(100)) : [];
+  }
+  // Characters that mean something to the filter syntax are dropped, not escaped.
+  const clean = t.replace(/[%_*,()"\\:.]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
+  if (clean.length < 2) return [];
+  return check(await sb.from('threads').select('*').or(`title.ilike.*${clean}*,body.ilike.*${clean}*`).order('created_at', { ascending: false }).limit(100));
 }
 
 // ---------------------------------------------------------------- writes ---

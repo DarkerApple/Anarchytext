@@ -20,6 +20,7 @@ export const POST_LIMIT = 300;
 export const THREAD_TITLE_LIMIT = 100;
 export const THREAD_BODY_LIMIT = 10000;
 export const COMMENT_LIMIT = 1000;
+export const MAX_COMMENT_DEPTH = 8;
 
 export const state = { db: null, media: new Map(), uid: null, ready: false, error: null, email: null, recovery: false };
 
@@ -150,8 +151,13 @@ export async function init() {
 let loadToken = 0;
 async function loadRemote(uid) {
   const token = ++loadToken;
+  // Keep what's on screen: re-fetch the boards/threads opened most recently.
+  const keep = [...loaded.keys()].slice(-6);
   const db = await R.loadEverything(uid, defaultPrefs);
+  const parts = await Promise.all(keep.map((k) => fetchPart(k).catch(() => null)));
   if (token !== loadToken) return; // a newer load won
+  loaded.clear();
+  keep.forEach((k, i) => { if (parts[i]) { mergePart(db, parts[i], uid); loaded.set(k, true); } });
   state.db = db;
   state.uid = uid && db.users[uid] ? uid : null;
   R.listen(state.uid, { change: onRealtime });
@@ -202,9 +208,11 @@ function onRealtime(table, payload) {
   // Something new references a person/board/thread we haven't loaded yet
   // (e.g. a brand-new account or board): pull a fresh copy instead.
   if (!gone && row) {
+    // Comments only matter for threads whose comments are on screen; the
+    // thread's own update carries the new comment count.
+    if (table === 'comments' && !loaded.has('t:' + row.thread_id) && row.author_id !== uid) return;
     const unknown = (table !== 'notifications' && row.author_id && !db.users[row.author_id])
       || (table === 'threads' && !db.boards[row.board_id])
-      || (table === 'comments' && !db.threads[row.thread_id])
       || (table === 'posts' && row.club_id && !db.clubs[row.club_id])
       || (table === 'notifications' && row.actor && !db.users[row.actor]);
     if (unknown) { resync(); return; }
@@ -235,6 +243,10 @@ function onRealtime(table, payload) {
       // a re-like replaces the older copy of the same notification
       db.notifications = db.notifications.filter((x) => !(x.type === n.type && x.from && x.from === n.from && x.target === n.target));
       db.notifications.unshift(n);
+      // An older thread (or a comment on one) we haven't loaded: fetch it so the notification can show it.
+      if (n.kind === 'thread' && (!db.threads[n.target] || (n.extra && !db.comments[n.extra]))) {
+        ensure(`ref:${db.threads[n.target] ? '' : n.target}/${n.extra && !db.comments[n.extra] ? n.extra : ''}`);
+      }
     }
   }
   emit();
@@ -294,6 +306,68 @@ export async function reloadFromStorage() {
   } catch (e) { console.warn('reload failed', e); }
 }
 
+// ---------------------------------------------------- on-demand loading ---
+// With Supabase, the first load holds recent threads only (see remote.js).
+// Keys name what else to fetch: 'b:<board>' a board's threads, 't:<thread>'
+// its comments, 'u:<user>' someone's threads, 's:<text>' a thread search,
+// 'top' the best threads of all time. The offline demo has everything.
+const loaded = new Map(); // key -> true, oldest first
+const loading = new Map(); // key -> Promise
+const failedAt = new Map(); // key -> time of the last failure
+
+export const isLoaded = (key) => !REMOTE || !key || loaded.has(key);
+
+async function fetchPart(key) {
+  const i = key.indexOf(':');
+  const kind = i < 0 ? key : key.slice(0, i);
+  const id = i < 0 ? '' : key.slice(i + 1);
+  if (kind === 'b') return { threads: await R.fetchBoardThreads(id) };
+  if (kind === 'u') return { threads: await R.fetchUserThreads(id) };
+  if (kind === 's') return { threads: await R.searchThreads(id) };
+  if (kind === 'top') return { threads: await R.fetchTopThreads() };
+  if (kind === 't') return { comments: await R.fetchThreadComments(id) };
+  if (kind === 'ref') { const [t, c] = id.split('/'); return { threads: t ? await R.fetchThreadsById([t]) : [], comments: c ? await R.fetchCommentsById([c]) : [] }; }
+  return {};
+}
+
+function mergePart(db, part, uid = state.uid) {
+  for (const r of part.threads || []) {
+    if (!db.boards[r.board_id]) continue;
+    const prev = db.threads[r.id];
+    db.threads[r.id] = R.toThread(r, uid, prev ? prev.votes?.[uid] : R.myVotes.thread.get(r.id));
+  }
+  for (const r of part.comments || []) {
+    const prev = db.comments[r.id];
+    db.comments[r.id] = R.toComment(r, uid, prev ? prev.votes?.[uid] : R.myVotes.comment.get(r.id));
+  }
+}
+
+export function ensure(key) {
+  if (isLoaded(key)) return Promise.resolve();
+  if (loading.has(key)) return loading.get(key);
+  if (Date.now() - (failedAt.get(key) || 0) < 15000) return Promise.resolve();
+  const db = state.db;
+  const p = fetchPart(key)
+    .then((part) => {
+      if (state.db !== db) return; // everything was reloaded meanwhile; the next render asks again
+      mergePart(db, part);
+      loaded.delete(key);
+      loaded.set(key, true);
+      emit();
+    })
+    .catch((e) => { failedAt.set(key, Date.now()); emitError(R.friendly(e)); })
+    .finally(() => loading.delete(key));
+  loading.set(key, p);
+  return p;
+}
+
+// Ask for data a screen needs; true once it's here.
+export function useEnsure(...keys) {
+  const want = keys.filter(Boolean);
+  useEffect(() => { want.forEach((k) => ensure(k)); });
+  return want.every(isLoaded);
+}
+
 // ------------------------------------------------------------- selectors ---
 export const me = () => (state.uid ? state.db.users[state.uid] : null);
 export const getUser = (id) => state.db.users[id] || null;
@@ -350,8 +424,17 @@ export function voteTally(item) {
 }
 export const myVote = (item) => (state.uid ? item.votes?.[state.uid] || 0 : 0);
 export const threadComments = (tid) => (getIndex().comments[tid] || []).map((id) => state.db.comments[id]).filter(Boolean);
-export const commentCount = (tid) => threadComments(tid).filter((c) => !c.deleted).length;
+export function commentCount(tid) {
+  const t = state.db.threads[tid];
+  // Until a thread's comments are loaded, trust the server's count.
+  if (REMOTE && t && !loaded.has('t:' + tid)) return t.commentTotal || 0;
+  return threadComments(tid).filter((c) => !c.deleted).length;
+}
 export const boardThreadList = (bid) => (getIndex().boardThreads[bid] || []).map((id) => state.db.threads[id]);
+export function boardThreadCount(b) {
+  if (REMOTE && !loaded.has('b:' + b.id)) return Math.max(b.threadTotal || 0, boardThreadList(b.id).length);
+  return boardThreadList(b.id).length;
+}
 export function isBest(t) {
   const b = state.db.boards[t.boardId];
   const { up, down } = voteTally(t);
@@ -1375,6 +1458,12 @@ export function voteComment(id, dir) {
   return next;
 }
 
+export function commentDepth(c) {
+  let d = 0;
+  for (let p = c; p?.parentId && d < 16; p = state.db.comments[p.parentId]) d++;
+  return d;
+}
+
 export function addComment({ threadId, parentId = null, body }) {
   const u = requireActive();
   const t = state.db.threads[threadId];
@@ -1383,7 +1472,8 @@ export function addComment({ threadId, parentId = null, body }) {
   if (!body) throw new ActionError('Write a comment first');
   if (body.length > COMMENT_LIMIT) throw new ActionError('Comment is too long');
   let parent = parentId ? state.db.comments[parentId] : null;
-  if (parent?.parentId) parent = state.db.comments[parent.parentId] || parent; // keep one level deep, like most boards
+  // Replies nest up to MAX_COMMENT_DEPTH levels; past that they join the parent's level (the server does the same).
+  if (parent && commentDepth(parent) >= MAX_COMMENT_DEPTH - 1) parent = state.db.comments[parent.parentId] || parent;
   const id = newId('k');
   state.db.comments[id] = { id, threadId, parentId: parent ? parent.id : null, authorId: u.id, body, createdAt: Date.now(), votes: {}, baseUp: 0, baseDown: 0 };
   if (parent) pushNotif(parent.authorId, { type: 'comment_reply', from: u.id, kind: 'thread', target: threadId, extra: id });

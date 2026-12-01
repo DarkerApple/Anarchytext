@@ -42,7 +42,7 @@ export const DEFAULT_APPEARANCE = {
   radius: 'soft',
   density: 'comfy',
   motion: 'system',
-  boardView: 'table',
+  threadView: 'cards',
   navLabels: true,
   cute: true,
 };
