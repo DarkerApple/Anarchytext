@@ -103,11 +103,13 @@ function page({ route, title, description, image, type = 'website', large = fals
   return before + tags + after;
 }
 
+// b/lounge/12 -> b/lounge/12.html. GitHub Pages serves that at /b/lounge/12
+// directly; a folder with index.html would first redirect to /b/lounge/12/.
 function write(route, html) {
-  const dir = path.join(OUT, route);
-  if (!dir.startsWith(OUT + path.sep) && dir !== OUT) throw new Error('bad route ' + route);
-  fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, 'index.html'), html);
+  const file = path.join(OUT, route + '.html');
+  if (!file.startsWith(OUT + path.sep)) throw new Error('bad route ' + route);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, html);
 }
 
 async function main() {
