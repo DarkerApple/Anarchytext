@@ -8,6 +8,7 @@ import { toast, errorToast, closeLayer, openMenu } from '../ui.js';
 import { navigate } from '../router.js';
 import { compressImage, graphemeLength, HOUR, DAY } from '../utils.js';
 import { QuoteEmbed } from './PostCard.js';
+import { canEdit, editPicked } from './ImageEditor.js';
 
 const EMOJI = ['😊', '🥹', '😂', '🥲', '😍', '🤔', '😴', '😭', '😤', '🫠', '🥳', '😎', '🙌', '👏', '👍', '🫶', '💖', '💛', '💚', '💙', '💜', '🤍', '✨', '🌸', '🌷', '🍀', '🌙', '⭐', '☁️', '🌈', '🔥', '🎉', '🍓', '🍰', '🧋', '☕', '🍜', '🐰', '🐱', '🐻', '🐶', '🐸', '🎮', '🎨', '🎧', '📚', '💻', '📸'];
 const KAOMOJI = ['(◕‿◕)', '(｡•̀ᴗ-)✧', '(づ｡◕‿‿◕｡)づ', '(╥﹏╥)', '(ノ´ヮ`)ノ*: ･ﾟ', '( ˘ω˘ )', '(=^･ω･^=)', 'ʕ•ᴥ•ʔ', '(￣▽￣)ノ', '(⁄ ⁄•⁄ω⁄•⁄ ⁄)', '٩(◕‿◕)۶', '(・_・;)', '¯\\_(ツ)_/¯', '(ง •̀_•́)ง', '(っ˘ڡ˘ς)', '♡(˃͈ દ ˂͈ ༶ )'];
@@ -94,7 +95,8 @@ export async function pickImages(files, current, max) {
   const list = Array.from(files || []).slice(0, Math.max(0, max - current));
   if (files && files.length > max - current) toast(t('You can add up to {n} images', { n: max }), { icon: 'image' });
   for (const f of list) {
-    try { out.push(await compressImage(f)); } catch (e) { errorToast(e); }
+    // Keep the original file so the picture can be cropped later without losing quality.
+    try { out.push({ ...(await compressImage(f)), file: f, key: Math.random().toString(36).slice(2) }); } catch (e) { errorToast(e); }
   }
   return out;
 }
@@ -142,13 +144,19 @@ export function Composer({ replyTo = null, quoteOf = null, clubId = null, inline
     const imgs = await pickImages(files, images.length, 4);
     setImages((cur) => [...cur, ...imgs].slice(0, 4));
   };
+  const editAt = async (img) => {
+    try {
+      const next = await editPicked(img);
+      if (next !== img) setImages((cur) => cur.map((x) => (x === img ? next : x)));
+    } catch (e) { errorToast(e); }
+  };
 
   const submit = async () => {
     if (!canPost) return;
     setBusy(true);
     try {
       const media = [];
-      for (const img of images) media.push(await addMedia(img));
+      for (const img of images) media.push(await addMedia({ src: img.src, w: img.w, h: img.h }));
       const p = createPost({
         text, media, replyTo, quoteOf, sensitive, clubId: replyTo ? null : audience,
         poll: poll ? { options: poll.options.filter((o) => o.trim()), duration: poll.duration } : null,
@@ -188,7 +196,8 @@ export function Composer({ replyTo = null, quoteOf = null, clubId = null, inline
           class="composer-input" minRows=${inline && !expanded ? 1 : 2} maxLength=${POST_LIMIT * 2} autofocus=${autoFocus || undefined}
           onFocus=${() => setFocused(true)} aria-label="Post text"/>
         ${images.length ? html`<div class=${cx('composer-media', 'n' + images.length)}>
-          ${images.map((img, i) => html`<div class="cm-item"><img src=${img.src} alt=""/>
+          ${images.map((img, i) => html`<div class="cm-item" key=${img.key}><img src=${img.src} alt=""/>
+            ${canEdit(img) ? html`<button type="button" class="cm-edit" aria-label="Crop and resize image" onClick=${() => editAt(img)}><${Icon} name="crop" size=${15}/> Edit</button>` : null}
             <button type="button" class="cm-remove" aria-label="Remove image" onClick=${() => setImages(images.filter((_, j) => j !== i))}><${Icon} name="x" size=${16}/></button></div>`)}
         </div>` : null}
         ${poll ? html`<div class="poll-editor">

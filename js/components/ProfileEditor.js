@@ -6,29 +6,12 @@ import { BANNERS, ACCENT_SWATCHES } from '../themes.js';
 import { TITLES, TITLE_COLORS } from '../titles.js';
 import { me, updateProfile, setTitle, addMedia, userStats, userClubs, mediaSrc, REMOTE } from '../store.js';
 import { closeLayer, toast, errorToast } from '../ui.js';
-import { readFileAsDataURL, safeUrl } from '../utils.js';
+import { safeUrl } from '../utils.js';
+import { editImage } from './ImageEditor.js';
 
-export async function cropSquare(file, size = 400) {
-  const src = await readFileAsDataURL(file);
-  const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('Could not read that image')); i.src = src; });
-  const s = Math.min(img.naturalWidth, img.naturalHeight);
-  const c = document.createElement('canvas');
-  c.width = c.height = size;
-  c.getContext('2d').drawImage(img, (img.naturalWidth - s) / 2, (img.naturalHeight - s) / 2, s, s, 0, 0, size, size);
-  return { src: c.toDataURL('image/jpeg', 0.86), w: size, h: size };
-}
-
-async function cropBanner(file) {
-  const src = await readFileAsDataURL(file);
-  const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('Could not read that image')); i.src = src; });
-  const W = 1500, H = 500;
-  const scale = Math.max(W / img.naturalWidth, H / img.naturalHeight);
-  const c = document.createElement('canvas');
-  c.width = W; c.height = H;
-  const w = img.naturalWidth * scale, h = img.naturalHeight * scale;
-  c.getContext('2d').drawImage(img, (W - w) / 2, (H - h) / 2, w, h);
-  return { src: c.toDataURL('image/jpeg', 0.84), w: W, h: H };
-}
+// Profile photo and banner: picked files open the crop editor, locked to the right shape.
+const editAvatar = (f) => editImage(f, { aspect: 1, shape: 'circle', output: { w: 400, h: 400 }, title: 'Profile photo' });
+const editBanner = (f) => editImage(f, { aspect: 3, output: { w: 1500, h: 500 }, title: 'Banner' });
 
 const TITLE_CLASS = { accent: 't-accent', rose: 't-rose', peach: 't-peach', gold: 't-gold', mint: 't-mint', sky: 't-sky', grape: 't-grape', ink: 't-ink' };
 
@@ -120,7 +103,7 @@ export function ProfileEditor({ layerId, initialTab = 'profile' }) {
           <button class=${cx('btn btn-sm', form.avatar?.type === 'gen' && !pending.avatar ? 'btn-primary' : 'btn-outline')} onClick=${() => { setPending({ ...pending, avatar: null }); if (form.avatar?.type !== 'gen') set({ avatar: randomAvatar() }); }}>Creature</button>
           <button class=${cx('btn btn-sm', pending.avatar || form.avatar?.type === 'img' ? 'btn-primary' : 'btn-outline')} onClick=${() => avatarFile.current.click()}><${Icon} name="camera" size=${16}/> Upload photo</button>
           <button class="btn btn-sm btn-ghost" onClick=${() => { setPending({ ...pending, avatar: null }); set({ avatar: randomAvatar() }); }}><${Icon} name="shuffle" size=${16}/> Surprise me</button>
-          <input ref=${avatarFile} type="file" accept="image/*" hidden onChange=${async (e) => { const f = e.currentTarget.files[0]; e.currentTarget.value = ''; if (!f) return; try { setPending({ ...pending, avatar: await cropSquare(f) }); } catch (err) { errorToast(err); } }}/>
+          <input ref=${avatarFile} type="file" accept="image/*" hidden onChange=${async (e) => { const f = e.currentTarget.files[0]; e.currentTarget.value = ''; if (!f) return; try { const img = await editAvatar(f); if (img) setPending({ ...pending, avatar: img }); } catch (err) { errorToast(err); } }}/>
         </div>
         ${form.avatar?.type === 'gen' && !pending.avatar ? html`<${AvatarMaker} value=${form.avatar} onChange=${(a) => set({ avatar: a })}/>` : html`<p class="muted small-text">${REMOTE ? 'Photos are cropped to a square and visible to everyone.' : 'Photos are cropped to a square and stored only in this browser.'}</p>`}` : null}
 
@@ -132,7 +115,7 @@ export function ProfileEditor({ layerId, initialTab = 'profile' }) {
         <div class="row-gap wrap mt">
           <label class="btn btn-outline btn-sm color-btn">Solid color <input type="color" value=${form.banner.type === 'color' ? form.banner.value : '#ffd6e0'} onInput=${(e) => { setPending({ ...pending, banner: null }); set({ banner: { type: 'color', value: e.currentTarget.value } }); }}/></label>
           <button class="btn btn-outline btn-sm" onClick=${() => bannerFile.current.click()}><${Icon} name="image" size=${16}/> Upload image</button>
-          <input ref=${bannerFile} type="file" accept="image/*" hidden onChange=${async (e) => { const f = e.currentTarget.files[0]; e.currentTarget.value = ''; if (!f) return; try { setPending({ ...pending, banner: await cropBanner(f) }); } catch (err) { errorToast(err); } }}/>
+          <input ref=${bannerFile} type="file" accept="image/*" hidden onChange=${async (e) => { const f = e.currentTarget.files[0]; e.currentTarget.value = ''; if (!f) return; try { const img = await editBanner(f); if (img) setPending({ ...pending, banner: img }); } catch (err) { errorToast(err); } }}/>
         </div>` : null}
 
       ${tab === 'title' ? html`

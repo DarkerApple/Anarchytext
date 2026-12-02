@@ -4,6 +4,7 @@ import { Icon } from '../icons.js';
 import { PageHeader, Field, Toggle, cx, Empty, CategoryChip, Pic } from '../components/common.js';
 import { MentionTextarea, pickImages, EmojiPanel, insertAtCursor } from '../components/Composer.js';
 import { TagInput } from '../components/ThreadBits.js';
+import { canEdit, editPicked } from '../components/ImageEditor.js';
 import { navigate, back } from '../router.js';
 import {
   state, me, boardBySlug, threadByNo, createThread, updateThread, addMedia, addCategory, canAddCategory, mediaSrc,
@@ -128,6 +129,12 @@ export function WritePage({ slug, no }) {
     const imgs = await pickImages(files, images.length, MAX_IMAGES);
     setImages((cur) => [...cur, ...imgs].slice(0, MAX_IMAGES));
   };
+  const editAt = async (img) => {
+    try {
+      const next = await editPicked(img);
+      if (next !== img) setImages((cur) => cur.map((x) => (x === img ? next : x)));
+    } catch (e) { errorToast(e); }
+  };
 
   const createCategory = () => {
     try {
@@ -212,7 +219,8 @@ export function WritePage({ slug, no }) {
           </div>
         </div>
         ${errors.body ? html`<span class="field-error">${errors.body}</span>` : null}
-        ${images.length ? html`<div class="write-images">${images.map((img, i) => html`<div class="cm-item"><img src=${img.src} alt=""/>
+        ${images.length ? html`<div class="write-images">${images.map((img, i) => html`<div class="cm-item" key=${img.key || img.id || i}><img src=${img.src} alt=""/>
+          ${canEdit(img) ? html`<button type="button" class="cm-edit" aria-label="Crop and resize image" onClick=${() => editAt(img)}><${Icon} name="crop" size=${15}/> Edit</button>` : null}
           <button type="button" class="cm-remove" aria-label="Remove image" onClick=${() => setImages(images.filter((_, j) => j !== i))}><${Icon} name="x" size=${16}/></button></div>`)}</div>` : null}
       </div>
 

@@ -1,7 +1,7 @@
 import { html, raw, useState, useRef } from '../lib.js';
 import { Icon } from '../icons.js';
 import { PageHeader, Field, Toggle, cx, Empty, CategoryChip, Pic, Spinner } from '../components/common.js';
-import { cropSquare } from '../components/ProfileEditor.js';
+import { editImage } from '../components/ImageEditor.js';
 import { navigate } from '../router.js';
 import {
   me, boardBySlug, createBoard, updateBoard, deleteBoard, addCategory, updateCategory, removeCategory, moveCategory,
@@ -25,8 +25,9 @@ export function ImagePicker({ value, onChange }) {
     if (!file) return;
     setBusy(true);
     try {
-      const img = await cropSquare(file, 256);
-      const stored = await addMedia(img);
+      const img = await editImage(file, { aspect: 1, output: { w: 256, h: 256 }, title: 'Picture' });
+      if (!img) { setBusy(false); return; }
+      const stored = await addMedia({ src: img.src, w: img.w, h: img.h });
       const v = REMOTE ? stored.src : 'media:' + stored;
       onChange(v, null);
     } catch (e) { errorToast(e); }
