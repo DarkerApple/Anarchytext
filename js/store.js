@@ -35,7 +35,14 @@ export function subscribe(fn) { listeners.add(fn); return () => listeners.delete
 
 export function useStore() {
   const [, force] = useReducer((x) => x + 1, 0);
-  useEffect(() => subscribe(force), []);
+  const seen = version;
+  useEffect(() => {
+    const off = subscribe(force);
+    // Something changed between this render and subscribing (e.g. loading
+    // finished before the first paint): catch up, or we'd wait forever.
+    if (version !== seen) force();
+    return off;
+  }, []);
   return state.db;
 }
 
@@ -177,7 +184,8 @@ async function initRemote() {
   const user = await R.currentUser(); // also finishes email-link sign-ins (?code=…)
   if (fromLink) {
     const desc = qs.get('error_description');
-    history.replaceState(history.state, '', location.pathname + location.hash);
+    // Drop the one-time sign-in code from the address, keep the page.
+    history.replaceState(history.state, '', location.pathname);
     setTimeout(() => {
       if (desc) emitError(desc.replace(/\+/g, ' '));
       else if (!user) emitError('Your email is confirmed. Log in to continue.');
@@ -192,7 +200,7 @@ async function initRemote() {
     state.email = session?.user?.email || null;
     if (event === 'PASSWORD_RECOVERY') {
       state.recovery = true;
-      location.hash = '#/settings/account?recovery=1';
+      import('./router.js').then((r) => r.navigate('settings/account?recovery=1'));
     }
     if (id !== state.uid) loadRemote(id).catch((e) => emitError(R.friendly(e)));
   });
@@ -213,7 +221,6 @@ function onRealtime(table, payload) {
     if (table === 'comments' && !loaded.has('t:' + row.thread_id) && row.author_id !== uid) return;
     const unknown = (table !== 'notifications' && row.author_id && !db.users[row.author_id])
       || (table === 'threads' && !db.boards[row.board_id])
-      || (table === 'posts' && row.club_id && !db.clubs[row.club_id])
       || (table === 'notifications' && row.actor && !db.users[row.actor]);
     if (unknown) { resync(); return; }
   }
@@ -259,7 +266,6 @@ function seedMedia() {
 function migrate(db) {
   db.notifications = db.notifications || [];
   db.demoQueue = db.demoQueue || [];
-  db.clubs = db.clubs || {};
   db.boards = db.boards || {};
   // Older demo data predates the admin team.
   for (const [id, role] of Object.entries(DEMO_ROLES)) if (db.users[id] && db.users[id].role === undefined) db.users[id].role = role;
@@ -268,8 +274,8 @@ function migrate(db) {
     if (first) first.role = 'owner';
   }
   db.modLog = db.modLog || [];
-  // Older demo data predates board and club artwork.
-  for (const [id, img] of Object.entries(SEED_IMAGES)) { const x = db.boards[id] || db.clubs[id]; if (x && !x.image) x.image = img; }
+  // Older demo data predates board artwork.
+  for (const [id, img] of Object.entries(SEED_IMAGES)) { const x = db.boards[id]; if (x && !x.image) x.image = img; }
   db.threads = db.threads || {};
   db.comments = db.comments || {};
   for (const u of Object.values(db.users)) {
@@ -376,8 +382,6 @@ export const getPost = (id) => state.db.posts[id] || null;
 export const getThread = (id) => state.db.threads[id] || null;
 export const getBoard = (id) => state.db.boards[id] || null;
 export const boardBySlug = (slug) => Object.values(state.db.boards).find((b) => b.slug === slug) || null;
-export const getClub = (id) => state.db.clubs[id] || null;
-export const clubBySlug = (slug) => Object.values(state.db.clubs).find((c) => c.slug === slug) || null;
 export const threadByNo = (boardId, no) => Object.values(state.db.threads).find((t) => t.boardId === boardId && t.no === Number(no)) || null;
 // Media entries are ids into the local image store (demo) or {src,w,h} objects (Supabase).
 export const mediaSrc = (id) => (id && typeof id === 'object' ? id : state.media.get(id) || null);
@@ -385,11 +389,10 @@ export const mediaSrc = (id) => (id && typeof id === 'object' ? id : state.media
 export function getIndex() {
   if (indexVersion === version && index) return index;
   const db = state.db;
-  const replies = {}, quotes = {}, followers = {}, comments = {}, boardThreads = {}, clubPosts = {};
+  const replies = {}, quotes = {}, followers = {}, comments = {}, boardThreads = {};
   for (const p of Object.values(db.posts)) {
     if (p.replyTo) (replies[p.replyTo] = replies[p.replyTo] || []).push(p.id);
     if (p.quoteOf && !p.deleted) (quotes[p.quoteOf] = quotes[p.quoteOf] || []).push(p.id);
-    if (p.clubId && !p.deleted && !p.replyTo) (clubPosts[p.clubId] = clubPosts[p.clubId] || []).push(p.id);
   }
   for (const u of Object.values(db.users)) {
     for (const f of Object.keys(u.following || {})) (followers[f] = followers[f] || new Set()).add(u.id);
@@ -400,7 +403,7 @@ export function getIndex() {
   for (const t of Object.values(db.threads)) {
     if (!t.deleted && db.boards[t.boardId]) (boardThreads[t.boardId] = boardThreads[t.boardId] || []).push(t.id);
   }
-  index = { replies, quotes, followers, comments, boardThreads, clubPosts };
+  index = { replies, quotes, followers, comments, boardThreads };
   indexVersion = version;
   return index;
 }
@@ -441,9 +444,6 @@ export function isBest(t) {
   return up >= (b?.bestThreshold || 10) && up > down * 2;
 }
 export const subscriberCount = (b) => Object.keys(b.subscribers || {}).length + (b.baseSubscribers || 0);
-export const memberCount = (c) => Object.keys(c.members || {}).length + (c.baseMembers || 0);
-export const isMember = (c, u = state.uid) => !!(u && c.members?.[u]);
-export const userClubs = (u) => Object.values(state.db.clubs).filter((c) => c.members?.[u]);
 export const categoryOf = (board, catId) => board?.categories.find((c) => c.id === catId) || null;
 // ---- admin team: Owner > Elder Moderator > Moderator ----
 export const ROLES = {
@@ -454,7 +454,7 @@ export const ROLES = {
 export const roleRank = (u) => ROLES[u?.role]?.rank || 0;
 export const myRank = () => roleRank(me());
 export const isStaff = () => myRank() >= 1;
-// Owner and Elder Moderators manage every board and club.
+// Owner and Elder Moderators manage every board.
 export const isAdmin = () => myRank() >= 2;
 export const isBanned = (u) => !!u && (u.bannedUntil || 0) > Date.now();
 // The team can act on people ranked below them, never on themselves.
@@ -464,7 +464,6 @@ export const assignableRoles = () => Object.keys(ROLES).filter((r) => r !== 'own
 export const teamMembers = () => Object.values(state.db.users).filter((u) => ROLES[u.role]).sort((a, b) => roleRank(b) - roleRank(a) || a.createdAt - b.createdAt);
 
 export const isBoardManager = (b) => !!(b && state.uid && (b.ownerId === state.uid || isAdmin()));
-export const isClubManager = (c) => !!(c && state.uid && (c.ownerId === state.uid || isAdmin()));
 // Who may start threads: everyone, the board's managers, or only the admin team (Announcements).
 export function canStartThread(b) {
   if (!b || !state.uid || isBanned(me())) return false;
@@ -570,7 +569,7 @@ export async function signup({ name, handle, password, avatar, email }) {
   state.db.users[id] = {
     id, handle: h, name: name.trim().slice(0, 40), bio: '', location: '', website: '', pronouns: '',
     avatar: avatar || randomAvatar(), banner: { type: 'grad', value: 0 }, accent: null,
-    title: { kind: 'badge', id: 'newbie' }, featuredClub: null, createdAt: now, demo: false,
+    title: { kind: 'badge', id: 'newbie' }, createdAt: now, demo: false,
     following: {}, bookmarks: [], muted: [], blocked: [], mutedWords: [], hidden: [], pinnedPost: null,
     unlocked: { newbie: now }, appearance: null, prefs: defaultPrefs(), pass,
     // The first account made in the demo runs it.
@@ -695,7 +694,6 @@ export async function deleteAccount(password) {
     if (c.authorId === u.id || !db.threads[c.threadId]) delete db.comments[c.id]; else delete c.votes?.[u.id];
   }
   for (const b of Object.values(db.boards)) { delete b.subscribers?.[u.id]; if (b.ownerId === u.id) b.ownerId = 'u_official'; }
-  for (const c of Object.values(db.clubs)) { delete c.members?.[u.id]; if (c.ownerId === u.id) c.ownerId = 'u_official'; }
   for (const o of Object.values(db.users)) delete o.following?.[u.id];
   db.notifications = db.notifications.filter((n) => n.to !== u.id && n.from !== u.id);
   if (u.avatar?.type === 'img') mediaToDrop.push(u.avatar.media);
@@ -728,7 +726,7 @@ function dropMedia(ids) {
 }
 
 // ------------------------------------------------------- notifications ---
-const NOTIF_PREF = { like: 'like', repost: 'repost', reply: 'reply', mention: 'mention', follow: 'follow', quote: 'quote', comment: 'comment', comment_reply: 'comment', thread_vote: 'vote', club_join: 'club', board_sub: 'club' };
+const NOTIF_PREF = { like: 'like', repost: 'repost', reply: 'reply', mention: 'mention', follow: 'follow', quote: 'quote', comment: 'comment', comment_reply: 'comment', thread_vote: 'vote', board_sub: 'club' }; // 'club' = new board subscribers (kept for saved settings)
 
 function pushNotif(to, n) {
   if (REMOTE) {
@@ -746,7 +744,7 @@ function pushNotif(to, n) {
   const prefKey = NOTIF_PREF[n.type];
   if (prefKey && target.prefs?.notif && target.prefs.notif[prefKey] === false) return;
   // Avoid duplicate likes etc. from toggling on/off repeatedly.
-  if (n.from && ['like', 'repost', 'follow', 'thread_vote', 'club_join'].includes(n.type)) {
+  if (n.from && ['like', 'repost', 'follow', 'thread_vote'].includes(n.type)) {
     const dup = state.db.notifications.find((x) => x.to === to && x.type === n.type && x.from === n.from && x.target === n.target);
     if (dup) { dup.at = Date.now(); dup.read = false; return; }
   }
@@ -771,19 +769,18 @@ export function clearNotifications() {
 }
 
 // --------------------------------------------------------------- posts ---
-export function createPost({ text = '', media = [], poll = null, replyTo = null, quoteOf = null, clubId = null, sensitive = false }) {
+export function createPost({ text = '', media = [], poll = null, replyTo = null, quoteOf = null, sensitive = false }) {
   const u = requireActive();
   text = text.trim();
   if (!text && !media.length && !poll && !quoteOf) throw new ActionError('Write something first');
   if ([...text].length > POST_LIMIT * 1.2) throw new ActionError('That post is too long');
-  if (clubId && !isMember(state.db.clubs[clubId])) throw new ActionError('Join the club to post there');
   const parent = replyTo ? state.db.posts[replyTo] : null;
   if (replyTo && (!parent || parent.deleted)) throw new ActionError('That post is no longer available');
   const id = newId('p');
   const now = Date.now();
   const p = {
     id, authorId: u.id, text, media, createdAt: now, editedAt: null,
-    replyTo, rootId: parent ? parent.rootId || parent.id : null, quoteOf, clubId: parent ? parent.clubId : clubId,
+    replyTo, rootId: parent ? parent.rootId || parent.id : null, quoteOf,
     sensitive: !!sensitive, likes: {}, reposts: {}, baseLikes: 0, baseReposts: 0, views: 0,
     poll: poll ? {
       options: poll.options.map((t) => ({ text: t.trim().slice(0, 40), votes: [], base: 0 })),
@@ -799,7 +796,7 @@ export function createPost({ text = '', media = [], poll = null, replyTo = null,
   }
   scheduleDemo('post', id);
   push(() => R.W.insert('posts', {
-    id, author_id: u.id, text, media, reply_to: replyTo, quote_of: quoteOf, club_id: p.clubId, sensitive: !!sensitive,
+    id, author_id: u.id, text, media, reply_to: replyTo, quote_of: quoteOf, sensitive: !!sensitive,
     poll: p.poll ? { options: p.poll.options.map((o) => o.text), endsAt: p.poll.endsAt } : null,
   }));
   checkTitles();
@@ -1025,8 +1022,7 @@ export function userStats(id) {
     likesReceived: posts.reduce((n, p) => n + Object.keys(p.likes).length, 0),
     bestThreads: threads.filter(isBest).length,
     nightPosts: posts.filter((p) => new Date(p.createdAt).getHours() < 5).length + threads.filter((t) => new Date(t.createdAt).getHours() < 5).length,
-    clubs: Object.values(db.clubs).filter((c) => c.members[id]).length,
-    founded: Object.values(db.clubs).filter((c) => c.ownerId === id).length + Object.values(db.boards).filter((b) => b.ownerId === id).length,
+    founded: Object.values(db.boards).filter((b) => b.ownerId === id).length,
     bookmarks: u?.bookmarks.length || 0,
     following: Object.keys(u?.following || {}).length,
     polls: posts.filter((p) => p.poll).length,
@@ -1080,7 +1076,7 @@ function makeCategories(names) {
 
 export function validateSlug(slug, kind, exceptId) {
   if (!/^[a-z0-9][a-z0-9-]{1,30}$/.test(slug)) return 'Use 2-31 lowercase letters, numbers or dashes';
-  const list = Object.values(kind === 'board' ? state.db.boards : state.db.clubs);
+  const list = Object.values(state.db.boards);
   if (list.some((x) => x.slug === slug && x.id !== exceptId)) return 'That address is taken';
   if (['new', 'write', 'manage'].includes(slug)) return 'That address is reserved';
   return null;
@@ -1287,7 +1283,7 @@ export function setTeamRole(id, role) {
   push(() => R.W.rpc('set_team_role', { p_user: id, p_role: role || null }));
 }
 
-// Deletes the account and everything it posted. Boards and clubs it ran stay, run by the site.
+// Deletes the account and everything it posted. Boards it ran stay, run by the site.
 export async function wipeAccount(id) {
   requireOutrank(id);
   if (REMOTE) {
@@ -1331,7 +1327,6 @@ function purgeUserLocally(id) {
     }
   }
   for (const u of Object.values(db.users)) delete u.following?.[id];
-  for (const c of Object.values(db.clubs)) { delete c.members?.[id]; if (c.ownerId === id) c.ownerId = null; }
   for (const b of Object.values(db.boards)) { delete b.subscribers?.[id]; if (b.ownerId === id) b.ownerId = null; }
   db.notifications = db.notifications.filter((n) => n.to !== id && n.from !== id);
   delete db.users[id];
@@ -1527,78 +1522,6 @@ export function hotThreads(limit = 10, since = 7 * DAY) {
     .map((x) => x.t);
 }
 
-// --------------------------------------------------------------- clubs ---
-export async function createClub({ name, slug, description, icon, color, rules, image = null }) {
-  const u = requireActive();
-  name = name.trim();
-  if (name.length < 2) throw new ActionError('Club name is too short');
-  slug = slug || slugify(name) || uid('c').slice(-6);
-  const err = validateSlug(slug, 'club');
-  if (err) throw new ActionError(err);
-  const id = newId('cl');
-  const club = {
-    id, slug, name: name.slice(0, 40), description: (description || '').trim().slice(0, 200), icon: icon || '🌷', color: color || '#ffb3c7',
-    image, rules: (rules || '').trim().slice(0, 600), ownerId: u.id, members: { [u.id]: Date.now() }, createdAt: Date.now(),
-  };
-  if (REMOTE) {
-    await push(async () => {
-      await R.W.insert('clubs', { id, slug, name: club.name, description: club.description, icon: club.icon, color: club.color, image, rules: club.rules, owner_id: u.id });
-      await R.W.insert('club_members', { club_id: id, user_id: u.id });
-    }, { silent: true }).catch((e) => { resync(); throw new ActionError(R.friendly(e)); });
-  }
-  state.db.clubs[id] = club;
-  checkTitles();
-  commit();
-  return club;
-}
-
-export function updateClub(id, patch) {
-  const u = requireMe();
-  const c = state.db.clubs[id];
-  if (!c || !isClubManager(c)) throw new ActionError('Only the club owner can edit it');
-  if (patch.slug && patch.slug !== c.slug) {
-    const err = validateSlug(patch.slug, 'club', id);
-    if (err) throw new ActionError(err);
-  }
-  if (patch.name !== undefined && patch.name.trim().length < 2) throw new ActionError('Club name is too short');
-  Object.assign(c, patch);
-  commit();
-  const row = {};
-  for (const k of ['slug', 'name', 'description', 'rules', 'icon', 'color', 'image']) if (k in patch) row[k] = patch[k];
-  push(() => R.W.update('clubs', row, { id }));
-}
-
-export function deleteClub(id) {
-  const u = requireMe();
-  const c = state.db.clubs[id];
-  if (!c || !isClubManager(c)) throw new ActionError('Only the club owner can delete it');
-  for (const p of Object.values(state.db.posts)) if (p.clubId === id) p.clubId = null;
-  for (const x of Object.values(state.db.users)) if (x.featuredClub === id) x.featuredClub = null;
-  delete state.db.clubs[id];
-  commit();
-  push(() => R.W.remove('clubs', { id }));
-}
-
-export function toggleJoin(id) {
-  const u = requireActive();
-  const c = state.db.clubs[id];
-  if (!c) return false;
-  if (c.members[u.id]) {
-    if (c.ownerId === u.id) throw new ActionError('Owners cannot leave their own club');
-    delete c.members[u.id];
-    if (u.featuredClub === id) { u.featuredClub = null; profileSave({ featuredClub: null }); }
-    commit();
-    push(() => R.W.remove('club_members', { club_id: id, user_id: u.id }));
-    return false;
-  }
-  c.members[u.id] = Date.now();
-  pushNotif(c.ownerId, { type: 'club_join', from: u.id, kind: 'club', target: id });
-  push(() => R.W.insert('club_members', { club_id: id, user_id: u.id }));
-  checkTitles();
-  commit();
-  return true;
-}
-
 // --------------------------------------------------------------- feeds ---
 export function visiblePost(p) {
   if (!p || p.deleted) return false;
@@ -1612,14 +1535,12 @@ export function forYouFeed(seed) {
   const u = me();
   const rnd = mulberry32(seed);
   const now = Date.now();
-  const myClubs = new Set(u ? userClubs(u.id).map((c) => c.id) : []);
   return Object.values(state.db.posts)
     .filter((p) => !p.replyTo && visiblePost(p))
     .map((p) => {
       const hrs = (now - p.createdAt) / HOUR;
       let s = (likeCount(p) + repostCount(p) * 2 + replyCount(p) * 1.5 + 4) / Math.pow(hrs + 2, 1.25);
       if (u && u.following[p.authorId]) s *= 1.6;
-      if (p.clubId && myClubs.has(p.clubId)) s *= 1.3;
       if (u && p.authorId === u.id) s *= 1.1;
       s *= 0.8 + rnd() * 0.4;
       return { s, item: { key: p.id, postId: p.id } };
@@ -1668,7 +1589,7 @@ export function profileItems(userId, tab) {
 export function search(q) {
   const raw = q.trim().toLowerCase();
   const db = state.db;
-  if (!raw) return { posts: [], threads: [], users: [], clubs: [], boards: [] };
+  if (!raw) return { posts: [], threads: [], users: [], boards: [] };
   const isTag = raw.startsWith('#');
   const term = isTag ? raw.slice(1) : raw.replace(/^@/, '');
   const hasTag = (text) => extractTags(text).includes(term);
@@ -1679,9 +1600,8 @@ export function search(q) {
     : (t.title + ' ' + t.body + ' ' + t.tags.join(' ')).toLowerCase().includes(term)))
     .sort((a, b) => b.createdAt - a.createdAt);
   const users = isTag ? [] : Object.values(db.users).filter((u) => (u.handle + ' ' + u.name + ' ' + (u.bio || '')).toLowerCase().includes(term));
-  const clubs = isTag ? [] : Object.values(db.clubs).filter((c) => (c.name + ' ' + c.description).toLowerCase().includes(term));
   const boards = isTag ? [] : Object.values(db.boards).filter((b) => (b.name + ' ' + b.description).toLowerCase().includes(term));
-  return { posts, threads, users, clubs, boards };
+  return { posts, threads, users, boards };
 }
 
 // ------------------------------------------------------- demo community ---
@@ -1746,7 +1666,7 @@ export function exportData() {
     return JSON.stringify({
       app: 'anarchytext', kind: 'my-data', exportedAt: new Date().toISOString(),
       profile: u, posts: mine(db.posts), threads: mine(db.threads), comments: mine(db.comments),
-      boards: Object.values(db.boards).filter((b) => b.ownerId === u?.id), clubs: Object.values(db.clubs).filter((c) => c.ownerId === u?.id),
+      boards: Object.values(db.boards).filter((b) => b.ownerId === u?.id),
     }, null, 2);
   }
   const media = {};
@@ -1787,3 +1707,6 @@ export function newestPostTime() {
 }
 
 export { storage, DEFAULT_APPEARANCE, MIN, R as remote };
+
+// Link preview for a web page (online only; the offline demo has none).
+export const linkPreview = (url) => (REMOTE ? R.linkPreview(url) : Promise.resolve(null));

@@ -12,7 +12,7 @@ import { useTitle } from './util.js';
 
 const ROLE_INFO = {
   owner: 'Runs the site. Appoints Elder Moderators and Moderators, and has the final say.',
-  elder: 'Manages every board and club, appoints Moderators, and moderates everyone below them.',
+  elder: 'Manages every board, appoints Moderators, and moderates everyone below them.',
   moderator: 'Keeps things friendly: removes posts, threads and comments, bans people and wipes spam accounts.',
 };
 
@@ -31,7 +31,7 @@ const BAN_SPANS = { '1h': '1 hour', '24h': '1 day', '72h': '3 days', '168h': '7 
 function who(id, handle) {
   const u = id ? getUser(id) : null;
   const h = u ? u.handle : handle || '?';
-  return u ? html`<a class="link" href=${'#/u/' + h}><strong>${raw('@' + h)}</strong></a>` : html`<strong>${raw('@' + h)}</strong>`;
+  return u ? html`<a class="link" href=${'u/' + h}><strong>${raw('@' + h)}</strong></a>` : html`<strong>${raw('@' + h)}</strong>`;
 }
 
 function logDetail(e) {

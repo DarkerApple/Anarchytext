@@ -2,13 +2,14 @@ import { html, raw, t, tx, useState, useRef, useEffect } from '../lib.js';
 import { Icon } from '../icons.js';
 import { Avatar, AutoTextarea, CharRing, cx, UserName, RichText, Time, Pic } from './common.js';
 import {
-  me, getPost, getUser, createPost, editPost, addMedia, userClubs, getClub, POST_LIMIT, allTags, state,
+  me, getPost, getUser, createPost, editPost, addMedia, POST_LIMIT, allTags, state,
 } from '../store.js';
 import { toast, errorToast, closeLayer, openMenu } from '../ui.js';
 import { navigate } from '../router.js';
 import { compressImage, graphemeLength, HOUR, DAY } from '../utils.js';
 import { QuoteEmbed } from './PostCard.js';
 import { canEdit, editPicked } from './ImageEditor.js';
+import { LinkCard, firstLink } from './LinkCard.js';
 
 const EMOJI = ['😊', '🥹', '😂', '🥲', '😍', '🤔', '😴', '😭', '😤', '🫠', '🥳', '😎', '🙌', '👏', '👍', '🫶', '💖', '💛', '💚', '💙', '💜', '🤍', '✨', '🌸', '🌷', '🍀', '🌙', '⭐', '☁️', '🌈', '🔥', '🎉', '🍓', '🍰', '🧋', '☕', '🍜', '🐰', '🐱', '🐻', '🐶', '🐸', '🎮', '🎨', '🎧', '📚', '💻', '📸'];
 const KAOMOJI = ['(◕‿◕)', '(｡•̀ᴗ-)✧', '(づ｡◕‿‿◕｡)づ', '(╥﹏╥)', '(ノ´ヮ`)ノ*: ･ﾟ', '( ˘ω˘ )', '(=^･ω･^=)', 'ʕ•ᴥ•ʔ', '(￣▽￣)ノ', '(⁄ ⁄•⁄ω⁄•⁄ ⁄)', '٩(◕‿◕)۶', '(・_・;)', '¯\\_(ツ)_/¯', '(ง •̀_•́)ง', '(っ˘ڡ˘ς)', '♡(˃͈ દ ˂͈ ༶ )'];
@@ -103,14 +104,13 @@ export async function pickImages(files, current, max) {
 
 const DURATIONS = [[HOUR, '1 hour'], [6 * HOUR, '6 hours'], [DAY, '1 day'], [3 * DAY, '3 days'], [7 * DAY, '7 days']];
 
-export function Composer({ replyTo = null, quoteOf = null, clubId = null, inline = false, autoFocus = false, layerId, placeholder, draftKey, onPosted }) {
+export function Composer({ replyTo = null, quoteOf = null, inline = false, autoFocus = false, layerId, placeholder, draftKey, onPosted }) {
   const u = me();
   const draftId = draftKey ? 'anarchytext:draft:' + draftKey + ':' + (u?.id || '') : null;
   const [text, setText] = useState(() => { try { return (draftId && localStorage.getItem(draftId)) || ''; } catch { return ''; } });
   const [images, setImages] = useState([]);
   const [poll, setPoll] = useState(null);
   const [sensitive, setSensitive] = useState(false);
-  const [audience, setAudience] = useState(clubId);
   const [emoji, setEmoji] = useState(false);
   const [busy, setBusy] = useState(false);
   const [focused, setFocused] = useState(autoFocus);
@@ -119,6 +119,9 @@ export function Composer({ replyTo = null, quoteOf = null, clubId = null, inline
   const fileRef = useRef();
 
   useEffect(() => { if (autoFocus) setTimeout(() => taRef.current && taRef.current.focus(), 60); }, []);
+  // Show (and fetch) the preview of the first link once typing pauses.
+  const [previewUrl, setPreviewUrl] = useState(null);
+  useEffect(() => { const h = setTimeout(() => setPreviewUrl(firstLink(text)), 700); return () => clearTimeout(h); }, [text]);
   useEffect(() => {
     if (!draftId) return;
     const t = setTimeout(() => { try { text ? localStorage.setItem(draftId, text) : localStorage.removeItem(draftId); } catch { /* ignore */ } }, 300);
@@ -136,8 +139,6 @@ export function Composer({ replyTo = null, quoteOf = null, clubId = null, inline
   const pollValid = !poll || poll.options.filter((o) => o.trim()).length >= 2;
   const canPost = !busy && len <= POST_LIMIT && pollValid && (text.trim() || images.length || (poll && pollValid) || quoteOf);
   const expanded = !inline || focused || text || images.length || poll;
-  const audienceClub = audience ? getClub(audience) : null;
-  const myClubs = userClubs(u.id);
 
   const addFiles = async (files) => {
     if (poll) { toast('Remove the poll to add images', { icon: 'image' }); return; }
@@ -158,27 +159,19 @@ export function Composer({ replyTo = null, quoteOf = null, clubId = null, inline
       const media = [];
       for (const img of images) media.push(await addMedia({ src: img.src, w: img.w, h: img.h }));
       const p = createPost({
-        text, media, replyTo, quoteOf, sensitive, clubId: replyTo ? null : audience,
+        text, media, replyTo, quoteOf, sensitive,
         poll: poll ? { options: poll.options.filter((o) => o.trim()), duration: poll.duration } : null,
       });
       setText(''); setImages([]); setPoll(null); setSensitive(false); setFocused(false);
       if (draftId) try { localStorage.removeItem(draftId); } catch { /* ignore */ }
       if (layerId) closeLayer(layerId);
-      toast(replyTo ? 'Reply sent' : 'Your post was sent', { icon: 'check', action: 'View', onAction: () => navigate('#/post/' + p.id) });
+      toast(replyTo ? 'Reply sent' : 'Your post was sent', { icon: 'check', action: 'View', onAction: () => navigate('post/' + p.id) });
       onPosted && onPosted(p);
     } catch (e) {
       errorToast(e);
     } finally {
       setBusy(false);
     }
-  };
-
-  const chooseAudience = (e) => {
-    openMenu(e.currentTarget, [
-      { label: 'Everyone', icon: 'globe', checked: !audience, onClick: () => setAudience(null) },
-      ...myClubs.map((c) => ({ label: c.name, pic: c, checked: audience === c.id, onClick: () => setAudience(c.id) })),
-      myClubs.length ? null : { label: 'Join a club to post there', icon: 'users', onClick: () => navigate('#/clubs') },
-    ].filter(Boolean), { align: 'left', title: 'Choose audience' });
   };
 
   return html`<div class=${cx('composer', inline && 'inline', expanded && 'expanded', drag && 'dragging')}
@@ -188,9 +181,6 @@ export function Composer({ replyTo = null, quoteOf = null, clubId = null, inline
     <div class="composer-row">
       <${Avatar} user=${u} size=${42} link=${false}/>
       <div class="composer-main">
-        ${!replyTo && expanded ? html`<button type="button" class="audience-btn" onClick=${chooseAudience}>
-          ${audienceClub ? html`<${Pic} item=${audienceClub} size=${16}/> ${raw(audienceClub.name)}` : html`<${Icon} name="globe" size=${14}/> Everyone`}<${Icon} name="chevronDown" size=${14}/>
-        </button>` : null}
         <${MentionTextarea} value=${text} setValue=${setText} inputRef=${taRef} onSubmit=${submit}
           placeholder=${placeholder || (replyTo ? 'Post your reply' : quoteOf ? 'Add a comment' : 'What’s happening?')}
           class="composer-input" minRows=${inline && !expanded ? 1 : 2} maxLength=${POST_LIMIT * 2} autofocus=${autoFocus || undefined}
@@ -217,6 +207,7 @@ export function Composer({ replyTo = null, quoteOf = null, clubId = null, inline
           </div>
         </div>` : null}
         ${quoteOf ? html`<${QuoteEmbed} id=${quoteOf}/>` : null}
+        ${previewUrl && previewUrl === firstLink(text) && !images.length && !poll && !quoteOf ? html`<div class="composer-link"><${LinkCard} url=${previewUrl}/></div>` : null}
         ${expanded ? html`<div class="composer-tools">
           <div class="tools-left">
             <button type="button" class="icon-btn accent" aria-label="Add images" title="Add images" disabled=${images.length >= 4 || !!poll} onClick=${() => fileRef.current.click()}><${Icon} name="image"/></button>
@@ -239,7 +230,7 @@ export function Composer({ replyTo = null, quoteOf = null, clubId = null, inline
   </div>`;
 }
 
-export function ComposeModal({ replyTo, quoteOf, clubId, layerId }) {
+export function ComposeModal({ replyTo, quoteOf, layerId }) {
   const parent = replyTo ? getPost(replyTo) : null;
   const pa = parent ? getUser(parent.authorId) : null;
   return html`<div class="compose-modal">
@@ -256,7 +247,7 @@ export function ComposeModal({ replyTo, quoteOf, clubId, layerId }) {
         <div class="replying">${tx('Replying to {handle}', { handle: html`<strong>${raw('@' + pa.handle)}</strong>` })}</div>
       </div>
     </div>` : null}
-    <${Composer} replyTo=${replyTo} quoteOf=${quoteOf} clubId=${clubId} autoFocus layerId=${layerId} draftKey=${!replyTo && !quoteOf ? 'post' : null}/>
+    <${Composer} replyTo=${replyTo} quoteOf=${quoteOf} autoFocus layerId=${layerId} draftKey=${!replyTo && !quoteOf ? 'post' : null}/>
   </div>`;
 }
 

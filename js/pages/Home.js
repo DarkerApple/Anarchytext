@@ -64,7 +64,7 @@ export function HomePage() {
       empty=${tab === 'following'
         ? html`<${Empty} title=${followingCount(u.id) ? 'Nothing new yet' : 'Your Following feed is empty'}
             body=${followingCount(u.id) ? 'People you follow haven’t posted recently.' : 'Follow people and their posts will show up here, newest first.'}
-            action=${html`<a class="btn btn-primary" href="#/explore?tab=people">Find people</a>`}/>`
+            action=${html`<a class="btn btn-primary" href="explore?tab=people">Find people</a>`}/>`
         : html`<${Empty} title="It’s quiet here" body="Be the first to post something."/>`}/>
   </div>`;
 }
@@ -74,10 +74,10 @@ function WelcomeCard() {
     <${Mascot} size=${72}/>
     <div>
       <h2>Welcome to Anarchytext</h2>
-      <p>Short posts on Home, long talks in Threads, and clubs for your people. Make an account to join in — it takes a few seconds.</p>
+      <p>Short posts on Home and long talks in Threads. Make an account to join in — it takes a few seconds.</p>
       <div class="row-gap">
-        <a class="btn btn-primary" href="#/signup">Create account</a>
-        <a class="btn btn-outline" href="#/login">Log in</a>
+        <a class="btn btn-primary" href="signup">Create account</a>
+        <a class="btn btn-outline" href="login">Log in</a>
       </div>
     </div>
   </section>`;

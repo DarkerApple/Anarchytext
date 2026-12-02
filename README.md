@@ -4,8 +4,8 @@ A cozy, customizable social space that runs entirely as a static site.
 
 - **Home** – short posts like X/Bluesky: likes, reposts, quotes, replies, polls, photos, bookmarks, @mentions, #tags, pinned posts, edit (first hour), "For you" and "Following" feeds.
 - **Threads** – Reddit-style boards (`b/name`): a Home feed of the boards you subscribe to, Popular across all boards, and a searchable board directory. Sort by Hot, New, Top (today → all time) or Best (개념글); vote right from the feed; card, compact or classic table layout; pinned threads; categories (말머리) as flairs; nested, collapsible comment trees (up to 8 levels) sorted by Best/Top/New/Old. Anyone can create a board; board managers add/rename/reorder/remove categories, and (if allowed) writers can create a category while posting. Default categories: SFW, NSFW, Game, Meme, Fanart, Chatting, Question.
-- **Clubs** – join communities, post to a club feed, show a club badge next to your name.
-- **Board & club artwork** – pick from 28 preset images (`assets/presets/`) or upload your own square picture.
+- **Links** – pages have real addresses (`anarchytext.com/b/lounge/12`). Sharing a post, thread, board or profile to KakaoTalk, Discord, iMessage and the like shows its own title, text and picture; the Share button opens the phone's share sheet. Links inside posts get preview cards (links to Anarchytext show the thread/board/profile; other sites show their title and picture).
+- **Board artwork** – pick from 28 preset images (`assets/presets/`) or upload your own square picture.
 - **Announcements board** – the site starts with a single *Announcements* board where only managers can start threads (everyone can still comment). Any board can be switched to "Only managers can start threads" in Manage.
 - **Profiles** – creature avatar maker or photo upload, banners, bio, links, profile color, earned **titles** (or a custom one), followers/following.
 - **Make it yours** – 14 themes (default: Graphite / Charcoal, light + dark or follow the system), any accent color, 4 fonts, text size, corner style, density, motion, mascot on/off.
@@ -14,7 +14,7 @@ A cozy, customizable social space that runs entirely as a static site.
 
 ## How data works
 
-Anarchytext uses **Supabase** (hosted Postgres + auth + file storage) as its backend, so everyone shares the same posts, threads, clubs and notifications, and new posts/threads/comments/notifications show up live.
+Anarchytext uses **Supabase** (hosted Postgres + auth + file storage) as its backend, so everyone shares the same posts, threads and notifications, and new posts/threads/comments/notifications show up live.
 
 - Accounts use email + password (Supabase Auth). Handles, profiles and everything people post are public; email, bookmarks, mutes/blocks, muted words and vote/poll choices are private.
 - Every table is protected by row-level security (see `supabase/migrations/`). The key in `js/config.js` is the *publishable* key, which is meant to be in browser code.
@@ -49,15 +49,20 @@ No build step, no dependencies to install. Preact and htm are vendored in `js/ve
 
 ## Deploy to GitHub Pages
 
-Live at **https://darkerapple.github.io/Anarchytext/**.
+Live at **https://anarchytext.com**.
 
-1. Repo **Settings → Pages → Build and deployment**: Source = **Deploy from a branch**, Branch = `main`, folder = `/ (root)`. Save.
-2. Every push to `main` redeploys in about a minute (watch it under the repo's **Actions** tab, "pages build and deployment").
-3. In Supabase, **Authentication → URL Configuration**: Site URL = `https://darkerapple.github.io/Anarchytext/` (and the same under Redirect URLs), so sign-up and password-reset emails link back to the site.
+1. Repo **Settings → Pages → Build and deployment**: Source = **GitHub Actions**. The workflow in `.github/workflows/pages.yml` then publishes the site on every push to `main`, and every 10 minutes when there's new content.
+2. In Supabase, **Authentication → URL Configuration**: Site URL = `https://anarchytext.com` and Redirect URLs = `https://anarchytext.com/**`, so sign-up and password-reset emails link back to the site.
 
-The `.nojekyll` file makes Pages serve files as-is (without it, Pages runs Jekyll and shows this README instead of the app). `404.html` sends unknown paths back into the app.
+**Why a build?** Apps that show link previews never run JavaScript; they read the `<meta>` tags of the page a link points at. `tools/build-site.mjs` writes a copy of `index.html` for every board, thread, post and profile, at its real address and with its own title, description and picture. Each copy is still the whole app, so opening a link shows the page directly, with no redirect. It reads only public data, with the same publishable key the browser uses. Run it locally with `node tools/build-site.mjs` (Node 20+).
 
-If a deploy sits at "Deploy to GitHub Pages" for many minutes and then fails with "Timeout reached", that's a GitHub-side hiccup: push any new commit (or re-run the job from the Actions tab) to try again.
+`404.html` is the same app shell as `index.html` (keep them identical; the build regenerates it), so a brand-new post that hasn't been built yet still opens normally. It just shows the generic preview until the next build. The `.nojekyll` file makes Pages serve files as-is.
+
+With Source = **Deploy from a branch** instead, the site still works, but every link shares the generic preview.
+
+## Link previews in posts
+
+Previews of other websites come from the `link-preview` Edge Function (`supabase/functions/link-preview`). It fetches the page on the server, reads its title, description and picture, stores the picture in the `media` bucket (`previews/`), and caches the result in the `link_previews` table, so each link is fetched once. Only signed-in people can trigger new fetches (60 an hour each). It never fetches private or local network addresses, and it keeps sizes and timeouts small. Deploy changes with `supabase functions deploy link-preview --no-verify-jwt`; it checks sign-in itself.
 
 ## Use your own domain
 
@@ -67,12 +72,14 @@ If a deploy sits at "Deploy to GitHub Pages" for many minutes and then fails wit
    - **Subdomain** (`www.example.com`): add a `CNAME` record pointing to `<user>.github.io`.
 3. Wait for DNS to propagate (minutes to a few hours), then tick **Enforce HTTPS** in the Pages settings.
 
-All paths in the app are relative, so it works both at a domain root and under `/<repo>/`.
+Addresses are relative to the `<base>` tag in `index.html`. It's `/` on your own domain, and a small script switches it to `/<repo>/` on `<user>.github.io/<repo>/`.
 
 ## Project layout
 
 ```
-index.html            app shell
+index.html            app shell (404.html is an identical copy)
+tools/build-site.mjs  builds the site with a preview page per board/thread/post/profile
+.github/workflows/    publishes to GitHub Pages
 js/config.js          Supabase URL + publishable key (empty URL = offline demo)
 js/remote.js          Supabase client: loading, writes, uploads, live updates, auth
 css/base.css          tokens, reset, buttons, form controls
@@ -83,11 +90,12 @@ js/seed.js            demo community
 js/themes.js          theme presets and appearance settings
 js/i18n.js            language setting, lookup and formatting locale
 js/locales/           one file per language (English text → translation)
-assets/presets/       preset board/club artwork
+assets/presets/       preset board artwork
 js/components/        shared UI (post card, composer, overlays, layout…)
 js/pages/             one file per section
 sw.js                 network-first service worker (offline + installable)
-supabase/migrations/  database schema, security rules, triggers, default boards/clubs
+supabase/migrations/  database schema, security rules, triggers, default boards
+supabase/functions/   Edge Functions (link previews)
 ```
 
 ## Admin team
@@ -100,7 +108,7 @@ Three ranks: **Owner > Elder Moderator > Moderator**. Manage them on the **Admin
 | Delete posts, threads and comments | ✓ | ✓ | ✓ |
 | Ban (1 hour – 30 days, or forever) and unban | ✓ | ✓ | ✓ |
 | Wipe an account and everything it posted | ✓ | ✓ | ✓ |
-| Manage every board and club | ✓ | ✓ | |
+| Manage every board | ✓ | ✓ | |
 | Appoint Moderators | ✓ | ✓ | |
 | Appoint Elder Moderators | ✓ | | |
 

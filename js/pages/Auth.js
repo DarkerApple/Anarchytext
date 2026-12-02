@@ -1,12 +1,12 @@
 import { html, raw, t, tx, useState, useEffect } from '../lib.js';
 import { LANGUAGES, getLangPref, setLanguage } from '../i18n.js';
 import { Icon, Wordmark } from '../icons.js';
-import { Avatar, Field, cx, Mascot, FollowButton, ClubIcon } from '../components/common.js';
+import { Avatar, Field, cx, Mascot, FollowButton, Pic } from '../components/common.js';
 import { Creature, randomAvatar } from '../avatar.js';
 import { useRoute, navigate } from '../router.js';
 import {
-  state, me, signup, login, validateHandle, deviceAccounts, sessionAccounts, switchAccount, suggestedUsers, memberCount,
-  isMember, toggleJoin, saveAppearance, REMOTE, sendPasswordReset,
+  state, me, signup, login, validateHandle, deviceAccounts, sessionAccounts, switchAccount, suggestedUsers, subscriberCount,
+  toggleSubscribe, saveAppearance, REMOTE, sendPasswordReset,
 } from '../store.js';
 import { THEMES, applyAppearance, loadDeviceAppearance } from '../themes.js';
 import { openModal, closeLayer, toast, errorToast } from '../ui.js';
@@ -18,14 +18,14 @@ export function AuthPage({ mode }) {
   const adding = !!route.query.add;
   const u = me();
   useTitle(mode === 'signup' ? 'Create account' : 'Log in');
-  useEffect(() => { if (u && !adding) navigate('#/', { replace: true }); }, []);
+  useEffect(() => { if (u && !adding) navigate('./', { replace: true }); }, []);
   return html`<div class="auth">
     <div class="auth-art" aria-hidden="true">
       <div class="auth-art-inner">
         <div class="auth-bubbles">
           ${[1, 2, 3, 4, 5].map((i) => html`<div class=${'auth-bubble b' + i}><${Creature} a=${randomAvatar(i * 7)} size=${i === 1 ? 92 : 58}/></div>`)}
         </div>
-        <h2>${tx('Posts, threads & clubs{br}for your people.', { br: html`<br/>` })}</h2>
+        <h2>${tx('Posts and threads{br}for your people.', { br: html`<br/>` })}</h2>
         <ul>
           <li><${Icon} name="feather" size=${18}/> Quick posts with polls and photos</li>
           <li><${Icon} name="threads" size=${18}/> Boards with categories, tags and up/down votes</li>
@@ -34,9 +34,9 @@ export function AuthPage({ mode }) {
       </div>
     </div>
     <div class="auth-panel">
-      <a class="auth-brand" href="#/" aria-label="Anarchytext"><${Wordmark} size=${40}/></a>
+      <a class="auth-brand" href="./" aria-label="Anarchytext"><${Wordmark} size=${40}/></a>
       ${mode === 'signup' ? html`<${SignupForm} adding=${adding}/>` : html`<${LoginForm} adding=${adding}/>`}
-      <a class="link small-text auth-skip" href="#/">${u ? 'Back to Anarchytext' : 'Browse as a guest'} →</a>
+      <a class="link small-text auth-skip" href="./">${u ? 'Back to Anarchytext' : 'Browse as a guest'} →</a>
       <div class="auth-lang"><${LanguageSelect}/></div>
     </div>
   </div>`;
@@ -58,7 +58,7 @@ function LoginForm({ adding }) {
     try {
       const u = await login(handle, password);
       toast(t('Welcome back, {name}!', { name: u.name }), { icon: 'sparkle' });
-      navigate('#/', { replace: true });
+      navigate('./', { replace: true });
     } catch (err) { setError(err.message); }
     setBusy(false);
   };
@@ -79,7 +79,7 @@ function LoginForm({ adding }) {
     <p class="muted">${adding ? 'Log in to another account on this device.' : 'Log in to keep posting.'}</p>
     ${signedIn.filter((a) => a.id !== cur?.id).length ? html`<div class="saved-accounts">
       <span class="field-label">Signed in on this device</span>
-      ${signedIn.filter((a) => a.id !== cur?.id).map((a) => html`<button type="button" class="saved-account" onClick=${() => { switchAccount(a.id); toast(t('Switched to @{handle}', { handle: a.handle }), { icon: 'userCheck' }); navigate('#/', { replace: true }); }}>
+      ${signedIn.filter((a) => a.id !== cur?.id).map((a) => html`<button type="button" class="saved-account" onClick=${() => { switchAccount(a.id); toast(t('Switched to @{handle}', { handle: a.handle }), { icon: 'userCheck' }); navigate('./', { replace: true }); }}>
         <${Avatar} user=${a} size=${36} link=${false}/><span><strong>${raw(a.name)}</strong><span class="muted">${raw('@' + a.handle)}</span></span><${Icon} name="chevronRight" size=${18}/></button>`)}
     </div>` : null}
     ${REMOTE ? html`<${Field} label="Email">
@@ -94,7 +94,7 @@ function LoginForm({ adding }) {
     </${Field}>
     ${REMOTE ? html`<button type="button" class="link-btn small-text forgot-link" onClick=${forgot}>Forgot your password?</button>` : null}
     <button class="btn btn-primary btn-lg btn-block" disabled=${busy || !handle || !password}>${busy ? 'Logging in…' : 'Log in'}</button>
-    <p class="center muted">New here? <a class="link" href=${'#/signup' + (adding ? '?add=1' : '')}>Create an account</a></p>
+    <p class="center muted">New here? <a class="link" href=${'signup' + (adding ? '?add=1' : '')}>Create an account</a></p>
     ${REMOTE ? null : html`<p class="center muted small-text">Demo mode: accounts live in this browser only, so there’s no password reset — keep your password somewhere safe.</p>`}
   </form>`;
 }
@@ -121,7 +121,7 @@ function SignupForm({ adding }) {
     try {
       const res = await signup({ name, handle: eff, password, avatar, email });
       if (res && res.needsConfirm) { setSentTo(res.email); setBusy(false); return; }
-      navigate('#/', { replace: true });
+      navigate('./', { replace: true });
       setTimeout(() => openModal(Onboarding, {}, { size: 'md', label: 'Welcome' }), 120);
     } catch (err) { setError(err.message); }
     setBusy(false);
@@ -131,7 +131,7 @@ function SignupForm({ adding }) {
       <${Mascot} size=${80}/>
       <h1>Confirm your email</h1>
       <p class="muted">${tx('We sent a link to {email}. Open it to finish creating {handle}, then log in.', { email: html`<strong>${raw(sentTo)}</strong>`, handle: html`<strong>${raw('@' + eff)}</strong>` })}</p>
-      <a class="btn btn-primary btn-lg btn-block" href="#/login">Go to log in</a>
+      <a class="btn btn-primary btn-lg btn-block" href="login">Go to log in</a>
       <p class="center muted small-text">No email? Check spam, or wait a minute and try again.</p>
     </div>`;
   }
@@ -155,7 +155,7 @@ function SignupForm({ adding }) {
       <button type="button" class="icon-btn sm" onClick=${() => setShow(!show)} aria-label=${show ? 'Hide password' : 'Show password'}><${Icon} name=${show ? 'eyeOff' : 'eye'} size=${18}/></button></div>
     </${Field}>
     <button class="btn btn-primary btn-lg btn-block" disabled=${busy || !name.trim() || !eff || !!handleErr || password.length < 6 || !emailOk}>${busy ? 'Creating…' : 'Create account'}</button>
-    <p class="center muted">Already have one? <a class="link" href=${'#/login' + (adding ? '?add=1' : '')}>Log in</a></p>
+    <p class="center muted">Already have one? <a class="link" href=${'login' + (adding ? '?add=1' : '')}>Log in</a></p>
     <p class="center muted small-text">${REMOTE ? 'By joining you agree to be kind. Posts you make are public.' : 'Demo mode: your account is stored only in this browser.'}</p>
   </form>`;
 }
@@ -173,12 +173,14 @@ function LanguageSelect() {
 export function Onboarding({ layerId }) {
   const [step, setStep] = useState(0);
   const [app, setApp] = useState(loadDeviceAppearance);
-  const [clubs] = useState(() => Object.values(state.db.clubs).sort((a, b) => memberCount(b) - memberCount(a)).slice(0, 6));
+  const [boards] = useState(() => Object.values(state.db.boards).filter((b) => b.postPolicy !== 'staff').sort((a, b) => subscriberCount(b) - subscriberCount(a)).slice(0, 6));
+  const [, redraw] = useState(0);
   const [people] = useState(() => suggestedUsers(5));
   const pick = (patch) => { const next = applyAppearance({ ...app, ...patch, customized: true }); setApp(next); saveAppearance(next); };
-  // Skip the clubs step while there are no clubs to join.
-  const steps = ['vibe', clubs.length ? 'clubs' : null, people.length ? 'people' : null].filter(Boolean);
-  const titles = { vibe: 'Pick a vibe', clubs: 'Join a club or two', people: 'Follow some people' };
+  // Skip the boards step while there are none to subscribe to.
+  const steps = ['vibe', boards.length ? 'boards' : null, people.length ? 'people' : null].filter(Boolean);
+  const titles = { vibe: 'Pick a vibe', boards: 'Pick some boards', people: 'Follow some people' };
+  const subbed = (b) => !!(me() && b.subscribers[me().id]);
   const cur = steps[step];
   const last = step >= steps.length - 1;
   return html`<div class="onboarding">
@@ -190,9 +192,9 @@ export function Onboarding({ layerId }) {
         style=${{ background: t.bg, borderColor: t.border }} onClick=${() => pick(t.dark ? { dark: id, mode: 'dark' } : { light: id, mode: 'light' })} title=${t.name}>
         <span style=${{ background: t.accent }}></span><em style=${{ color: t.text }}>${t.name}</em></button>`)}</div>
     </div>` : null}
-    ${cur === 'clubs' ? html`<div class="ob-list">${clubs.map((c) => html`<div class="ob-row">
-      <${ClubIcon} club=${c} size=${40}/><div class="ob-row-main"><strong>${raw(c.name)}</strong><span class="muted small-text">${compact(memberCount(c))} members</span></div>
-      <button class=${cx('btn btn-sm', isMember(c) ? 'btn-outline' : 'btn-primary')} onClick=${() => { try { toggleJoin(c.id); } catch (e) { errorToast(e); } }}>${isMember(c) ? 'Joined' : 'Join'}</button>
+    ${cur === 'boards' ? html`<div class="ob-list">${boards.map((b) => html`<div class="ob-row">
+      <${Pic} item=${b} size=${40}/><div class="ob-row-main"><strong>${raw(b.name)}</strong><span class="muted small-text">${raw('b/' + b.slug)} · ${t(subscriberCount(b) === 1 ? '{n} subscriber' : '{n} subscribers', { n: compact(subscriberCount(b)) })}</span></div>
+      <button class=${cx('btn btn-sm', subbed(b) ? 'btn-outline' : 'btn-primary')} onClick=${() => { try { toggleSubscribe(b.id); redraw((x) => x + 1); } catch (e) { errorToast(e); } }}>${subbed(b) ? 'Subscribed' : 'Subscribe'}</button>
     </div>`)}</div>` : null}
     ${cur === 'people' ? html`<div class="ob-list">${people.map((p) => html`<div class="ob-row">
       <${Avatar} user=${p} size=${40} link=${false}/><div class="ob-row-main"><strong>${raw(p.name)}</strong><span class="muted small-text">${raw(p.bio)}</span></div><${FollowButton} user=${p} small/>

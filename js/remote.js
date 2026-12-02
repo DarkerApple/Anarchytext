@@ -106,7 +106,7 @@ export function toUser(r, defaultPrefs) {
   return {
     id: r.id, handle: r.handle, name: r.name, bio: r.bio, location: r.location, website: r.website, pronouns: r.pronouns,
     avatar: safeAvatar(r.avatar), banner: safeBanner(r.banner), accent: r.accent, title: r.title || null,
-    featuredClub: r.featured_club, pinnedPost: r.pinned_post, unlocked: r.unlocked || {}, createdAt: ts(r.created_at),
+    pinnedPost: r.pinned_post, unlocked: r.unlocked || {}, createdAt: ts(r.created_at),
     demo: false, verified: r.role === 'owner', isAdmin: !!r.is_admin,
     role: ['owner', 'elder', 'moderator'].includes(r.role) ? r.role : null,
     bannedUntil: banTime(r.banned_until), banReason: r.ban_reason || '',
@@ -129,7 +129,7 @@ export function toPost(r, uid, myPollVote) {
   }
   return {
     id: r.id, authorId: r.author_id, text: r.text || '', media: safeMedia(r.media), poll,
-    replyTo: r.reply_to, rootId: r.root_id, quoteOf: r.quote_of, clubId: r.club_id, sensitive: !!r.sensitive, deleted: !!r.deleted,
+    replyTo: r.reply_to, rootId: r.root_id, quoteOf: r.quote_of, sensitive: !!r.sensitive, deleted: !!r.deleted,
     views: r.views || 0, createdAt: ts(r.created_at), editedAt: ts(r.edited_at),
     likes: {}, reposts: {}, baseLikes: 0, baseReposts: 0,
   };
@@ -158,7 +158,7 @@ export function toNotif(r) {
   return { id: r.id, to: r.recipient, from: r.actor, type: r.type, kind: r.kind, target: r.target, extra: r.extra, read: r.read, at: ts(r.created_at) };
 }
 
-// Board/club pictures: a preset key, or an image from our own storage bucket.
+// Board pictures: a preset key, or an image from our own storage bucket.
 export function safeImage(v) {
   if (typeof v !== 'string') return null;
   if (/^preset:[a-z0-9-]{1,30}$/.test(v)) return v;
@@ -174,15 +174,11 @@ function toBoard(r) {
   };
 }
 
-function toClub(r) {
-  return { id: r.id, slug: r.slug, name: r.name, description: r.description, icon: r.icon, color: r.color, image: safeImage(r.image), rules: r.rules, ownerId: r.owner_id, createdAt: ts(r.created_at), members: {} };
-}
-
 // Your own vote on every thread and comment, so threads and comments that
 // load later (a board, a thread's comments) still show how you voted.
 export const myVotes = { thread: new Map(), comment: new Map() };
 
-// The first load is everything small (people, boards, posts, clubs) plus
+// The first load is everything small (people, boards, posts) plus
 // threads from the last few weeks, your own threads and comments, and
 // whatever your bookmarks and notifications point at. A board's older threads,
 // a thread's comments and someone's thread history load when opened
@@ -204,7 +200,7 @@ export async function loadEverything(uid, defaultPrefs) {
   const q = (t) => () => sb.from(t).select('*');
   const mine = (t, col = 'user_id') => (uid ? fetchAll(() => sb.from(t).select('*').eq(col, uid)) : Promise.resolve([]));
   const since = new Date(Date.now() - RECENT_DAYS * 864e5).toISOString();
-  const [profiles, follows, posts, likes, reposts, boards, categories, subs, recent, myThreads, myComments, clubs, members, settings, notifs, pollVotes, threadVotes, commentVotes] = await Promise.all([
+  const [profiles, follows, posts, likes, reposts, boards, categories, subs, recent, myThreads, myComments, settings, notifs, pollVotes, threadVotes, commentVotes] = await Promise.all([
     fetchAll(q('profiles')),
     fetchAll(q('follows')),
     fetchAll(() => sb.from('posts').select('*').order('created_at', { ascending: false })),
@@ -216,8 +212,6 @@ export async function loadEverything(uid, defaultPrefs) {
     sb.from('threads').select('*').gte('created_at', since).order('created_at', { ascending: false }).limit(RECENT_LIMIT).then(check),
     mine('threads', 'author_id'),
     mine('comments', 'author_id'),
-    fetchAll(q('clubs')),
-    fetchAll(q('club_members')),
     mine('user_settings'),
     uid ? fetchAll(() => sb.from('notifications').select('*').eq('recipient', uid).order('created_at', { ascending: false }).limit(300)) : Promise.resolve([]),
     mine('poll_votes'),
@@ -235,7 +229,7 @@ export async function loadEverything(uid, defaultPrefs) {
   const threads = [...recent, ...myThreads, ...moreThreads];
   const comments = [...myComments, ...moreComments];
 
-  const db = { remote: true, users: {}, posts: {}, boards: {}, threads: {}, comments: {}, clubs: {}, notifications: [], demoQueue: [] };
+  const db = { remote: true, users: {}, posts: {}, boards: {}, threads: {}, comments: {}, notifications: [], demoQueue: [] };
   for (const r of profiles) db.users[r.id] = toUser(r, defaultPrefs);
   for (const f of follows) if (db.users[f.follower_id]) db.users[f.follower_id].following[f.followee_id] = ts(f.created_at);
 
@@ -257,8 +251,6 @@ export async function loadEverything(uid, defaultPrefs) {
   myVotes.thread = tv;
   myVotes.comment = cv;
 
-  for (const r of clubs) db.clubs[r.id] = toClub(r);
-  for (const m of members) if (db.clubs[m.club_id]) db.clubs[m.club_id].members[m.user_id] = ts(m.joined_at);
 
   db.notifications = notifs.map(toNotif);
 
@@ -300,6 +292,31 @@ export async function searchThreads(term) {
   return check(await sb.from('threads').select('*').or(`title.ilike.*${clean}*,body.ilike.*${clean}*`).order('created_at', { ascending: false }).limit(100));
 }
 
+// --------------------------------------------------------- link previews ---
+// Title / text / picture of a web page linked in a post. Cached in the
+// link_previews table (anyone can read); a page nobody has linked before is
+// fetched by the `link-preview` Edge Function, for signed-in people only.
+const previews = new Map();
+export function normalizeLink(url) {
+  try { const u = new URL(url); u.hash = ''; return u.href; } catch { return null; }
+}
+export function linkPreview(raw) {
+  const url = normalizeLink(raw);
+  if (!url || !/^https?:/.test(url)) return Promise.resolve(null);
+  if (!previews.has(url)) {
+    previews.set(url, (async () => {
+      const { data: cached } = await sb.from('link_previews').select('*').eq('url', url).maybeSingle();
+      if (cached && Date.now() - Date.parse(cached.fetched_at) < 7 * 864e5) return cached;
+      const { data: session } = await sb.auth.getSession();
+      if (!session?.session) return cached || null;
+      const { data, error } = await sb.functions.invoke('link-preview', { body: { url } });
+      return error ? cached || null : data;
+    })().then((r) => (r && r.ok ? { url, title: r.title || '', description: r.description || '', site: r.site_name || '', image: safeMediaItem(r.image) } : null))
+      .catch(() => null));
+  }
+  return previews.get(url);
+}
+
 // ---------------------------------------------------------------- writes ---
 const run = async (p) => check(await p);
 
@@ -333,7 +350,7 @@ export function saveSettings(uid, patch) {
   return W.upsert('user_settings', row, 'user_id');
 }
 
-const PROFILE_COLS = { name: 'name', bio: 'bio', location: 'location', website: 'website', pronouns: 'pronouns', avatar: 'avatar', banner: 'banner', accent: 'accent', title: 'title', featuredClub: 'featured_club', pinnedPost: 'pinned_post', unlocked: 'unlocked', handle: 'handle' };
+const PROFILE_COLS = { name: 'name', bio: 'bio', location: 'location', website: 'website', pronouns: 'pronouns', avatar: 'avatar', banner: 'banner', accent: 'accent', title: 'title', pinnedPost: 'pinned_post', unlocked: 'unlocked', handle: 'handle' };
 export function saveProfile(uid, patch) {
   const row = {};
   for (const [k, col] of Object.entries(PROFILE_COLS)) if (k in patch) row[col] = patch[k] === undefined ? null : patch[k];
@@ -366,7 +383,8 @@ export function removeImages(items) {
 }
 
 // ------------------------------------------------------------------ auth ---
-export const siteUrl = () => location.origin + location.pathname;
+// Where email links send people back to: the app's front page.
+export const siteUrl = () => new URL('./', document.baseURI).href;
 
 export async function currentUser() {
   const { data } = await sb.auth.getSession();

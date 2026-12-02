@@ -115,11 +115,11 @@ export function WritePage({ slug, no }) {
     return () => document.removeEventListener('click', close);
   }, [emoji]);
 
-  if (!u) return html`<div><${PageHeader} title="Write thread" backTo="#/threads"/><${Empty} title="Log in to write threads" action=${html`<a class="btn btn-primary" href="#/login">Log in</a>`}/></div>`;
-  if (editing && (!thread || thread.authorId !== u.id)) return html`<div><${PageHeader} title="Edit thread" backTo="#/threads"/><${Empty} mood="sad" title="You can’t edit this thread"/></div>`;
-  if (!board) return html`<div><${PageHeader} title="Write thread" backTo=${initialBoard ? '#/b/' + initialBoard.slug : '#/threads'}/><${Empty} title="No boards you can post in yet"
+  if (!u) return html`<div><${PageHeader} title="Write thread" backTo="threads"/><${Empty} title="Log in to write threads" action=${html`<a class="btn btn-primary" href="login">Log in</a>`}/></div>`;
+  if (editing && (!thread || thread.authorId !== u.id)) return html`<div><${PageHeader} title="Edit thread" backTo="threads"/><${Empty} mood="sad" title="You can’t edit this thread"/></div>`;
+  if (!board) return html`<div><${PageHeader} title="Write thread" backTo=${initialBoard ? 'b/' + initialBoard.slug : 'threads'}/><${Empty} title="No boards you can post in yet"
     body=${initialBoard ? 'Only this board’s managers can start threads here. You can still comment.' : 'Start your own board, then write the first thread.'}
-    action=${html`<a class="btn btn-primary" href="#/boards/new">Create a board</a>`}/></div>`;
+    action=${html`<a class="btn btn-primary" href="boards/new">Create a board</a>`}/></div>`;
 
   const cat = board.categories.find((c) => c.id === catId) || null;
   const isNsfwCat = cat?.name === 'NSFW';
@@ -161,12 +161,12 @@ export function WritePage({ slug, no }) {
       if (editing) {
         updateThread(thread.id, { title, body, tags, categoryId: cat.id, nsfw: nsfw || isNsfwCat, media });
         toast('Thread updated', { icon: 'check' });
-        navigate(`#/b/${board.slug}/${thread.no}`, { replace: true });
+        navigate(`b/${board.slug}/${thread.no}`, { replace: true });
       } else {
         const t = await createThread({ boardId: board.id, title, body, media, categoryId: cat.id, tags, nsfw: nsfw || isNsfwCat });
         try { localStorage.removeItem(draftKey); } catch { /* ignore */ }
         toast('Thread posted', { icon: 'check' });
-        navigate(`#/b/${board.slug}/${t.no}`, { replace: true });
+        navigate(`b/${board.slug}/${t.no}`, { replace: true });
       }
     } catch (err) {
       errorToast(err);
@@ -176,7 +176,7 @@ export function WritePage({ slug, no }) {
   };
 
   return html`<form class="write-page" onSubmit=${submit} style=${{ '--board': board.color }}>
-    <${PageHeader} title=${editing ? 'Edit thread' : 'Write a thread'} sub=${raw(board.name)} backTo=${'#/b/' + board.slug}
+    <${PageHeader} title=${editing ? 'Edit thread' : 'Write a thread'} sub=${raw(board.name)} backTo=${'b/' + board.slug}
       actions=${html`<button class="btn btn-primary btn-sm" type="submit" disabled=${busy}>${busy ? 'Saving…' : editing ? 'Save' : 'Post'}</button>`}/>
     <div class="write-body">
       ${!editing ? html`<div class="field"><span class="field-label">Board</span>
@@ -236,7 +236,7 @@ export function WritePage({ slug, no }) {
       </div>
 
       <div class="write-foot">
-        <button type="button" class="btn btn-ghost" onClick=${() => back('#/b/' + board.slug)}>Cancel</button>
+        <button type="button" class="btn btn-ghost" onClick=${() => back('b/' + board.slug)}>Cancel</button>
         <button type="submit" class="btn btn-primary btn-lg" disabled=${busy}>${busy ? 'Saving…' : editing ? 'Save changes' : 'Post thread'}</button>
       </div>
       ${draftKey && (title || body) ? html`<p class="muted small-text center">Draft saved on this device.</p>` : null}

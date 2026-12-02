@@ -9,6 +9,7 @@ import {
   VIEW_OPTIONS, ThreadCompact,
 } from '../components/ThreadBits.js';
 import { CategoryChip } from '../components/common.js';
+import { LinkCard, firstLink } from '../components/LinkCard.js';
 import { usePageRefresh } from '../components/PullToRefresh.js';
 import { useRoute, setQuery, navigate } from '../router.js';
 import {
@@ -16,7 +17,7 @@ import {
   subscriberCount, toggleSubscribe, markViewed, prefs, toggleNotice, deleteThread, isHiddenFor, mediaSrc, isBoardManager,
   canModerate, saveAppearance, useEnsure, isLoaded, boardThreadCount, commit,
 } from '../store.js';
-import { toast, confirmDialog, errorToast, openMenu, openLightbox } from '../ui.js';
+import { toast, confirmDialog, errorToast, openMenu, openLightbox, shareLink } from '../ui.js';
 import { compact, copyText, siteUrl, fullDate, DAY, monthYear } from '../utils.js';
 import { loadDeviceAppearance, applyAppearance } from '../themes.js';
 import { useTitle } from './util.js';
@@ -87,7 +88,7 @@ function ViewToggle({ view, setView }) {
 }
 
 const writeEmpty = (title, body) => html`<${Empty} title=${title} body=${body || 'Start one and get the conversation going.'}
-  action=${html`<button class="btn btn-primary" onClick=${() => withAuth(() => navigate('#/write'), 'write threads')}>Write a thread</button>`}/>`;
+  action=${html`<button class="btn btn-primary" onClick=${() => withAuth(() => navigate('write'), 'write threads')}>Write a thread</button>`}/>`;
 
 // ------------------------------------------------------------ hub feeds ---
 export function ThreadsHub() {
@@ -144,7 +145,7 @@ const DIR_STEP = 30;
 function BoardRow({ b, rank }) {
   const u = me();
   const subbed = !!(u && b.subscribers[u.id]);
-  return html`<a class="board-row" href=${'#/b/' + b.slug}>
+  return html`<a class="board-row" href=${'b/' + b.slug}>
     ${rank ? html`<span class="board-rank">${rank}</span>` : null}
     <${Pic} item=${b} size=${40}/>
     <span class="board-row-main">
@@ -181,13 +182,13 @@ function BoardDirectory() {
       <label class="board-dir-search">
         <${Icon} name="search" size=${18}/>
         <input class="input" type="search" value=${q} placeholder="Search boards" aria-label="Search boards"
-          onInput=${(e) => setQ(e.currentTarget.value)} onKeyDown=${(e) => { if (e.key === 'Enter' && list[0]) navigate('#/b/' + list[0].slug); }}/>
+          onInput=${(e) => setQ(e.currentTarget.value)} onKeyDown=${(e) => { if (e.key === 'Enter' && list[0]) navigate('b/' + list[0].slug); }}/>
       </label>
-      <button class="btn btn-soft btn-sm" onClick=${() => withAuth(() => navigate('#/boards/new'), 'create boards')}><${Icon} name="plus" size=${16}/><span class="hide-xs">New board</span></button>
+      <button class="btn btn-soft btn-sm" onClick=${() => withAuth(() => navigate('boards/new'), 'create boards')}><${Icon} name="plus" size=${16}/><span class="hide-xs">New board</span></button>
     </div>
     ${!term && mine.length ? html`<section class="board-dir-mine">
       <h2 class="section-title">Your boards <span class="muted small-text">${mine.length}</span></h2>
-      <div class="chip-row h-scroll">${mine.map((b) => html`<a class="board-chip" href=${'#/b/' + b.slug} style=${{ '--board': b.color }}><${Pic} item=${b} size=${22}/>${raw(b.name)}</a>`)}</div>
+      <div class="chip-row h-scroll">${mine.map((b) => html`<a class="board-chip" href=${'b/' + b.slug} style=${{ '--board': b.color }}><${Pic} item=${b} size=${22}/>${raw(b.name)}</a>`)}</div>
     </section>` : null}
     <div class="board-dir-head">
       <h2 class="section-title">${term ? tt('Boards matching “{q}”', { q: q.trim() }) : 'All boards'} <span class="muted small-text">${compact(list.length)}</span></h2>
@@ -198,7 +199,7 @@ function BoardDirectory() {
     </div>
     ${list.length ? html`<div class="board-list">${list.slice(0, limit).map((b, i) => html`<${BoardRow} key=${b.id} b=${b} rank=${!term && sort === 'popular' ? i + 1 : 0}/>`)}</div>`
       : html`<${Empty} title=${tt('No boards match “{q}”', { q: q.trim() })} body="Check the spelling, or start it yourself."
-          action=${html`<button class="btn btn-primary" onClick=${() => withAuth(() => navigate('#/boards/new'), 'create boards')}>Create a board</button>`}/>`}
+          action=${html`<button class="btn btn-primary" onClick=${() => withAuth(() => navigate('boards/new'), 'create boards')}>Create a board</button>`}/>`}
     ${list.length > limit ? html`<div class="center pad"><button class="btn btn-outline" onClick=${() => setLimit((l) => l + DIR_STEP * 2)}>
       ${tt('Show more boards ({n} left)', { n: list.length - limit })}</button></div>` : null}
   </div>`;
@@ -229,7 +230,8 @@ export function BoardHero({ b }) {
         <span class="muted">${raw('b/' + b.slug)}</span>
       </div>
       <div class="rboard-actions">
-        ${isBoardManager(b) ? html`<a class="icon-btn outlined sm" href=${`#/b/${b.slug}/manage`} aria-label="Manage board" title="Manage board"><${Icon} name="settings" size=${16}/></a>` : null}
+        <button class="icon-btn outlined sm" aria-label="Share board" title="Share board" onClick=${() => shareLink('b/' + b.slug, { title: `${b.name} (b/${b.slug})`, text: b.description || '' })}><${Icon} name="share" size=${16}/></button>
+        ${isBoardManager(b) ? html`<a class="icon-btn outlined sm" href=${`b/${b.slug}/manage`} aria-label="Manage board" title="Manage board"><${Icon} name="settings" size=${16}/></a>` : null}
         <button class=${cx('btn btn-sm', subbed ? 'btn-outline' : 'btn-primary')} onClick=${() => subscribeToggle(b)}>${subbed ? 'Subscribed' : 'Subscribe'}</button>
       </div>
     </div>
@@ -237,7 +239,7 @@ export function BoardHero({ b }) {
     <div class="rboard-meta">
       <span><strong>${compact(subscriberCount(b))}</strong> ${subscriberCount(b) === 1 ? 'subscriber' : 'subscribers'}</span>
       <span><strong>${compact(boardThreadCount(b))}</strong> ${boardThreadCount(b) === 1 ? 'thread' : 'threads'}</span>
-      <span><${Icon} name="crown" size=${13}/> ${owner ? html`<a href=${'#/u/' + owner.handle}>${raw(owner.name)}</a>` : 'Official'}</span>
+      <span><${Icon} name="crown" size=${13}/> ${owner ? html`<a href=${'u/' + owner.handle}>${raw(owner.name)}</a>` : 'Official'}</span>
       ${b.createdAt ? html`<span><${Icon} name="calendar" size=${13}/> ${tt('Since {date}', { date: monthYear(b.createdAt) })}</span>` : null}
       ${b.postPolicy === 'managers' ? html`<span><${Icon} name="shield" size=${13}/> Managers post</span>` : null}
       ${b.postPolicy === 'staff' ? html`<span><${Icon} name="shield" size=${13}/> Admin team posts</span>` : null}
@@ -257,7 +259,7 @@ export function BoardPage({ slug }) {
   useTitle(b ? b.name : 'Board');
   usePageRefresh(() => null);
   useEffect(() => { setQ(route.query.q || ''); }, [route.query.q]);
-  if (!b) return html`<div><${PageHeader} title="Board" backTo="#/threads"/><${Empty} mood="sad" title="Board not found" body="It may have been deleted or renamed." action=${html`<a class="btn btn-primary" href="#/threads?tab=boards">All boards</a>`}/></div>`;
+  if (!b) return html`<div><${PageHeader} title="Board" backTo="threads"/><${Empty} mood="sad" title="Board not found" body="It may have been deleted or renamed." action=${html`<a class="btn btn-primary" href="threads?tab=boards">All boards</a>`}/></div>`;
 
   const { sort, range } = readSort(route.query);
   const cat = route.query.cat || '';
@@ -284,7 +286,7 @@ export function BoardPage({ slug }) {
   const pages = Math.max(1, Math.ceil(rest.length / per));
 
   return html`<div class="board-page" style=${{ '--board': b.color }}>
-    <${PageHeader} title=${raw(b.name)} backTo="#/threads"
+    <${PageHeader} title=${raw(b.name)} backTo="threads"
       actions=${html`<button class=${cx('icon-btn', searchOpen && 'on')} onClick=${() => setSearchOpen(!searchOpen)} aria-label="Search this board"><${Icon} name="search"/></button>`}/>
     <${BoardHero} b=${b}/>
     ${searchOpen ? html`<form class="board-search" onSubmit=${runSearch}>
@@ -329,10 +331,10 @@ export function ThreadPage({ slug, no }) {
   useEffect(() => {
     if (t && commentsReady && route.query.to === 'comments') requestAnimationFrame(() => document.getElementById('comments')?.scrollIntoView({ block: 'start' }));
   }, [t?.id, commentsReady]);
-  if (b && !t && !boardReady) return html`<div><${PageHeader} title=${raw(b.name)} backTo=${'#/b/' + b.slug}/><div class="center pad-lg"><${Spinner}/></div></div>`;
+  if (b && !t && !boardReady) return html`<div><${PageHeader} title=${raw(b.name)} backTo=${'b/' + b.slug}/><div class="center pad-lg"><${Spinner}/></div></div>`;
   if (!b || !t) {
-    return html`<div><${PageHeader} title=${b ? raw(b.name) : 'Thread'} backTo=${b ? '#/b/' + b.slug : '#/threads'}/>
-      <${Empty} mood="sad" title="Thread not found" body="It may have been deleted." action=${html`<a class="btn btn-primary" href=${b ? '#/b/' + b.slug : '#/threads'}>Back to board</a>`}/></div>`;
+    return html`<div><${PageHeader} title=${b ? raw(b.name) : 'Thread'} backTo=${b ? 'b/' + b.slug : 'threads'}/>
+      <${Empty} mood="sad" title="Thread not found" body="It may have been deleted." action=${html`<a class="btn btn-primary" href=${b ? 'b/' + b.slug : 'threads'}>Back to board</a>`}/></div>`;
   }
   const a = getUser(t.authorId);
   const cat = categoryOf(b, t.categoryId);
@@ -346,27 +348,29 @@ export function ThreadPage({ slug, no }) {
   const around = all.slice(Math.max(0, idx - 2), Math.max(0, idx - 2) + 6);
 
   const share = async () => { if (await copyText(siteUrl(threadHref(t)))) toast('Link copied', { icon: 'link' }); };
+  const shareOut = () => shareLink(threadHref(t), { title: t.nsfw ? 'b/' + b.slug : t.title, text: t.nsfw ? '' : t.body.slice(0, 120) });
   const more = (e) => {
     const items = [];
-    if (mine) items.push({ label: 'Edit thread', icon: 'edit', onClick: () => navigate(`#/b/${b.slug}/${t.no}/edit`) });
+    if (mine) items.push({ label: 'Edit thread', icon: 'edit', onClick: () => navigate(`b/${b.slug}/${t.no}/edit`) });
     if (manager) items.push({ label: t.notice ? 'Unpin' : 'Pin to the top of the board', icon: 'pin', onClick: () => { const on = toggleNotice(t.id); toast(on ? 'Pinned to the board' : 'Unpinned', { icon: 'pin' }); } });
     items.push({ label: 'Copy link', icon: 'link', onClick: share });
+    if (navigator.share) items.push({ label: 'Share via…', icon: 'share', onClick: shareOut });
     if (mine || manager || canModerate(a)) items.push({ label: mine || manager ? 'Delete thread' : 'Delete thread (admin team)', icon: 'trash', danger: true, onClick: async () => {
       if (await confirmDialog({ title: 'Delete this thread?', body: 'The thread and all of its comments will be removed.', confirm: 'Delete', danger: true })) {
-        try { deleteThread(t.id); toast('Thread deleted', { icon: 'trash' }); navigate('#/b/' + b.slug, { replace: true }); } catch (err) { errorToast(err); }
+        try { deleteThread(t.id); toast('Thread deleted', { icon: 'trash' }); navigate('b/' + b.slug, { replace: true }); } catch (err) { errorToast(err); }
       }
     } });
     openMenu(e.currentTarget, items);
   };
 
   return html`<div class="thread-page" style=${{ '--board': b.color }}>
-    <${PageHeader} title=${raw(b.name)} backTo=${'#/b/' + b.slug}
+    <${PageHeader} title=${raw(b.name)} backTo=${'b/' + b.slug}
       actions=${html`<button class="icon-btn" onClick=${more} aria-label="Thread options"><${Icon} name="more"/></button>`}/>
     <article class="rthread">
       <div class="rthread-head">
         <${Avatar} user=${a} size=${36}/>
         <div class="rthread-src">
-          <div class="rthread-author"><a href=${'#/u/' + (a?.handle || '')}>${raw(a?.name || '?')}</a><${RoleBadge} user=${a} compact/></div>
+          <div class="rthread-author"><a href=${'u/' + (a?.handle || '')}>${raw(a?.name || '?')}</a><${RoleBadge} user=${a} compact/></div>
           <div class="muted"><span title=${fullDate(t.createdAt)}><${Time} ts=${t.createdAt}/></span>${t.editedAt ? html`<span> · edited</span>` : null}
             <span> · </span><span class="rthread-views"><${Icon} name="eye" size=${12}/> ${compact(t.views || 0)}</span></div>
         </div>
@@ -383,19 +387,19 @@ export function ThreadPage({ slug, no }) {
         <strong>This thread is marked NSFW</strong>
         <p>It may contain content that isn’t suitable for everyone.</p>
         <div class="row-gap"><button class="btn btn-primary btn-sm" onClick=${() => setReveal(true)}>Show anyway</button>
-        <a class="btn btn-outline btn-sm" href="#/settings/content">Content settings</a></div>
+        <a class="btn btn-outline btn-sm" href="settings/content">Content settings</a></div>
       </div>` : html`
         <${RichText} text=${t.body} class="thread-body"/>
         ${t.media?.length ? html`<div class="thread-media">${t.media.map((id, i) => {
           const m = mediaSrc(id);
           return m ? html`<button class="thread-img" onClick=${() => openLightbox(t.media.map(mediaSrc).filter(Boolean), i)} aria-label="Open image"><img src=${m.src} alt="" loading="lazy"/></button>` : null;
-        })}</div>` : null}`}
-      ${t.tags.length ? html`<div class="thread-tags">${t.tags.map((x) => html`<a class="tag-chip link" href=${`#/b/${b.slug}?q=${encodeURIComponent(x)}&field=tag`}>${raw('#' + x)}</a>`)}</div>` : null}
+        })}</div>` : html`<${LinkCard} url=${firstLink(t.body)}/>`}`}
+      ${t.tags.length ? html`<div class="thread-tags">${t.tags.map((x) => html`<a class="tag-chip link" href=${`b/${b.slug}?q=${encodeURIComponent(x)}&field=tag`}>${raw('#' + x)}</a>`)}</div>` : null}
       <${ThreadActions} t=${t} comments=${false}/>
     </article>
     ${commentsReady ? html`<${CommentSection} thread=${t} board=${b}/>` : html`<div class="center pad-lg"><${Spinner}/></div>`}
     ${around.length > 1 ? html`<section class="section more-in">
-      <div class="section-head"><h2 class="section-title">${tt('More in {name}', { name: 'b/' + b.slug })}</h2><a class="link small-text" href=${'#/b/' + b.slug}>View board</a></div>
+      <div class="section-head"><h2 class="section-title">${tt('More in {name}', { name: 'b/' + b.slug })}</h2><a class="link small-text" href=${'b/' + b.slug}>View board</a></div>
       <div class="tcards compact">${around.map((x) => html`<${ThreadCompact} key=${x.id} t=${x} current=${x.id === t.id}/>`)}</div>
     </section>` : null}
   </div>`;

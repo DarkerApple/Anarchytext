@@ -1,7 +1,7 @@
 import { html, raw, t } from '../lib.js';
 import { Icon } from '../icons.js';
 import {
-  PageHeader, Tabs, Empty, Avatar, Banner, RichText, TitlePill, Verified, FollowButton, InfiniteList, UserRow, cx, ClubIcon, Pic,
+  PageHeader, Tabs, Empty, Avatar, Banner, RichText, TitlePill, Verified, FollowButton, InfiniteList, UserRow, cx, Pic,
   RoleBadge, banLabel,
 } from '../components/common.js';
 import { moderationItems } from '../components/Moderation.js';
@@ -11,10 +11,10 @@ import { ProfileEditor } from '../components/ProfileEditor.js';
 import { usePageRefresh } from '../components/PullToRefresh.js';
 import { useRoute, setQuery, navigate } from '../router.js';
 import {
-  state, me, userByHandle, profileItems, displayTitle, followerCount, followingCount, isFollowing, userClubs,
+  state, me, userByHandle, profileItems, displayTitle, followerCount, followingCount, isFollowing,
   toggleMute, toggleBlock, getPost, mediaSrc, followersOf, isHiddenFor, prefs, isStaff, isBanned, useEnsure,
 } from '../store.js';
-import { openModal, openMenu, toast, confirmDialog } from '../ui.js';
+import { openModal, openMenu, toast, confirmDialog, shareLink } from '../ui.js';
 import { compact, monthYear, safeUrl, prettyUrl, copyText, siteUrl } from '../utils.js';
 import { themeVars, resolveTheme, loadDeviceAppearance } from '../themes.js';
 import { useTitle } from './util.js';
@@ -40,15 +40,13 @@ export function ProfilePage({ handle }) {
   const items = user && tab !== 'threads' ? profileItems(user.id, tab) : [];
 
   if (!user) {
-    return html`<div><${PageHeader} title="Profile" backTo="#/"/>
-      <${Empty} mood="sad" title="This account doesn’t exist" body="Try searching for another." action=${html`<a class="btn btn-primary" href="#/explore">Search</a>`}/></div>`;
+    return html`<div><${PageHeader} title="Profile" backTo="./"/>
+      <${Empty} mood="sad" title="This account doesn’t exist" body="Try searching for another." action=${html`<a class="btn btn-primary" href="explore">Search</a>`}/></div>`;
   }
   const mine = u && u.id === user.id;
   const blockedByMe = u && u.blocked.includes(user.id);
   const mutedByMe = u && u.muted.includes(user.id);
   const title = displayTitle(user);
-  const clubs = userClubs(user.id);
-  const featured = clubs.find((c) => c.id === user.featuredClub);
   const followsYou = u && !mine && isFollowing(user.id, u.id);
   const postCount = Object.values(state.db.posts).filter((p) => p.authorId === user.id && !p.deleted).length;
   const threads = Object.values(state.db.threads).filter((t) => t.authorId === user.id && !(prefs().nsfw === 'hide' && t.nsfw)).sort((a, b) => b.createdAt - a.createdAt);
@@ -56,7 +54,8 @@ export function ProfilePage({ handle }) {
 
   const more = (e) => {
     const items = [
-      { label: 'Copy profile link', icon: 'link', onClick: async () => { if (await copyText(siteUrl('#/u/' + user.handle))) toast('Link copied', { icon: 'link' }); } },
+      { label: 'Copy profile link', icon: 'link', onClick: async () => { if (await copyText(siteUrl('u/' + user.handle))) toast('Link copied', { icon: 'link' }); } },
+      navigator.share ? { label: 'Share profile…', icon: 'share', onClick: () => shareLink('u/' + user.handle, { title: `${user.name} (@${user.handle})`, text: user.bio || '' }) } : null,
     ];
     if (u && !mine) {
       const hv = { handle: user.handle };
@@ -68,13 +67,13 @@ export function ProfilePage({ handle }) {
         }
       } });
     }
-    openMenu(e.currentTarget, items);
+    openMenu(e.currentTarget, items.filter(Boolean));
   };
 
   const mediaItems = tab === 'media' ? items.flatMap((it) => (getPost(it.postId)?.media || []).map((m) => ({ m, postId: it.postId }))) : [];
 
   return html`<div class="profile-page" style=${accentStyle(user.accent)}>
-    <${PageHeader} title=${raw(user.name)} sub=${t(postCount === 1 ? '{n} post' : '{n} posts', { n: compact(postCount) })} backTo="#/"/>
+    <${PageHeader} title=${raw(user.name)} sub=${t(postCount === 1 ? '{n} post' : '{n} posts', { n: compact(postCount) })} backTo="./"/>
     <section class="profile-head">
       <${Banner} user=${user} class="profile-banner"/>
       <div class="profile-top">
@@ -89,10 +88,9 @@ export function ProfilePage({ handle }) {
         <h2 class="profile-name">${raw(user.name)}${user.verified ? html`<${Verified}/>` : null}</h2>
         <div class="profile-handle">${raw('@' + user.handle)}${followsYou ? html`<span class="follows-you">Follows you</span>` : null}${mutedByMe ? html`<span class="follows-you">Muted</span>` : null}</div>
         ${(mine || isStaff()) && isBanned(user) ? html`<div class="ban-note"><${Icon} name="ban" size=${15}/> ${banLabel(user)}${user.banReason ? html` · ${raw(user.banReason)}` : null}</div>` : null}
-        ${title || featured || user.role ? html`<div class="profile-badges">
+        ${title || user.role ? html`<div class="profile-badges">
           <${RoleBadge} user=${user}/>
           ${title ? html`<${TitlePill} title=${title}/>` : null}
-          ${featured ? html`<a class="club-badge" href=${'#/c/' + featured.slug} style=${{ '--club': featured.color }}><${Pic} item=${featured} size=${18}/>${raw(featured.name)}</a>` : null}
         </div>` : null}
         ${user.bio ? html`<${RichText} text=${user.bio} class="profile-bio"/>` : mine ? html`<button class="link-btn muted" onClick=${() => openModal(ProfileEditor, {}, { size: 'lg', full: true, label: 'Edit profile' })}>+ Add a bio</button>` : null}
         <div class="profile-meta">
@@ -102,16 +100,15 @@ export function ProfilePage({ handle }) {
           <span><${Icon} name="calendar" size=${16}/> ${t('Joined {date}', { date: monthYear(user.createdAt) })}</span>
         </div>
         <div class="profile-follow">
-          <a href=${'#/u/' + user.handle + '/following'}><strong>${compact(followingCount(user.id))}</strong> Following</a>
-          <a href=${'#/u/' + user.handle + '/followers'}><strong>${compact(followerCount(user.id))}</strong> Followers</a>
+          <a href=${'u/' + user.handle + '/following'}><strong>${compact(followingCount(user.id))}</strong> Following</a>
+          <a href=${'u/' + user.handle + '/followers'}><strong>${compact(followerCount(user.id))}</strong> Followers</a>
         </div>
-        ${clubs.length ? html`<div class="profile-clubs h-scroll">${clubs.map((c) => html`<a class="club-badge" href=${'#/c/' + c.slug} style=${{ '--club': c.color }}><${Pic} item=${c} size=${18}/>${raw(c.name)}</a>`)}</div>` : null}
       </div>
     </section>
     <${Tabs} tabs=${TABS} active=${tab} onChange=${(t) => setQuery({ tab: t === 'posts' ? '' : t })} sticky/>
     ${blockedByMe ? html`<${Empty} title=${t('You blocked @{handle}', { handle: user.handle })} body="Unblock them to see their posts." action=${html`<button class="btn btn-outline" onClick=${() => toggleBlock(user.id)}>Unblock</button>`}/>`
-      : tab === 'threads' ? (threads.length ? html`<div class="tcards">${threads.map((t) => html`<${ThreadCard} key=${t.id} t=${t} showBoard/>`)}</div>` : html`<${Empty} title="No threads yet" body=${mine ? 'Start one in any board.' : t('@{handle} hasn’t started any threads.', { handle: user.handle })} action=${mine ? html`<a class="btn btn-primary" href="#/write">Write a thread</a>` : null}/>`)
-      : tab === 'media' ? (mediaItems.length ? html`<div class="media-wall">${mediaItems.map((x) => { const m = mediaSrc(x.m); return m ? html`<a class="media-tile" href=${'#/post/' + x.postId}><img src=${m.src} alt="" loading="lazy"/></a>` : null; })}</div>` : html`<${Empty} title="No media yet"/>`)
+      : tab === 'threads' ? (threads.length ? html`<div class="tcards">${threads.map((t) => html`<${ThreadCard} key=${t.id} t=${t} showBoard/>`)}</div>` : html`<${Empty} title="No threads yet" body=${mine ? 'Start one in any board.' : t('@{handle} hasn’t started any threads.', { handle: user.handle })} action=${mine ? html`<a class="btn btn-primary" href="write">Write a thread</a>` : null}/>`)
+      : tab === 'media' ? (mediaItems.length ? html`<div class="media-wall">${mediaItems.map((x) => { const m = mediaSrc(x.m); return m ? html`<a class="media-tile" href=${'post/' + x.postId}><img src=${m.src} alt="" loading="lazy"/></a>` : null; })}</div>` : html`<${Empty} title="No media yet"/>`)
       : html`<${InfiniteList} items=${items} cacheKey=${'profile-' + user.id + tab}
           render=${(it) => html`<${PostCard} key=${it.key} postId=${it.postId} repostBy=${it.repostBy} pinned=${it.pinned} showMuted=${getPost(it.postId)?.authorId === user.id}/>`}
           empty=${html`<${Empty} title=${tab === 'likes' ? 'No likes yet' : tab === 'replies' ? 'No replies yet' : 'No posts yet'}
@@ -122,14 +119,14 @@ export function ProfilePage({ handle }) {
 export function FollowListPage({ handle, which }) {
   const user = userByHandle(handle);
   useTitle(user ? `${t(which === 'followers' ? 'Followers' : 'Following')} · @${user.handle}` : 'People');
-  if (!user) return html`<div><${PageHeader} title="People" backTo="#/"/><${Empty} mood="sad" title="This account doesn’t exist"/></div>`;
+  if (!user) return html`<div><${PageHeader} title="People" backTo="./"/><${Empty} mood="sad" title="This account doesn’t exist"/></div>`;
   const ids = which === 'followers' ? followersOf(user.id) : Object.keys(user.following || {});
   const people = ids.map((id) => state.db.users[id]).filter(Boolean).sort((a, b) => followerCount(b.id) - followerCount(a.id));
   const extra = which === 'followers' ? (user.baseFollowers || 0) : 0;
   return html`<div>
-    <${PageHeader} title=${raw(user.name)} sub=${raw('@' + user.handle)} backTo=${'#/u/' + user.handle}>
+    <${PageHeader} title=${raw(user.name)} sub=${raw('@' + user.handle)} backTo=${'u/' + user.handle}>
       <${Tabs} tabs=${[{ id: 'followers', label: 'Followers' }, { id: 'following', label: 'Following' }]} active=${which}
-        onChange=${(t) => navigate(`#/u/${user.handle}/${t}`, { replace: true })}/>
+        onChange=${(t) => navigate(`u/${user.handle}/${t}`, { replace: true })}/>
     </${PageHeader}>
     ${people.length ? html`<div class="list">${people.map((p) => html`<${UserRow} key=${p.id} user=${p}/>`)}</div>` : null}
     ${extra ? html`<p class="muted center small-text pad">${t('+ {n} more from before you joined', { n: compact(extra) })}</p>` : null}

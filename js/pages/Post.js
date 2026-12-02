@@ -15,8 +15,8 @@ export function PostPage({ id }) {
   usePageRefresh(() => null);
 
   if (!p) {
-    return html`<div><${PageHeader} title="Post" backTo="#/"/>
-      <${Empty} mood="sad" title="This post doesn’t exist" body="It may have been deleted, or the link is wrong." action=${html`<a class="btn btn-primary" href="#/">Back home</a>`}/></div>`;
+    return html`<div><${PageHeader} title="Post" backTo="./"/>
+      <${Empty} mood="sad" title="This post doesn’t exist" body="It may have been deleted, or the link is wrong." action=${html`<a class="btn btn-primary" href="./">Back home</a>`}/></div>`;
   }
 
   // Walk up the reply chain.
@@ -40,7 +40,7 @@ export function PostPage({ id }) {
   });
 
   return html`<div class="post-page">
-    <${PageHeader} title=${p.replyTo ? 'Reply' : 'Post'} backTo="#/"/>
+    <${PageHeader} title=${p.replyTo ? 'Reply' : 'Post'} backTo="./"/>
     ${ancestors.map((a, i) => html`<${PostCard} key=${a.id} postId=${a.id} thread threadTop=${i > 0}/>`)}
     <${PostCard} postId=${p.id} main threadTop=${ancestors.length > 0}/>
     ${!p.deleted && u ? html`<div class="reply-composer"><${Composer} replyTo=${p.id} inline placeholder="Post your reply"/></div>` : null}

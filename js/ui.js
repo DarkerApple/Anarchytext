@@ -2,7 +2,7 @@
 // Every overlay is a "layer" with its own history entry, so the browser/phone
 // back button closes it instead of leaving the page.
 import { useEffect, useReducer } from './lib.js';
-import { uid } from './utils.js';
+import { uid, copyText, siteUrl } from './utils.js';
 
 export const ui = { layers: [], toasts: [], exiting: [] };
 const listeners = new Set();
@@ -152,4 +152,16 @@ export function updateLayer(id, patch) {
 export function errorToast(e) {
   const msg = e && e.message ? e.message : String(e || 'Something went wrong');
   toast(msg, { kind: 'error', icon: 'alert' });
+}
+
+// Share a page to another app. On phones and tablets this opens the system
+// share sheet (KakaoTalk, Messages, Discord…); elsewhere it copies the link.
+// The shared address has its own preview (title, text, picture).
+export async function shareLink(path, { title, text } = {}) {
+  const url = siteUrl(path);
+  const touch = window.matchMedia && matchMedia('(pointer: coarse)').matches;
+  if (navigator.share && touch) {
+    try { await navigator.share({ url, title, text }); return; } catch (e) { if (e && e.name === 'AbortError') return; }
+  }
+  if (await copyText(url)) toast('Link copied', { icon: 'link' });
 }

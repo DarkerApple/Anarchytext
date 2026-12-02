@@ -6,13 +6,13 @@ import {
   addComment, deleteComment, prefs, displayTitle, mediaSrc, threadComments, COMMENT_LIMIT, isHiddenFor, isBoardManager, canModerate,
 } from '../store.js';
 import { navigate } from '../router.js';
-import { compact, boardDate, haptic, HOUR, normalizeTag, copyText, siteUrl } from '../utils.js';
-import { toast, errorToast, confirmDialog, openMenu } from '../ui.js';
+import { compact, boardDate, haptic, HOUR, normalizeTag } from '../utils.js';
+import { toast, errorToast, confirmDialog, openMenu, shareLink } from '../ui.js';
 import { MentionTextarea } from './Composer.js';
 
 export function threadHref(t) {
   const b = getBoard(t.boardId);
-  return `#/b/${b?.slug}/${t.no}`;
+  return `b/${b?.slug}/${t.no}`;
 }
 
 const isNew = (t) => Date.now() - t.createdAt < 2 * HOUR;
@@ -67,8 +67,9 @@ function openCard(e, href) {
   navigate(href);
 }
 
-async function shareThread(t) {
-  if (await copyText(siteUrl(threadHref(t)))) toast('Link copied', { icon: 'link' });
+function shareThread(t) {
+  const b = getBoard(t.boardId);
+  return shareLink(threadHref(t), { title: t.nsfw ? 'b/' + (b?.slug || '') : t.title, text: t.nsfw ? '' : t.body.slice(0, 120) });
 }
 
 function saveThread(t) {
@@ -111,9 +112,9 @@ export function ThreadCard({ t, showBoard }) {
   return html`<article class=${cx('rcard', t.notice && 'pinned')} onClick=${(e) => openCard(e, href)}>
     <div class="rcard-head">
       ${showBoard
-        ? html`<a class="rcard-src" href=${'#/b/' + b.slug}><${Pic} item=${b} size=${22}/><span class="rcard-board">${raw('b/' + b.slug)}</span></a>`
-        : html`<a class="rcard-src" href=${'#/u/' + (a?.handle || '')}><${Avatar} user=${a} size=${22} link=${false}/><span class="rcard-author">${raw(a?.name || '?')}</span></a>`}
-      ${showBoard && a ? html`<span class="rcard-sep">·</span><a class="rcard-by" href=${'#/u/' + a.handle}>${raw(a.name)}</a>` : null}
+        ? html`<a class="rcard-src" href=${'b/' + b.slug}><${Pic} item=${b} size=${22}/><span class="rcard-board">${raw('b/' + b.slug)}</span></a>`
+        : html`<a class="rcard-src" href=${'u/' + (a?.handle || '')}><${Avatar} user=${a} size=${22} link=${false}/><span class="rcard-author">${raw(a?.name || '?')}</span></a>`}
+      ${showBoard && a ? html`<span class="rcard-sep">·</span><a class="rcard-by" href=${'u/' + a.handle}>${raw(a.name)}</a>` : null}
       <span class="rcard-sep">·</span><span class="rcard-time"><${Time} ts=${t.createdAt}/></span>
       ${showBoard ? null : html`<${RoleBadge} user=${a} compact/>`}
     </div>
@@ -150,7 +151,7 @@ export function ThreadCompact({ t, showBoard, current }) {
         ${isNew(t) ? html`<span class="new-tag">N</span>` : null}
       </div>
       <div class="rrow-meta">
-        ${showBoard ? html`<a class="rrow-board" href=${'#/b/' + b.slug}>${raw('b/' + b.slug)}</a><span>·</span>` : null}
+        ${showBoard ? html`<a class="rrow-board" href=${'b/' + b.slug}>${raw('b/' + b.slug)}</a><span>·</span>` : null}
         <span class="rrow-author">${raw(a?.name || '?')}</span><span>·</span><${Time} ts=${t.createdAt}/>
         <span>·</span><a href=${href + '?to=comments'}>${tt(n === 1 ? '{n} comment' : '{n} comments', { n: compact(n) })}</a>
       </div>
@@ -249,7 +250,7 @@ export function CommentBox({ threadId, parentId, onDone, autoFocus, placeholder 
   if (!u) {
     return html`<div class="comment-login">
       <span>Log in to join the conversation.</span>
-      <a class="btn btn-primary btn-sm" href="#/login">Log in</a><a class="btn btn-outline btn-sm" href="#/signup">Sign up</a>
+      <a class="btn btn-primary btn-sm" href="login">Log in</a><a class="btn btn-outline btn-sm" href="signup">Sign up</a>
     </div>`;
   }
   const submit = () => {
@@ -331,7 +332,7 @@ function CommentNode({ c, ctx }) {
     <div class="cnode-main">
       <div class="cnode-head" onClick=${onHead}>
         ${c.deleted ? html`<span class="muted">Deleted</span>` : html`
-          <a href=${'#/u/' + a?.handle} class="comment-name">${raw(a?.name || '?')}</a>
+          <a href=${'u/' + a?.handle} class="comment-name">${raw(a?.name || '?')}</a>
           <${RoleBadge} user=${a} compact/>
           ${title ? html`<${TitlePill} title=${title} small/>` : null}
           ${isOp ? html`<span class="op-tag">OP</span>` : null}

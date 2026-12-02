@@ -2,22 +2,75 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>Anarchytext</title>
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <!-- Pages have real addresses (/b/lounge/12), so files and links resolve
+       from the app's home. On <user>.github.io/<repo>/ the script below moves
+       it to /<repo>/. -->
+  <base href="/">
   <script>
-    // GitHub Pages serves this for unknown paths. Send people to the app,
-    // keeping the path as an in-app route (e.g. /u/mochi -> /#/u/mochi).
     (function () {
-      var parts = location.pathname.split('/').filter(Boolean);
-      var base = '/';
-      // Project sites live under /<repo>/ on *.github.io
-      if (/\.github\.io$/.test(location.hostname) && parts.length) base = '/' + parts.shift() + '/';
-      var route = parts.length ? '/' + parts.join('/') : '/';
-      location.replace(base + '#' + route + location.search);
+      var seg = location.pathname.split('/')[1] || '';
+      var route = /^(b|boards|bookmarks|explore|login|notifications|post|settings|signup|team|threads|u|write|index\.html)$/;
+      if (/\.github\.io$/.test(location.hostname) && seg && !route.test(seg)) document.querySelector('base').href = '/' + seg + '/';
     })();
   </script>
+  <meta name="theme-color" content="#f6f6f7">
+  <meta name="color-scheme" content="light dark">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Anarchytext">
+  <!-- share:start — what link previews show (KakaoTalk, Discord, iMessage…). The
+       site build (tools/build-site.mjs) writes a copy of this page for every
+       post, thread, board and profile with its own title, text and image. -->
+  <title>Anarchytext</title>
+  <meta name="description" content="Quick posts and board-style threads — cute, cozy and fully customizable.">
+  <meta property="og:site_name" content="Anarchytext">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Anarchytext">
+  <meta property="og:description" content="Quick posts and board-style threads — cute, cozy and fully customizable.">
+  <meta property="og:image" content="assets/og.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <!-- share:end -->
+  <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+  <link rel="icon" href="assets/icon-192.png" sizes="192x192" type="image/png">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;800&display=swap">
+  <link rel="preconnect" href="https://xwvfdwqyzcjgfcnptyec.supabase.co" crossorigin>
+  <script>
+    // Paint the right background before anything else loads (no white flash in dark mode).
+    (function () {
+      try {
+        var b = JSON.parse(localStorage.getItem('anarchytext:boot') || 'null');
+        var a = JSON.parse(localStorage.getItem('anarchytext:appearance') || 'null');
+        var dark = a ? (a.mode === 'dark' || (a.mode !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches)) : matchMedia('(prefers-color-scheme: dark)').matches;
+        if (b && (b.scheme === 'dark') === dark) {
+          document.documentElement.style.background = b.bg;
+          document.documentElement.style.color = b.text;
+        } else if (dark) {
+          document.documentElement.style.background = '#111113';
+          document.documentElement.style.color = '#ececef';
+        }
+        document.documentElement.dataset.scheme = dark ? 'dark' : 'light';
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/app.css">
+  <script type="module" src="js/main.js"></script>
 </head>
-<body style="font-family:system-ui,sans-serif;text-align:center;padding:60px 20px">
-  <p>Taking you to Anarchytext…</p>
+<body>
+  <div id="app">
+    <div class="splash"><span class="spinner"></span></div>
+  </div>
+  <noscript>
+    <div style="padding:40px;font-family:system-ui;text-align:center">Anarchytext needs JavaScript to run. Please enable it and reload.</div>
+  </noscript>
 </body>
 </html>

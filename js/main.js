@@ -1,7 +1,7 @@
 import { html, render, useEffect, useState, t } from './lib.js';
 import { initLanguage, onLangChange, getLang } from './i18n.js';
 import { init, useStore, state, me, onError, onTitleUnlocked, setTitle, flushSave, saveAppearance } from './store.js';
-import { useRoute, startRouter, navigate } from './router.js';
+import { useRoute, startRouter, navigate, route } from './router.js';
 import { applyAppearance, loadDeviceAppearance, watchSystemChanges, DEFAULT_APPEARANCE } from './themes.js';
 import { toast, openDrawer, layerDepth } from './ui.js';
 import { isTypingTarget } from './utils.js';
@@ -17,7 +17,6 @@ import { ThreadsHub, BoardPage, ThreadPage } from './pages/Threads.js';
 import { WritePage } from './pages/Write.js';
 import { BoardCreatePage, BoardManagePage } from './pages/Boards.js';
 import { ProfilePage, FollowListPage } from './pages/Profile.js';
-import { ClubsPage, ClubPage } from './pages/Clubs.js';
 import { ExplorePage, NotificationsPage, BookmarksPage } from './pages/Explore.js';
 import { SettingsPage } from './pages/Settings.js';
 import { AuthPage } from './pages/Auth.js';
@@ -49,8 +48,6 @@ function matchRoute(parts) {
     case 'explore': return { page: html`<${ExplorePage}/>` };
     case 'notifications': return { page: html`<${NotificationsPage}/>` };
     case 'bookmarks': return { page: html`<${BookmarksPage}/>` };
-    case 'clubs': return { page: html`<${ClubsPage}/>` };
-    case 'c': return b ? { page: html`<${ClubPage} slug=${b}/>` } : null;
     case 'settings': return { page: html`<${SettingsPage} section=${b}/>` };
     case 'team': return { page: html`<${TeamPage}/>` };
     case 'login': return { auth: true, page: html`<${AuthPage} mode="login"/>` };
@@ -60,8 +57,8 @@ function matchRoute(parts) {
 }
 
 function NotFound() {
-  return html`<div><${PageHeader} title="Not found" backTo="#/"/>
-    <${Empty} mood="sad" title="This page wandered off" body="The link might be broken, or the page may have been removed." action=${html`<a class="btn btn-primary" href="#/">Go home</a>`}/></div>`;
+  return html`<div><${PageHeader} title="Not found" backTo="./"/>
+    <${Empty} mood="sad" title="This page wandered off" body="The link might be broken, or the page may have been removed." action=${html`<a class="btn btn-primary" href="./">Go home</a>`}/></div>`;
 }
 
 function Splash() {
@@ -116,15 +113,15 @@ function onKey(e) {
   if (gPending && Date.now() - gPending < 1200) {
     gPending = 0;
     const u = me();
-    const map = { h: '#/', t: '#/threads', n: '#/notifications', e: '#/explore', c: '#/clubs', b: '#/bookmarks', s: '#/settings', p: u ? '#/u/' + u.handle : '#/login' };
+    const map = { h: './', t: 'threads', n: 'notifications', e: 'explore', b: 'bookmarks', s: 'settings', p: u ? 'u/' + u.handle : 'login' };
     if (map[k]) { e.preventDefault(); navigate(map[k]); }
     return;
   }
   if (k === 'g') { gPending = Date.now(); return; }
   if (k === 'n') { e.preventDefault(); openCompose(); }
-  else if (k === 't') { e.preventDefault(); if (me()) writeThread(); else navigate('#/login'); }
-  else if (k === '/') { e.preventDefault(); navigate('#/explore?focus=1'); }
-  else if (k === '?') { e.preventDefault(); navigate('#/settings/shortcuts'); }
+  else if (k === 't') { e.preventDefault(); if (me()) writeThread(); else navigate('login'); }
+  else if (k === '/') { e.preventDefault(); navigate('explore?focus=1'); }
+  else if (k === '?') { e.preventDefault(); navigate('settings/shortcuts'); }
 }
 
 // ---- hide the bottom bar while scrolling down on phones ----
@@ -152,7 +149,6 @@ async function boot() {
   const app = applyAppearance(loadDeviceAppearance());
   document.documentElement.dataset.cute = app.cute === false ? 'off' : 'on';
   watchSystemChanges(() => loadDeviceAppearance());
-  if (!location.hash) history.replaceState(history.state, '', location.pathname + location.search + '#/');
   startRouter();
   setDrawerOpener(() => openDrawer());
   await initLanguage();
@@ -174,13 +170,13 @@ async function boot() {
   }
   // Start page preference for fresh visits.
   const u = me();
-  if (u && u.prefs?.startPage === 'threads' && (location.hash === '#/' || !location.hash)) navigate('#/threads', { replace: true });
+  if (u && u.prefs?.startPage === 'threads' && route().path === '/') navigate('threads', { replace: true });
   window.addEventListener('keydown', onKey);
   watchScrollDirection();
   window.addEventListener('pagehide', () => flushSave());
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushSave(); });
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
-    navigator.serviceWorker.register('./sw.js').catch(() => {});
+    navigator.serviceWorker.register(new URL('sw.js', document.baseURI).href).catch(() => {});
   }
 }
 

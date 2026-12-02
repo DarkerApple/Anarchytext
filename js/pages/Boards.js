@@ -56,7 +56,7 @@ export function ColorPicker({ value, onChange, choices = COLOR_CHOICES }) {
   </div>`;
 }
 
-// A soft tint of the preset's color for the board/club header.
+// A soft tint of the preset's color for the board header.
 const tintFor = (p) => (p ? p.color : null);
 
 export function BoardCreatePage() {
@@ -71,7 +71,7 @@ export function BoardCreatePage() {
   const [extra, setExtra] = useState('');
   const [busy, setBusy] = useState(false);
   useTitle('New board');
-  if (!u) return html`<div><${PageHeader} title="New board" backTo="#/threads"/><${Empty} title="Log in to create a board" action=${html`<a class="btn btn-primary" href="#/login">Log in</a>`}/></div>`;
+  if (!u) return html`<div><${PageHeader} title="New board" backTo="threads"/><${Empty} title="Log in to create a board" action=${html`<a class="btn btn-primary" href="login">Log in</a>`}/></div>`;
   const effSlug = slugTouched ? slug : slugify(name);
   const slugErr = effSlug ? validateSlug(effSlug, 'board') : null;
   const addExtra = () => {
@@ -86,20 +86,20 @@ export function BoardCreatePage() {
     try {
       const b = await createBoard({ name, slug: effSlug, description, image, color, icon: '💬', categories: cats.filter((c) => c.on).map((c) => c.name) });
       toast(t('{name} is live!', { name: b.name }), { icon: 'check' });
-      navigate('#/b/' + b.slug, { replace: true });
+      navigate('b/' + b.slug, { replace: true });
     } catch (err) { errorToast(err); }
     setBusy(false);
   };
   return html`<form class="form-page" onSubmit=${submit}>
-    <${PageHeader} title="New board" backTo="#/threads"/>
+    <${PageHeader} title="New board" backTo="threads"/>
     <div class="form-body">
       <div class="board-preview" style=${{ '--board': color }}>
         <${Pic} item=${{ image }} size=${48}/>
-        <div><strong>${name ? raw(name) : 'Board name'}</strong><div class="muted small-text">${location.host}/#/b/${raw(effSlug || 'address')}</div></div>
+        <div><strong>${name ? raw(name) : 'Board name'}</strong><div class="muted small-text">${location.host}/b/${raw(effSlug || 'address')}</div></div>
       </div>
       <${Field} label="Name" count=${name.length} max=${40}><input class="input" value=${name} maxLength="40" onInput=${(e) => setName(e.currentTarget.value)} placeholder="e.g. Plant Parents" required/></${Field}>
       <${Field} label="Address" error=${slugErr} hint="Lowercase letters, numbers and dashes.">
-        <div class="input-prefix"><span>#/b/</span><input class="input" value=${effSlug} maxLength="31" onInput=${(e) => { setSlugTouched(true); setSlug(e.currentTarget.value.toLowerCase().replace(/[^a-z0-9-]/g, '')); }}/></div>
+        <div class="input-prefix"><span>b/</span><input class="input" value=${effSlug} maxLength="31" onInput=${(e) => { setSlugTouched(true); setSlug(e.currentTarget.value.toLowerCase().replace(/[^a-z0-9-]/g, '')); }}/></div>
       </${Field}>
       <${Field} label="Description" count=${description.length} max=${200}><textarea class="input" rows="2" maxLength="200" value=${description} onInput=${(e) => setDescription(e.currentTarget.value)} placeholder="What is this board about?"></textarea></${Field}>
       <div class="field"><span class="field-label">Picture</span><${ImagePicker} value=${image} onChange=${(v, p) => { setImage(v); if (p) setColor(tintFor(p)); }}/></div>
@@ -117,7 +117,7 @@ export function BoardCreatePage() {
         </div>
         <span class="field-hint">You can change these any time from Manage.</span>
       </div>
-      <div class="write-foot"><a class="btn btn-ghost" href="#/threads">Cancel</a><button class="btn btn-primary btn-lg" disabled=${busy || !name.trim() || !!slugErr || !cats.some((c) => c.on)}>Create board</button></div>
+      <div class="write-foot"><a class="btn btn-ghost" href="threads">Cancel</a><button class="btn btn-primary btn-lg" disabled=${busy || !name.trim() || !!slugErr || !cats.some((c) => c.on)}>Create board</button></div>
     </div>
   </form>`;
 }
@@ -130,14 +130,14 @@ export function BoardManagePage({ slug }) {
   const [editing, setEditing] = useState(null);
   useTitle('Manage board');
   useEnsure(b && 'b:' + b.id);
-  if (!b) return html`<div><${PageHeader} title="Manage" backTo="#/threads"/><${Empty} mood="sad" title="Board not found"/></div>`;
-  if (!isBoardManager(b)) return html`<div><${PageHeader} title="Manage" backTo=${'#/b/' + b.slug}/><${Empty} mood="sad" title="Only the board manager can see this"/></div>`;
+  if (!b) return html`<div><${PageHeader} title="Manage" backTo="threads"/><${Empty} mood="sad" title="Board not found"/></div>`;
+  if (!isBoardManager(b)) return html`<div><${PageHeader} title="Manage" backTo=${'b/' + b.slug}/><${Empty} mood="sad" title="Only the board manager can see this"/></div>`;
   const run = (fn, msg) => { try { fn(); if (msg) toast(msg, { icon: 'check' }); } catch (e) { errorToast(e); } };
   const usage = {};
   for (const th of boardThreadList(b.id)) usage[th.categoryId] = (usage[th.categoryId] || 0) + 1;
 
   return html`<div class="form-page" style=${{ '--board': b.color }}>
-    <${PageHeader} title="Manage board" sub=${raw(b.name)} backTo=${'#/b/' + b.slug}/>
+    <${PageHeader} title="Manage board" sub=${raw(b.name)} backTo=${'b/' + b.slug}/>
     <div class="form-body">
       <section class="card pad">
         <h2 class="card-title">Basics</h2>
@@ -195,7 +195,7 @@ export function BoardManagePage({ slug }) {
         <p class="muted small-text">Deleting the board removes every thread and comment in it.</p>
         <button class="btn btn-danger btn-sm" onClick=${async () => {
           if (await confirmDialog({ title: t('Delete {name}?', { name: b.name }), body: 'This removes all threads and comments in the board. It can’t be undone.', confirm: 'Delete board', danger: true })) {
-            run(() => { deleteBoard(b.id); navigate('#/threads', { replace: true }); }, 'Board deleted');
+            run(() => { deleteBoard(b.id); navigate('threads', { replace: true }); }, 'Board deleted');
           }
         }}>Delete board</button>
       </section>

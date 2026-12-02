@@ -92,7 +92,7 @@ export function WipeDialog({ userId, layerId }) {
   };
   return html`<form class="mod-dialog" onSubmit=${submit}>
     <h2>${t('Wipe @{handle}?', hv)}</h2>
-    <p class="muted">This deletes the account and everything it posted: posts, threads, comments, likes and follows. Boards and clubs it ran stay up, run by the site. This can’t be undone.</p>
+    <p class="muted">This deletes the account and everything it posted: posts, threads, comments, likes and follows. Boards it ran stay up, run by the site. This can’t be undone.</p>
     <${Field} label=${t('Type {handle} to confirm', hv)}>
       <input class="input" value=${typed} autocapitalize="none" autocomplete="off" spellcheck="false" placeholder=${user.handle} onInput=${(e) => setTyped(e.currentTarget.value)}/>
     </${Field}>

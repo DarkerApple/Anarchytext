@@ -1,8 +1,8 @@
 {
   "name": "Anarchytext",
   "short_name": "Anarchytext",
-  "description": "Quick posts, board-style threads and clubs — cozy and customizable, in your language.",
-  "start_url": "./#/",
+  "description": "Quick posts and board-style threads — cozy and customizable, in your language.",
+  "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait-primary",

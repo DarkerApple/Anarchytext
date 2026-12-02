@@ -39,7 +39,7 @@ export function SettingsPage({ section }) {
     return html`<div>
       <${PageHeader} title="Settings"/>
       <nav class="settings-list">
-        ${visibleSections().map((x) => html`<a class="settings-link" href=${'#/settings/' + x.id}>
+        ${visibleSections().map((x) => html`<a class="settings-link" href=${'settings/' + x.id}>
           <span class="settings-icon"><${Icon} name=${x.icon} size=${20}/></span>
           <span class="settings-text"><span class="settings-label">${x.label}</span><span class="settings-desc">${x.desc}</span></span>
           <${Icon} name="chevronRight" size=${18}/>
@@ -49,13 +49,13 @@ export function SettingsPage({ section }) {
   }
   const Body = { account: AccountSettings, appearance: AppearanceSettings, language: LanguageSettings, content: ContentSettings, notifications: NotifSettings, demo: DemoSettings, data: DataSettings, shortcuts: Shortcuts, about: About }[s.id];
   return html`<div class="settings-page">
-    <${PageHeader} title=${s.label} backTo="#/settings"/>
+    <${PageHeader} title=${s.label} backTo="settings"/>
     <div class="settings-body"><${Body}/></div>
   </div>`;
 }
 
 function NeedLogin({ what }) {
-  return html`<${Empty} title=${t('Log in to change {what}', { what: t(what) })} action=${html`<a class="btn btn-primary" href="#/login">Log in</a>`}/>`;
+  return html`<${Empty} title=${t('Log in to change {what}', { what: t(what) })} action=${html`<a class="btn btn-primary" href="login">Log in</a>`}/>`;
 }
 
 // ------------------------------------------------------------ account ---
@@ -73,7 +73,7 @@ function AccountSettings() {
   return html`<div class="stack">
     <section class="card pad">
       <div class="row-gap"><${Avatar} user=${u} size=${48} link=${false}/><div><strong>${raw(u.name)}</strong><div class="muted">${raw('@' + u.handle)}</div></div></div>
-      <a class="btn btn-outline btn-sm mt" href=${'#/u/' + u.handle}>View profile</a>
+      <a class="btn btn-outline btn-sm mt" href=${'u/' + u.handle}>View profile</a>
     </section>
     <section class="card pad">
       <h2 class="card-title">Handle</h2>
@@ -95,13 +95,13 @@ function AccountSettings() {
     </section>
     ${REMOTE ? html`<section class="card pad">
       <h2 class="card-title">Session</h2>
-      <button class="btn btn-outline btn-sm" onClick=${() => { logout(); toast('Logged out', { icon: 'logout' }); navigate('#/', { replace: true }); }}><${Icon} name="logout" size=${16}/> Log out</button>
+      <button class="btn btn-outline btn-sm" onClick=${() => { logout(); toast('Logged out', { icon: 'logout' }); navigate('./', { replace: true }); }}><${Icon} name="logout" size=${16}/> Log out</button>
     </section>` : html`<section class="card pad">
       <h2 class="card-title">Accounts on this device</h2>
       ${others.length ? others.map((a) => html`<${UserRow} user=${a} sub=${null} action=${html`<button class="btn btn-outline btn-sm" onClick=${() => { switchAccount(a.id); toast(t('Switched to @{handle}', { handle: a.handle }), { icon: 'userCheck' }); }}>Switch</button>`}/>`) : html`<p class="muted small-text">Only this account is signed in here.</p>`}
       <div class="row-gap mt">
-        <a class="btn btn-soft btn-sm" href="#/login?add=1"><${Icon} name="userPlus" size=${16}/> Add account</a>
-        <button class="btn btn-outline btn-sm" onClick=${() => { logout(); toast('Logged out', { icon: 'logout' }); navigate('#/', { replace: true }); }}><${Icon} name="logout" size=${16}/> Log out</button>
+        <a class="btn btn-soft btn-sm" href="login?add=1"><${Icon} name="userPlus" size=${16}/> Add account</a>
+        <button class="btn btn-outline btn-sm" onClick=${() => { logout(); toast('Logged out', { icon: 'logout' }); navigate('./', { replace: true }); }}><${Icon} name="logout" size=${16}/> Log out</button>
       </div>
     </section>`}
     <section class="card pad danger-zone">
@@ -110,7 +110,7 @@ function AccountSettings() {
       <${Field} label="Confirm with your password"><input class="input" type="password" value=${delPw} onInput=${(e) => setDelPw(e.currentTarget.value)}/></${Field}>
       <button class="btn btn-danger btn-sm" disabled=${!delPw} onClick=${async () => {
         if (await confirmDialog({ title: 'Delete your account?', body: 'Everything you made will be removed.', confirm: 'Delete forever', danger: true })) {
-          try { await deleteAccount(delPw); toast('Account deleted', { icon: 'trash' }); navigate('#/', { replace: true }); } catch (e) { errorToast(e); }
+          try { await deleteAccount(delPw); toast('Account deleted', { icon: 'trash' }); navigate('./', { replace: true }); } catch (e) { errorToast(e); }
         }
       }}>Delete account</button>
     </section>
@@ -280,7 +280,7 @@ function NotifSettings() {
   if (!u) return html`<${NeedLogin} what="notification settings"/>`;
   const n = prefs().notif;
   const set = (k, v) => updatePrefs({ notif: { ...n, [k]: v } });
-  const rows = [['like', 'Likes'], ['repost', 'Reposts'], ['reply', 'Replies'], ['quote', 'Quotes'], ['mention', 'Mentions'], ['follow', 'New followers'], ['comment', 'Comments on your threads'], ['vote', 'Upvotes on your threads'], ['club', 'Club joins & board subscribers']];
+  const rows = [['like', 'Likes'], ['repost', 'Reposts'], ['reply', 'Replies'], ['quote', 'Quotes'], ['mention', 'Mentions'], ['follow', 'New followers'], ['comment', 'Comments on your threads'], ['vote', 'Upvotes on your threads'], ['club', 'New subscribers to your boards']];
   return html`<section class="card pad">${rows.map(([k, l]) => html`<${Toggle} checked=${n[k] !== false} onChange=${(v) => set(k, v)} label=${l}/>`)}</section>`;
 }
 
@@ -294,7 +294,7 @@ function DemoSettings() {
     <section class="card pad">
       <h2 class="card-title">Try multiple accounts</h2>
       <p class="muted small-text">Create a second account and switch between them from the account menu to see real replies, mentions and follows between people.</p>
-      <a class="btn btn-soft btn-sm" href="#/signup">Create another account</a>
+      <a class="btn btn-soft btn-sm" href="signup">Create another account</a>
     </section>
   </div>`;
 }
@@ -331,7 +331,7 @@ function DataSettings() {
   const doImport = async (file) => {
     if (!file) return;
     if (!(await confirmDialog({ title: 'Restore from backup?', body: 'This replaces everything currently stored in this browser.', confirm: 'Restore', danger: true }))) return;
-    try { await importData(await file.text()); toast('Backup restored', { icon: 'check' }); navigate('#/', { replace: true }); } catch (e) { errorToast(e); }
+    try { await importData(await file.text()); toast('Backup restored', { icon: 'check' }); navigate('./', { replace: true }); } catch (e) { errorToast(e); }
   };
   const counts = { users: Object.values(state.db.users).filter((x) => !x.demo).length, posts: Object.keys(state.db.posts).length, threads: Object.keys(state.db.threads).length, images: state.media.size };
   return html`<div class="stack">
@@ -362,7 +362,7 @@ function DataSettings() {
       <p class="muted small-text">Deletes all accounts, posts and settings in this browser and restores the demo community.</p>
       <button class="btn btn-danger btn-sm" onClick=${async () => {
         if (await confirmDialog({ title: 'Reset Anarchytext?', body: 'Every account, post, thread and image in this browser will be deleted.', confirm: 'Reset everything', danger: true })) {
-          await resetEverything(); toast('Fresh start!', { icon: 'sparkle' }); navigate('#/', { replace: true });
+          await resetEverything(); toast('Fresh start!', { icon: 'sparkle' }); navigate('./', { replace: true });
         }
       }}>Reset all data</button>
     </section>
@@ -379,13 +379,13 @@ function About() {
     <section class="card pad center">
       <${Mascot} size=${84}/>
       <h2>Anarchytext</h2>
-      <p class="muted">A cozy little social space: quick posts on Home, deeper conversations in Threads, and clubs for your people.</p>
+      <p class="muted">A cozy little social space: quick posts on Home and deeper conversations in Threads.</p>
     </section>
     <section class="card pad">
       <h2 class="card-title">How it works</h2>
       <ul class="plain-list">
         ${REMOTE ? html`
-        <li>Posts, threads and clubs are shared with everyone, and new posts, threads and comments appear live.</li>
+        <li>Posts and threads are shared with everyone, and new posts, threads and comments appear live.</li>
         <li>Pull down (or tap the current tab again) to refresh likes and vote counts.</li>
         <li>No ads, no tracking.</li>` : html`
         <li>Demo mode: no server, no tracking. Everything is stored in your browser.</li>

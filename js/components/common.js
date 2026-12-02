@@ -2,9 +2,9 @@ import { html, raw, t, tx, useState, useEffect, useRef, useLayoutEffect } from '
 import { Icon, Wordmark } from '../icons.js';
 import { Creature } from '../avatar.js';
 import { BANNERS } from '../themes.js';
-import { tokenize, prettyUrl, timeAgo, fullDate, compact } from '../utils.js';
+import { tokenize, prettyUrl, timeAgo, fullDate, compact, internalPath } from '../utils.js';
 import {
-  state, me, userByHandle, mediaSrc, displayTitle, isFollowing, toggleFollow, getClub, followerCount, REMOTE,
+  state, me, userByHandle, mediaSrc, displayTitle, isFollowing, toggleFollow, followerCount, REMOTE,
   ROLES, isBanned, BAN_FOREVER,
 } from '../store.js';
 import { openModal, closeLayer, openLightbox, errorToast, toast } from '../ui.js';
@@ -22,7 +22,7 @@ export function Avatar({ user, size = 40, link = true, ring = false, class: cls 
     : html`<${Creature} a=${a.type === 'gen' ? a : { bg: '#eee', body: '#fff', ears: 'none', eyes: 'dot', mouth: 'smile' }} size=${size}/>`;
   const content = html`<span class=${cx('avatar', ring && 'avatar-ring', cls)} style=${{ width: size, height: size }}>${inner}</span>`;
   if (!link) return content;
-  return html`<a href=${'#/u/' + user.handle} class="avatar-link" aria-label=${t('{name} profile', { name: user.name })} tabindex="-1">${content}</a>`;
+  return html`<a href=${'u/' + user.handle} class="avatar-link" aria-label=${t('{name} profile', { name: user.name })} tabindex="-1">${content}</a>`;
 }
 
 // The site mascot: the logo's A wearing a gray ribbon blindfold, with the
@@ -104,17 +104,15 @@ export function Verified() {
     <path d="m8 12.3 2.6 2.6L16.2 9.3" fill="none" style="stroke:var(--on-accent)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 }
 
-export function UserName({ user, title = true, handle = true, link = true, club = false, class: cls = '' }) {
+export function UserName({ user, title = true, handle = true, link = true, class: cls = '' }) {
   if (!user) return html`<span class="muted">Unknown</span>`;
   const t = title ? displayTitle(user) : null;
-  const c = club && user.featuredClub ? getClub(user.featuredClub) : null;
   const name = html`<span class="uname-name">${raw(user.name)}</span>`;
   return html`<span class=${cx('uname', cls)}>
-    ${link ? html`<a href=${'#/u/' + user.handle} class="uname-link">${name}</a>` : name}
+    ${link ? html`<a href=${'u/' + user.handle} class="uname-link">${name}</a>` : name}
     ${user.verified ? html`<${Verified}/>` : null}
     <${RoleBadge} user=${user} compact/>
     ${t ? html`<${TitlePill} title=${t} small/>` : null}
-    ${c ? html`<${Pic} item=${c} size=${18} class="club-dot" title=${c.name}/>` : null}
     ${handle ? html`<span class="uname-handle">${raw('@' + user.handle)}</span>` : null}
   </span>`;
 }
@@ -124,12 +122,18 @@ export function RichText({ text, class: cls = '' }) {
   if (!text) return null;
   const segs = tokenize(text);
   return html`<div class=${cx('rich', cls)} dir="auto">${segs.map((s) => {
-    if (s.t === 'url') return html`<a href=${s.v} class="link" target="_blank" rel="noopener noreferrer nofollow">${prettyUrl(s.v)}${s.v.replace(/^https?:\/\/(www\.)?/, '').length > 40 ? '…' : ''}</a>`;
+    if (s.t === 'url') {
+      const inside = internalPath(s.v);
+      const label = html`${prettyUrl(s.v)}${s.v.replace(/^https?:\/\/(www\.)?/, '').length > 40 ? '…' : ''}`;
+      // Links to Anarchytext open right here; other sites in a new tab.
+      return inside ? html`<a href=${inside.slice(1)} class="link">${label}</a>`
+        : html`<a href=${s.v} class="link" target="_blank" rel="noopener noreferrer nofollow ugc">${label}</a>`;
+    }
     if (s.t === 'mention') {
       const u = userByHandle(s.v);
-      return u ? html`<a href=${'#/u/' + u.handle} class="link">${raw('@' + s.v)}</a>` : raw('@' + s.v);
+      return u ? html`<a href=${'u/' + u.handle} class="link">${raw('@' + s.v)}</a>` : raw('@' + s.v);
     }
-    if (s.t === 'tag') return html`<a href=${'#/explore?q=' + encodeURIComponent('#' + s.v)} class="link">${raw('#' + s.v)}</a>`;
+    if (s.t === 'tag') return html`<a href=${'explore?q=' + encodeURIComponent('#' + s.v)} class="link">${raw('#' + s.v)}</a>`;
     return raw(s.v);
   })}</div>`;
 }
@@ -188,7 +192,7 @@ export function PageHeader({ title, sub, backTo, actions, children, lead = true,
         : lead ? html`<button class="ph-avatar mobile-only" onClick=${openNavDrawer} aria-label="Open menu">
             ${u ? html`<${Avatar} user=${u} size=${32} link=${false}/>` : html`<span class="icon-btn"><${Icon} name="menu"/></span>`}</button>` : null}
       <div class=${cx('ph-titles', brand && 'has-brand')}>
-        ${brand ? html`<a class="ph-brand mobile-only" href="#/" aria-label="Anarchytext"><${Wordmark} size=${26}/></a>` : null}
+        ${brand ? html`<a class="ph-brand mobile-only" href="./" aria-label="Anarchytext"><${Wordmark} size=${26}/></a>` : null}
         <h1 class="ph-title">${title}</h1>
         ${sub ? html`<div class="ph-sub">${sub}</div>` : null}
       </div>
@@ -325,7 +329,7 @@ export function UserRow({ user, sub, action, onClick }) {
   if (!user) return null;
   const u = me();
   const followsYou = u && user.id !== u.id && isFollowing(user.id, u.id);
-  return html`<div class="user-row" onClick=${(e) => { if (e.target.closest('a,button')) return; onClick ? onClick() : navigate('#/u/' + user.handle); }}>
+  return html`<div class="user-row" onClick=${(e) => { if (e.target.closest('a,button')) return; onClick ? onClick() : navigate('u/' + user.handle); }}>
     <${Avatar} user=${user} size=${44}/>
     <div class="user-row-main">
       <div class="user-row-top"><${UserName} user=${user} handle=${false}/></div>
@@ -344,7 +348,7 @@ export function CategoryChip({ cat, small, active, onClick, count }) {
   </${Tag}>`;
 }
 
-// Picture for a board or club: preset artwork, an uploaded image, or (older
+// Picture for a board: preset artwork, an uploaded image, or (older
 // data) an emoji on the item's color.
 export function picSrc(item) {
   const v = item && item.image;
@@ -361,9 +365,6 @@ export function Pic({ item, size = 40, class: cls = '', title }) {
   return html`<span class=${cx('pic pic-emoji', cls)} style=${{ ...style, background: item?.color, fontSize: Math.round(size * 0.52) + 'px' }} title=${title}>${item?.icon || '💬'}</span>`;
 }
 
-export function ClubIcon({ club, size = 44 }) {
-  return html`<${Pic} item=${club} size=${size}/>`;
-}
 
 // ------------------------------------------------------------ auth gate ---
 export function withAuth(fn, reason = 'do that') {
@@ -381,8 +382,8 @@ function AuthPrompt({ reason, layerId }) {
     <h2>Join the fun</h2>
     <p>${t(REMOTE ? 'Create an account to {reason}. It only takes a few seconds.' : 'Create an account to {reason}. It only takes a few seconds, and everything stays in this browser.', { reason: t(reason) })}</p>
     <div class="stack-sm">
-      <button class="btn btn-primary btn-lg btn-block" onClick=${() => navigate('#/signup')}>Create account</button>
-      <button class="btn btn-outline btn-lg btn-block" onClick=${() => navigate('#/login')}>Log in</button>
+      <button class="btn btn-primary btn-lg btn-block" onClick=${() => navigate('signup')}>Create account</button>
+      <button class="btn btn-outline btn-lg btn-block" onClick=${() => navigate('login')}>Log in</button>
       <button class="btn btn-ghost btn-block" onClick=${() => closeLayer(layerId)}>Not now</button>
     </div>
   </div>`;

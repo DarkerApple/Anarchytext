@@ -4,13 +4,14 @@ import {
   Avatar, UserName, RichText, Time, AnimatedCount, MediaGrid, cx, withAuth, Pic,
 } from './common.js';
 import {
-  me, getUser, getPost, getClub, likeCount, repostCount, replyCount, hasLiked, hasReposted, isBookmarked,
+  me, getUser, getPost, likeCount, repostCount, replyCount, hasLiked, hasReposted, isBookmarked,
   toggleLike, toggleRepost, toggleBookmark, votePoll, pollVoted, deletePost, togglePin, toggleFollow, toggleMute,
   toggleBlock, hidePost, isFollowing, visiblePost, prefs, quoteCount, canModerate,
 } from '../store.js';
 import { moderationItems } from './Moderation.js';
 import { openMenu, openModal, toast, confirmDialog, errorToast } from '../ui.js';
-import { navigate } from '../router.js';
+import { LinkCard, firstLink, linkedPostId } from './LinkCard.js';
+import { navigate, route } from '../router.js';
 import { compact, copyText, siteUrl, haptic } from '../utils.js';
 import { ComposeModal, EditPostModal } from './Composer.js';
 
@@ -36,7 +37,6 @@ export function PostCard({ postId, repostBy, pinned, thread = false, threadTop =
   if (!main && !showMuted && u && (u.blocked.includes(p.authorId) || u.muted.includes(p.authorId))) {
     return html`<div class="post post-muted"><div class="tombstone">Post from a muted or blocked account</div></div>`;
   }
-  const club = p.clubId ? getClub(p.clubId) : null;
   const parent = p.replyTo ? getPost(p.replyTo) : null;
   const parentAuthor = parent ? getUser(parent.authorId) : null;
   const reposter = repostBy ? getUser(repostBy) : null;
@@ -45,17 +45,16 @@ export function PostCard({ postId, repostBy, pinned, thread = false, threadTop =
   const open = (e) => {
     if (main || isInteractive(e)) return;
     if (window.getSelection && String(window.getSelection()).length > 0) return;
-    if (e.metaKey || e.ctrlKey) { window.open('#/post/' + p.id, '_blank'); return; }
-    navigate('#/post/' + p.id);
+    if (e.metaKey || e.ctrlKey) { window.open('post/' + p.id, '_blank'); return; }
+    navigate('post/' + p.id);
   };
 
   return html`<article class=${cx('post', main && 'post-main-view', thread && 'has-thread-line', cmp && 'post-compact')}
     onClick=${open} tabindex=${main ? undefined : 0} onKeyDown=${(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) open(e); }}
     aria-label=${t('Post by {name}', { name: author?.name || '' })}>
-    ${pinned || reposter || (club && !main) ? html`<div class="post-context">
+    ${pinned || reposter ? html`<div class="post-context">
       ${pinned ? html`<span><${Icon} name="pin" size=${14}/> Pinned</span>` : null}
-      ${reposter ? html`<span class="ctx-repost"><${Icon} name="repost" size=${14}/> ${reposter.id === u?.id ? t('You reposted') : tx('{name} reposted', { name: html`<a href=${'#/u/' + reposter.handle}>${raw(reposter.name)}</a>` })}</span>` : null}
-      ${club && !pinned && !reposter ? html`<a class="ctx-club" href=${'#/c/' + club.slug}><${Pic} item=${club} size=${18}/>${raw(club.name)}</a>` : null}
+      ${reposter ? html`<span class="ctx-repost"><${Icon} name="repost" size=${14}/> ${reposter.id === u?.id ? t('You reposted') : tx('{name} reposted', { name: html`<a href=${'u/' + reposter.handle}>${raw(reposter.name)}</a>` })}</span>` : null}
     </div>` : null}
     <div class="post-body">
       <div class="post-side">
@@ -65,16 +64,17 @@ export function PostCard({ postId, repostBy, pinned, thread = false, threadTop =
       </div>
       <div class="post-main">
         <div class="post-head">
-          <${UserName} user=${author} club=${true} handle=${!main}/>
-          ${!main ? html`<span class="dot">·</span><a class="post-time" href=${'#/post/' + p.id}><${Time} ts=${p.createdAt}/></a>` : null}
+          <${UserName} user=${author} handle=${!main}/>
+          ${!main ? html`<span class="dot">·</span><a class="post-time" href=${'post/' + p.id}><${Time} ts=${p.createdAt}/></a>` : null}
           <button class="icon-btn post-more" onClick=${(e) => { e.stopPropagation(); postMenu(e.currentTarget, p); }} aria-label="More options"><${Icon} name="more" size=${18}/></button>
         </div>
         ${main ? html`<div class="post-handle">${raw('@' + (author?.handle || ''))}</div>` : null}
-        ${parentAuthor && !thread && !threadTop ? html`<div class="replying">${tx('Replying to {handle}', { handle: html`<a href=${'#/u/' + parentAuthor.handle}>${raw('@' + parentAuthor.handle)}</a>` })}</div>` : null}
+        ${parentAuthor && !thread && !threadTop ? html`<div class="replying">${tx('Replying to {handle}', { handle: html`<a href=${'u/' + parentAuthor.handle}>${raw('@' + parentAuthor.handle)}</a>` })}</div>` : null}
         <${RichText} text=${p.text} class=${main ? 'post-text big' : 'post-text'}/>
         ${p.media?.length ? html`<${MediaGrid} ids=${p.media} sensitive=${sensitive}/>` : null}
         ${p.poll ? html`<${Poll} post=${p}/>` : null}
         ${p.quoteOf ? html`<${QuoteEmbed} id=${p.quoteOf}/>` : null}
+        ${linkCard(p, sensitive)}
         ${main ? html`<div class="post-meta">
           <${Time} ts=${p.createdAt} full/>${p.editedAt ? html`<span> · Edited</span>` : null}
           <span class="dot">·</span><span><strong>${compact(p.views || 0)}</strong> views</span>
@@ -115,7 +115,7 @@ export function PostActions({ post: p, big }) {
     e.stopPropagation();
     withAuth(() => {
       const on = toggleBookmark('post', p.id);
-      toast(on ? 'Added to bookmarks' : 'Removed from bookmarks', { icon: 'bookmark', action: on ? 'View' : null, onAction: () => navigate('#/bookmarks') });
+      toast(on ? 'Added to bookmarks' : 'Removed from bookmarks', { icon: 'bookmark', action: on ? 'View' : null, onAction: () => navigate('bookmarks') });
     }, 'save posts');
   };
   const share = (e) => { e.stopPropagation(); sharePost(p, e.currentTarget); };
@@ -140,7 +140,7 @@ export function PostActions({ post: p, big }) {
 }
 
 async function sharePost(p, anchor) {
-  const url = siteUrl('#/post/' + p.id);
+  const url = siteUrl('post/' + p.id);
   const author = getUser(p.authorId);
   openMenu(anchor, [
     { label: 'Copy link', icon: 'link', onClick: async () => { if (await copyText(url)) toast('Link copied', { icon: 'link' }); } },
@@ -159,7 +159,7 @@ function postMenu(anchor, p) {
     if (Date.now() - p.createdAt < 60 * 60 * 1000 && p.text) items.push({ label: 'Edit post', icon: 'edit', onClick: () => openModal(EditPostModal, { postId: p.id }, { size: 'md', label: 'Edit post' }) });
     items.push({ label: 'Delete', icon: 'trash', danger: true, onClick: async () => {
       if (await confirmDialog({ title: 'Delete post?', body: 'This can’t be undone and it will disappear from your profile and the timeline.', confirm: 'Delete', danger: true })) {
-        try { deletePost(p.id); toast('Post deleted', { icon: 'trash' }); if (location.hash === '#/post/' + p.id) history.back(); } catch (e) { errorToast(e); }
+        try { deletePost(p.id); toast('Post deleted', { icon: 'trash' }); if (route().path === '/post/' + p.id) history.back(); } catch (e) { errorToast(e); }
       }
     } });
   } else if (u) {
@@ -169,7 +169,7 @@ function postMenu(anchor, p) {
     if (canModerate(author)) {
       items.push({ divider: true }, { label: 'Delete post (admin team)', icon: 'trash', danger: true, onClick: async () => {
         if (await confirmDialog({ title: 'Delete this post?', body: 'It will be removed for everyone. This is logged for the admin team.', confirm: 'Delete', danger: true })) {
-          try { deletePost(p.id); toast('Post deleted', { icon: 'trash' }); if (location.hash === '#/post/' + p.id) history.back(); } catch (e) { errorToast(e); }
+          try { deletePost(p.id); toast('Post deleted', { icon: 'trash' }); if (route().path === '/post/' + p.id) history.back(); } catch (e) { errorToast(e); }
         }
       } });
       items.push(...moderationItems(author).filter((i) => !i.divider));
@@ -181,7 +181,7 @@ function postMenu(anchor, p) {
       }
     } });
   }
-  items.push({ label: 'Copy link', icon: 'link', onClick: async () => { if (await copyText(siteUrl('#/post/' + p.id))) toast('Link copied', { icon: 'link' }); } });
+  items.push({ label: 'Copy link', icon: 'link', onClick: async () => { if (await copyText(siteUrl('post/' + p.id))) toast('Link copied', { icon: 'link' }); } });
   openMenu(anchor, items);
 }
 
@@ -212,11 +212,22 @@ export function Poll({ post: p }) {
   </div>`;
 }
 
+// The first link in a post gets a preview card (a linked post shows like a
+// quote), unless the post already has pictures, a poll or a quote.
+function linkCard(p, sensitive) {
+  if (p.media?.length || p.poll || p.quoteOf) return null;
+  const url = firstLink(p.text);
+  if (!url) return null;
+  const pid = linkedPostId(url);
+  if (pid) return pid === p.id ? null : html`<${QuoteEmbed} id=${pid}/>`;
+  return html`<${LinkCard} url=${url} hideImage=${sensitive}/>`;
+}
+
 export function QuoteEmbed({ id }) {
   const q = getPost(id);
   if (!q || q.deleted || !visiblePost(q)) return html`<div class="quote-embed unavailable">This post is unavailable.</div>`;
   const a = getUser(q.authorId);
-  const go = (e) => { e.stopPropagation(); if (e.target.closest('a')) return; navigate('#/post/' + q.id); };
+  const go = (e) => { e.stopPropagation(); if (e.target.closest('a')) return; navigate('post/' + q.id); };
   return html`<div class="quote-embed" role="link" tabindex="0" onClick=${go} onKeyDown=${(e) => { if (e.key === 'Enter') go(e); }}>
     <div class="quote-head"><${Avatar} user=${a} size=${20} link=${false}/><${UserName} user=${a} link=${false}/><span class="dot">·</span><${Time} ts=${q.createdAt}/></div>
     ${q.text ? html`<div class="quote-text">${raw(q.text.length > 220 ? q.text.slice(0, 220) + '…' : q.text)}</div>` : null}

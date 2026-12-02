@@ -288,6 +288,25 @@ export function haptic(ms = 8) {
   try { if (navigator.vibrate && !prefersReducedMotion()) navigator.vibrate(ms); } catch { /* not supported */ }
 }
 
-export function siteUrl(hash) {
-  return location.origin + location.pathname + hash;
+// A full, shareable link to a page of the app: siteUrl('b/lounge/12').
+// Resolves against the <base> tag, so it works on a domain or under /repo/.
+export function siteUrl(path = '') {
+  const rel = String(path).replace(/^#?\/?/, '').replace(/^\.\//, '');
+  return new URL(rel, document.baseURI).href;
+}
+
+// Where the app lives ("/" or "/<repo>/"), from the <base> tag.
+export const APP_BASE = (() => { try { return new URL(document.baseURI).pathname.replace(/[^/]*$/, '') || '/'; } catch { return '/'; } })();
+
+// "https://anarchytext.com/b/lounge/12" -> "/b/lounge/12" when a link points
+// at this site (old "#/…" links too); null for other sites and the front page.
+export function internalPath(url) {
+  let u;
+  try { u = new URL(url); } catch { return null; }
+  const host = (h) => h.replace(/^www\./, '');
+  if (host(u.host) !== host(location.host)) return null;
+  if (/^#\/./.test(u.hash)) return u.hash.slice(1).split('?')[0];
+  if (!u.pathname.startsWith(APP_BASE)) return null;
+  const p = '/' + u.pathname.slice(APP_BASE.length).replace(/\/+$/, '');
+  return p === '/' || /\.[a-z0-9]{2,5}$/i.test(p) ? null : p;
 }

@@ -4,7 +4,7 @@ import { Avatar, Banner, Field, Tabs, Toggle, cx, TitlePill, Pic } from './commo
 import { Creature, AVATAR_PARTS, PART_LABELS, randomAvatar } from '../avatar.js';
 import { BANNERS, ACCENT_SWATCHES } from '../themes.js';
 import { TITLES, TITLE_COLORS } from '../titles.js';
-import { me, updateProfile, setTitle, addMedia, userStats, userClubs, mediaSrc, REMOTE } from '../store.js';
+import { me, updateProfile, setTitle, addMedia, userStats, mediaSrc, REMOTE } from '../store.js';
 import { closeLayer, toast, errorToast } from '../ui.js';
 import { safeUrl } from '../utils.js';
 import { editImage } from './ImageEditor.js';
@@ -45,7 +45,7 @@ export function ProfileEditor({ layerId, initialTab = 'profile' }) {
   const [tab, setTab] = useState(initialTab);
   const [form, setForm] = useState({
     name: u.name, bio: u.bio || '', location: u.location || '', website: u.website || '', pronouns: u.pronouns || '',
-    avatar: u.avatar, banner: u.banner || { type: 'grad', value: 0 }, accent: u.accent, featuredClub: u.featuredClub,
+    avatar: u.avatar, banner: u.banner || { type: 'grad', value: 0 }, accent: u.accent,
   });
   const [title, setTitleState] = useState(u.title);
   const [customText, setCustomText] = useState(u.title?.kind === 'custom' ? u.title.text : '');
@@ -55,7 +55,6 @@ export function ProfileEditor({ layerId, initialTab = 'profile' }) {
   const avatarFile = useRef();
   const bannerFile = useRef();
   const stats = userStats(u.id);
-  const clubs = userClubs(u.id);
   const set = (patch) => setForm({ ...form, ...patch });
   const previewUser = { ...u, ...form, avatar: pending.avatar ? { type: 'img', media: '__p_avatar' } : form.avatar };
 
@@ -148,14 +147,6 @@ export function ProfileEditor({ layerId, initialTab = 'profile' }) {
             ${ACCENT_SWATCHES.map((c) => html`<button type="button" class=${cx('swatch', form.accent === c && 'on')} style=${{ background: c }} onClick=${() => set({ accent: c })} aria-label=${'Accent ' + c}></button>`)}
             <label class="swatch custom" style=${{ background: form.accent && !ACCENT_SWATCHES.includes(form.accent) ? form.accent : undefined }}><input type="color" value=${form.accent || '#ec5f93'} onInput=${(e) => set({ accent: e.currentTarget.value })} aria-label="Custom color"/>${form.accent && !ACCENT_SWATCHES.includes(form.accent) ? null : html`<${Icon} name="plus" size=${14}/>`}</label>
           </div>
-        </div>
-        <div class="field">
-          <span class="field-label">Featured club</span>
-          <span class="field-hint">Its badge appears next to your name.</span>
-          ${clubs.length ? html`<div class="club-pick">
-            <button type="button" class=${cx('chip', !form.featuredClub && 'on')} onClick=${() => set({ featuredClub: null })}>None</button>
-            ${clubs.map((c) => html`<button type="button" class=${cx('chip', form.featuredClub === c.id && 'on')} onClick=${() => set({ featuredClub: c.id })}><${Pic} item=${c} size=${18}/> ${raw(c.name)}</button>`)}
-          </div>` : html`<p class="muted small-text">Join a club first. <a class="link" href="#/clubs">Browse clubs</a></p>`}
         </div>` : null}
     </div>
   </div>`;

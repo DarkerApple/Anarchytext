@@ -2,16 +2,14 @@
 // regular data: it can be voted on, replied to, and reset from Settings.
 import { HOUR, MIN, DAY, mulberry32 } from './utils.js';
 
-export const SEED_VERSION = 5;
+export const SEED_VERSION = 6;
 
 // Demo admin team (the first account you create in the demo becomes the Owner).
 export const DEMO_ROLES = { u_official: 'elder', u_mochi: 'moderator' };
 
-// Preset artwork for the demo boards and clubs (see assets/presets).
+// Preset artwork for the demo boards (see assets/presets).
 export const SEED_IMAGES = {
   b_lounge: 'preset:chat', b_games: 'preset:gamepad', b_art: 'preset:palette', b_study: 'preset:book', b_drama: 'preset:tv',
-  cl_gamers: 'preset:leaf', cl_doodle: 'preset:brush', cl_owls: 'preset:moon', cl_cats: 'preset:cat',
-  cl_lofi: 'preset:headphones', cl_bakery: 'preset:cake', cl_kdrama: 'preset:film',
 };
 
 const A = (bg, body, ears, eyes, mouth, blush = true, acc = 'none') => ({ type: 'gen', bg, body, ears, eyes, mouth, blush, acc });
@@ -45,31 +43,31 @@ const IMG = {
 
 // [id, author, hoursAgo, text, media[], baseLikes, baseReposts, views, extra]
 const POSTS = [
-  ['p01', 'u_official', 70, 'Welcome to Anarchytext! Posts live here on Home, longer discussions live in Threads, and Clubs are where your people hang out. Make it yours in Settings → Appearance. #anarchytext', [], 412, 88, 9800, {}],
+  ['p01', 'u_official', 70, 'Welcome to Anarchytext! Posts live here on Home and longer discussions live in Threads. Make it yours in Settings → Appearance. #anarchytext', [], 412, 88, 9800, {}],
   ['p02', 'u_haneul', 1.2, 'the sky did a thing again this evening. no filter, I promise #sky', ['seed_sky'], 128, 14, 2210, {}],
-  ['p03', 'u_pip', 3, 'devlog #14: crops finally grow in real time instead of all at once at midnight. it took 3 days to find a single "<" that should have been "<=". #indiedev #gamedev', ['seed_farm'], 96, 21, 1840, { clubId: 'cl_gamers' }],
-  ['p04', 'u_nori', 5, 'she has chosen the keyboard as her bed. I have chosen to work from my phone. this is my life now', ['seed_cat'], 342, 40, 5120, { clubId: 'cl_cats' }],
-  ['p05', 'u_bean', 8, 'day 41 of keeping my sourdough starter alive. his name is Gerald and he is thriving #baking', ['seed_bread'], 77, 6, 990, { clubId: 'cl_bakery' }],
-  ['p06', 'u_luna', 26, 'caught the moon right as it cleared the hills. 2am well spent #astrophotography', ['seed_moon'], 154, 19, 2600, { clubId: 'cl_owls' }],
+  ['p03', 'u_pip', 3, 'devlog #14: crops finally grow in real time instead of all at once at midnight. it took 3 days to find a single "<" that should have been "<=". #indiedev #gamedev', ['seed_farm'], 96, 21, 1840],
+  ['p04', 'u_nori', 5, 'she has chosen the keyboard as her bed. I have chosen to work from my phone. this is my life now', ['seed_cat'], 342, 40, 5120],
+  ['p05', 'u_bean', 8, 'day 41 of keeping my sourdough starter alive. his name is Gerald and he is thriving #baking', ['seed_bread'], 77, 6, 990],
+  ['p06', 'u_luna', 26, 'caught the moon right as it cleared the hills. 2am well spent #astrophotography', ['seed_moon'], 154, 19, 2600],
   ['p07', 'u_jun', 2, 'me: I\'ll study for 3 hours straight\nalso me after 20 min: researching the history of the stapler', [], 211, 35, 3300, {}],
   ['p08', 'u_ollie', 0.6, 'every group project has one person who says "I\'ll make the slides" and then the slides are just the word "Introduction"', [], 188, 44, 2900, {}],
-  ['p09', 'u_yuzu', 11, 'just finished the finale and I need someone to talk to (no spoilers in replies please, use the Drama Night board!) #kdrama', [], 66, 3, 870, { clubId: 'cl_kdrama' }],
-  ['p10', 'u_mochi', 4, 'quick doodle before bed. he is called Pudding and he is not allowed to have coffee #doodle', ['seed_doodle'], 265, 51, 4100, { clubId: 'cl_doodle' }],
+  ['p09', 'u_yuzu', 11, 'just finished the finale and I need someone to talk to (no spoilers in replies please, use the Drama Night board!) #kdrama', [], 66, 3, 870],
+  ['p10', 'u_mochi', 4, 'quick doodle before bed. he is called Pudding and he is not allowed to have coffee #doodle', ['seed_doodle'], 265, 51, 4100],
   ['p11', 'u_dalgom', 6, '성수동 새로 생긴 케이크집 다녀왔어요. 딸기 쇼트케이크 진짜 맛있음… 크림이 안 느끼해서 한 판 다 먹을 뻔 #디저트', ['seed_cake'], 93, 9, 1500, {}],
-  ['p12', 'u_sol', 13, 'new tape is 80% done. it has rain sounds, a cat purring (credit: Nori\'s cat), and one very sad piano #lofi', [], 58, 7, 640, { clubId: 'cl_lofi' }],
+  ['p12', 'u_sol', 13, 'new tape is 80% done. it has rain sounds, a cat purring (credit: Nori\'s cat), and one very sad piano #lofi', [], 58, 7, 640],
   ['p13', 'u_kai', 9, 'PB in my first speedrun today. it was 4 seconds faster than my previous run and 40 minutes slower than the world record. growth!', [], 47, 2, 520, {}],
   ['p14', 'u_official', 30, 'Tip: tap the Home tab while you\'re already on Home to jump back to the top. Tap it again at the top to refresh. Pull down on mobile works too.', [], 201, 33, 4100, {}],
   ['p15', 'u_haneul', 20, '오늘 구름 진짜 솜사탕 같았어요. 사진은 못 찍었지만 마음속에 저장함', [], 41, 1, 430, {}],
-  ['p16', 'u_jun', 15, 'study session with the Lo-fi & Study club tonight at 9. bring snacks (virtually) #study', ['seed_desk'], 39, 8, 610, { clubId: 'cl_lofi' }],
+  ['p16', 'u_jun', 15, 'study session tonight at 9, anyone joining? bring snacks (virtually) #study', ['seed_desk'], 39, 8, 610],
   ['p17', 'u_ollie', 18, 'my plants are thriving because I forgot they exist. lesson learned: neglect is a love language', [], 134, 18, 2100, {}],
   ['p18', 'u_mochi', 28, 'reminder that your art doesn\'t have to be good to be worth making. doodle the weird little guy. #doodle', [], 312, 97, 5400, {}],
-  ['p19', 'u_pip', 34, 'what\'s the coziest game you\'ve ever played? looking for inspiration (and an excuse to "research")', [], 52, 4, 900, { clubId: 'cl_gamers' }],
+  ['p19', 'u_pip', 34, 'what\'s the coziest game you\'ve ever played? looking for inspiration (and an excuse to "research")', [], 52, 4, 900],
   ['p20', 'u_bean', 40, 'hot take: the best part of bread is the crust and I won\'t be taking questions', [], 63, 5, 760, {}],
   ['p21', 'u_luna', 45, 'tea of the night: roasted barley. tastes like a warm blanket', [], 29, 0, 300, {}],
   ['p22', 'u_nori', 50, 'cat update: she knocked a pen off the desk, looked me in the eyes, and knocked off a second pen. this was a message', [], 220, 30, 3600, {}],
   ['p23', 'u_yuzu', 55, 'drama rec for people who like slow-burn found family: start with episode 2 if episode 1 doesn\'t hook you #kdrama', [], 48, 6, 700, {}],
-  ['p24', 'u_kai', 60, 'retro handheld collection is now at 6. my partner says "that\'s enough". my partner is correct. anyway here\'s what I\'m looking at next', [], 22, 0, 260, { clubId: 'cl_gamers' }],
-  ['p25', 'u_dalgom', 64, '오늘의 디저트: 흑임자 마들렌. 고소함 MAX', [], 35, 1, 410, { clubId: 'cl_bakery' }],
+  ['p24', 'u_kai', 60, 'retro handheld collection is now at 6. my partner says "that\'s enough". my partner is correct. anyway here\'s what I\'m looking at next', [], 22, 0, 260],
+  ['p25', 'u_dalgom', 64, '오늘의 디저트: 흑임자 마들렌. 고소함 MAX', [], 35, 1, 410],
   ['p26', 'u_sol', 0.3, 'it\'s raining here. perfect weather to finish the last track', [], 12, 0, 80, {}],
   ['p27', 'u_official', 2.5, 'Quick poll for the community!', [], 140, 12, 3100, { poll: true }],
 ];
@@ -91,26 +89,6 @@ const REPLIES = [
   ['r13', 'u_nori', 'p08', 0.4, 'the slides also have a 3-second transition between every bullet point', 11],
   ['r14', 'u_luna', 'p06', 25, '@haneul you\'d love the sky up here', 2],
 ];
-
-const CLUBS = [
-  ['cl_gamers', 'cozy-gamers', 'Cozy Gamers', 'Farming sims, puzzle games, and anything with a cat you can pet. Zero competitive pressure.', '🍄', '#c9e8c9', 'u_pip', 'Be kind. Spoilers go in a content warning. Share your cozy finds!', 210],
-  ['cl_doodle', 'doodle-club', 'Doodle Club', 'Daily doodles, sketchbook pages and art support. Every skill level welcome.', '✏️', '#ffd6e7', 'u_mochi', 'Credit artists. Constructive feedback only when asked.', 340],
-  ['cl_owls', 'night-owls', 'Night Owls', 'For the people who do their best thinking after midnight.', '🦉', '#cfd3ff', 'u_luna', 'Go to sleep eventually. We mean it.', 150],
-  ['cl_cats', 'cat-society', 'Cat Appreciation Society', 'Cat pictures, cat stories, cat facts. Dogs may observe respectfully.', '🐈', '#ffe6c7', 'u_nori', 'All cats are good cats.', 480],
-  ['cl_lofi', 'lofi-study', 'Lo-fi & Study', 'Study together, share playlists, and keep each other accountable.', '🎧', '#d4f0f7', 'u_sol', 'Post your goals for the session and check back in after.', 190],
-  ['cl_bakery', 'bakery', 'Bakery Squad', 'Bread, pastry, dessert hunting. 빵 좋아하는 사람 모여라.', '🥐', '#f7e3c7', 'u_bean', 'Recipes welcome. Store-bought counts too.', 120],
-  ['cl_kdrama', 'drama-club', 'Drama Watch Party', 'Weekly watch-alongs and recommendations. K-dramas, anime and more.', '🍿', '#ffd8d1', 'u_yuzu', 'Use spoiler warnings. Be nice about other people\'s favorites.', 260],
-];
-
-const CLUB_MEMBERS = {
-  cl_gamers: ['u_pip', 'u_kai', 'u_ollie', 'u_jun', 'u_mochi'],
-  cl_doodle: ['u_mochi', 'u_haneul', 'u_yuzu', 'u_luna'],
-  cl_owls: ['u_luna', 'u_sol', 'u_jun', 'u_kai'],
-  cl_cats: ['u_nori', 'u_mochi', 'u_ollie', 'u_bean', 'u_dalgom'],
-  cl_lofi: ['u_sol', 'u_jun', 'u_luna'],
-  cl_bakery: ['u_bean', 'u_dalgom', 'u_nori'],
-  cl_kdrama: ['u_yuzu', 'u_dalgom', 'u_haneul'],
-};
 
 const BOARDS = [
   ['b_lounge', 'lounge', 'Lounge', 'Talk about anything. Be kind, tag NSFW, have fun.', '🛋️', '#ffc7d9', 'u_official', [], 1500, 40],
@@ -153,14 +131,14 @@ export function buildSeed(now) {
   const rnd = mulberry32(42);
   const db = {
     seedVersion: SEED_VERSION, createdAt: now, userCreated: false,
-    users: {}, posts: {}, boards: {}, threads: {}, comments: {}, clubs: {}, notifications: [], demoQueue: [],
+    users: {}, posts: {}, boards: {}, threads: {}, comments: {}, notifications: [], demoQueue: [],
     seedMedia: IMG,
   };
 
   USERS.forEach(([id, handle, name, bio, location, website, avatar, bannerIdx, title, baseFollowers], i) => {
     db.users[id] = {
       id, handle, name, bio, location, website, pronouns: '', avatar, banner: { type: 'grad', value: bannerIdx },
-      accent: null, title, featuredClub: null, createdAt: now - (120 + i * 9) * DAY, demo: true, verified: id === 'u_official', role: DEMO_ROLES[id] || null,
+      accent: null, title, createdAt: now - (120 + i * 9) * DAY, demo: true, verified: id === 'u_official', role: DEMO_ROLES[id] || null,
       following: {}, bookmarks: [], muted: [], blocked: [], mutedWords: [], hidden: [], pinnedPost: null, unlocked: {},
       baseFollowers, prefs: {},
     };
@@ -174,11 +152,11 @@ export function buildSeed(now) {
     }
   }
 
-  POSTS.forEach(([id, authorId, hrs, text, media, likes, reposts, views, extra]) => {
+  POSTS.forEach(([id, authorId, hrs, text, media, likes, reposts, views, extra = {}]) => {
     const createdAt = now - hrs * HOUR;
     const p = {
       id, authorId, text, media, createdAt, editedAt: null, replyTo: null, rootId: null, quoteOf: null,
-      clubId: extra.clubId || null, sensitive: false, likes: {}, reposts: {}, baseLikes: likes, baseReposts: reposts, views, poll: null,
+      sensitive: false, likes: {}, reposts: {}, baseLikes: likes, baseReposts: reposts, views, poll: null,
     };
     if (extra.poll) {
       p.text = 'Quick poll: what\'s your late-night snack of choice?';
@@ -204,24 +182,15 @@ export function buildSeed(now) {
     const parent = db.posts[replyTo];
     db.posts[id] = {
       id, authorId, text, media: [], createdAt: now - hrs * HOUR, editedAt: null, replyTo, rootId: parent.rootId || parent.id,
-      quoteOf: null, clubId: parent.clubId, sensitive: false, likes: {}, reposts: {}, baseLikes: likes, baseReposts: 0, views: likes * 9 + 20, poll: null,
+      quoteOf: null, sensitive: false, likes: {}, reposts: {}, baseLikes: likes, baseReposts: 0, views: likes * 9 + 20, poll: null,
     };
   });
   // a quote post
   db.posts.q01 = {
     id: 'q01', authorId: 'u_luna', text: 'this is exactly what my doodles look like at 3am, and I mean that as a compliment', media: [],
-    createdAt: now - 3.2 * HOUR, editedAt: null, replyTo: null, rootId: null, quoteOf: 'p10', clubId: null, sensitive: false,
+    createdAt: now - 3.2 * HOUR, editedAt: null, replyTo: null, rootId: null, quoteOf: 'p10', sensitive: false,
     likes: {}, reposts: {}, baseLikes: 37, baseReposts: 2, views: 600, poll: null,
   };
-
-  CLUBS.forEach(([id, slug, name, description, icon, color, ownerId, rules, baseMembers], i) => {
-    const members = {};
-    for (const m of CLUB_MEMBERS[id]) members[m] = now - Math.floor(rnd() * 60) * DAY;
-    db.clubs[id] = { id, slug, name, description, icon, image: SEED_IMAGES[id] || null, color, ownerId, rules, members, baseMembers, createdAt: now - (90 - i * 5) * DAY };
-  });
-  for (const [cid, members] of Object.entries(CLUB_MEMBERS)) {
-    for (const m of members) if (!db.users[m].featuredClub && db.clubs[cid].ownerId === m) db.users[m].featuredClub = cid;
-  }
 
   const DEFAULT = ['SFW', 'NSFW', 'Game', 'Meme', 'Fanart', 'Chatting', 'Question'];
   const CAT_COLORS = { SFW: '#5fbf7f', NSFW: '#ef5f7e', Game: '#7f8cf0', Meme: '#f2a33c', Fanart: '#c784e0', Chatting: '#55b6e6', Question: '#e0a92e' };
