@@ -25,6 +25,33 @@ export const PING_MS = 15 * 1000;
 export const NAME_LIMIT = 60;
 export const QUEUE_LIMIT = 25;
 export const MEMBER_LIMIT = 50;
+
+// Party settings, as the database keeps them (anything unknown → the default).
+//   allow       any | music | video | youtube   what can be added
+//   max_len     seconds per pick, 0 = no limit
+//   per_person  picks each person can have queued (Take turns)
+//   control     picker | leader                 who can play, pause and skip
+//   vote_skip   everyone can vote to skip; a majority of people online skips
+//   listed      shown under "Live now"
+//   max_people  how many can be in the party
+//   repeats     the same link more than once
+export const SETTINGS = {
+  allow: ['any', 'music', 'video', 'youtube'],
+  max_len: [0, 300, 600, 1200, 3600],
+  per_person: [1, 3, 5, 10, 25],
+  control: ['picker', 'leader'],
+  max_people: [2, 5, 10, 20, 50],
+};
+export const DEFAULT_SETTINGS = { allow: 'any', max_len: 0, per_person: 25, control: 'picker', vote_skip: true, listed: true, max_people: 50, repeats: true };
+export function cleanSettings(v) {
+  const s = v && typeof v === 'object' ? v : {};
+  const out = { ...DEFAULT_SETTINGS };
+  for (const [k, list] of Object.entries(SETTINGS)) if (list.includes(s[k])) out[k] = s[k];
+  for (const k of ['vote_skip', 'listed', 'repeats']) if (typeof s[k] === 'boolean') out[k] = s[k];
+  return out;
+}
+// SoundCloud and Spotify links are music.
+export const musicSite = (url) => /^https?:\/\/(www\.|m\.)?(soundcloud\.com|open\.spotify\.com)\//i.test(url || '');
 const HEAD_START_MS = 2000;
 const KEEP_PLAYED = 20;
 
@@ -32,7 +59,7 @@ const KEEP_PLAYED = 20;
 // Playback is described in server time; this keeps our guess of it.
 let clockOffset = 0;
 export const serverNow = () => Date.now() + clockOffset;
-function syncClock(serverTime, sentAt) {
+export function syncClock(serverTime, sentAt) {
   const t = Date.parse(serverTime);
   if (!t) return;
   const now = Date.now();
@@ -156,10 +183,32 @@ export const memberOf = (room, userId = state.uid) => (room && userId ? room.mem
 export const isLeader = (room) => !!(room && state.uid && room.party.hostId === state.uid);
 export const canAdd = (room) => !!memberOf(room) && (room.party.mode === 'turns' || isLeader(room));
 export const canKick = (room) => !!memberOf(room) && (isLeader(room) || isStaff());
-// The leader and whoever picked what's playing run play / pause / skip.
+// The leader runs play / pause / skip, and so does whoever picked what's
+// playing unless the party leaves that to the leader.
 export function canControl(room) {
   const it = nowPlaying(room);
-  return !!(memberOf(room) && (isLeader(room) || (it && it.addedBy === state.uid)));
+  if (!memberOf(room)) return false;
+  return isLeader(room) || (room.party.settings.control !== 'leader' && !!it && it.addedBy === state.uid);
+}
+export const queueLimit = (room) => (room.party.mode === 'turns' ? room.party.settings.per_person : QUEUE_LIMIT);
+
+// Voting to skip: a majority of the people online.
+export const votesNeeded = (room, now = serverNow()) => Math.floor(room.members.filter((m) => isOnline(m, now)).length / 2) + 1;
+export const votesFor = (room, now = serverNow()) => room.party.skipVotes.filter((v) => room.members.some((m) => m.userId === v && isOnline(m, now))).length;
+export const canVoteSkip = (room) => !!memberOf(room) && room.party.settings.vote_skip && !!nowPlaying(room) && !canControl(room);
+
+// Would this party take this pick? The same checks as the database, so the
+// reason shows straight away. Returns the reason, or null.
+export function pickProblem(room, info, { queued = true } = {}) {
+  const s = room.party.settings;
+  const music = info.kind === 'audio' || (info.kind === 'embed' && musicSite(info.url));
+  if (s.allow === 'youtube' && info.kind !== 'youtube') return 'This party only plays YouTube videos';
+  if (s.allow === 'video' && (info.kind === 'audio' || info.kind === 'link' || music)) return 'This party only plays videos';
+  if (s.allow === 'music' && !(music || (info.kind === 'youtube' && info.music !== false))) return 'This party only plays music';
+  if (s.max_len && info.duration > s.max_len) return 'That’s longer than this party allows';
+  if (!s.repeats && room.items.some((i) => i.url === info.url)) return 'That’s already been picked in this party';
+  if (queued && myQueue(room).length >= queueLimit(room)) return 'You’ve queued as many picks as this party allows';
+  return null;
 }
 export const myQueue = (room) => room.items.filter((i) => !i.playedAt && i.addedBy === state.uid).sort(bySeq);
 export const played = (room) => room.items.filter((i) => i.playedAt && i.id !== room.party.nowItem).sort((a, b) => b.playedAt - a.playedAt);
@@ -173,11 +222,12 @@ const ts = (v) => (v ? Date.parse(v) : null);
 const toParty = (r) => ({
   id: r.id, name: r.name, hostId: r.host_id, mode: r.mode, nowItem: r.now_item, turnUser: r.turn_user, turnAt: ts(r.turn_at),
   startedAt: ts(r.started_at), pausedAt: r.paused_at ?? null, kicked: r.kicked || [], createdAt: ts(r.created_at), endedAt: ts(r.ended_at),
+  settings: cleanSettings(r.settings), skipVotes: r.skip_votes || [],
 });
 const toMember = (r) => ({ userId: r.user_id, joinedAt: ts(r.joined_at), lastSeen: ts(r.last_seen) });
 const toItem = (r) => ({
   id: r.id, addedBy: r.added_by, url: r.url, kind: r.kind, title: r.title || '', thumb: safeThumb(r.thumb),
-  duration: r.duration || null, seq: Number(r.seq), playedAt: ts(r.played_at), createdAt: ts(r.created_at),
+  duration: r.duration || null, seq: Number(r.seq), playedAt: ts(r.played_at), createdAt: ts(r.created_at), music: r.music ?? null,
 });
 
 async function q(p) {
@@ -187,7 +237,7 @@ async function q(p) {
 }
 
 // People who joined after the page loaded aren't in the local copy yet.
-async function ensureProfiles(ids) {
+export async function ensureProfiles(ids) {
   const missing = [...new Set(ids)].filter((id) => id && !state.db.users[id]);
   if (!missing.length || !REMOTE) return false;
   const rows = await q(R.sb.from('profiles').select('*').in('id', missing));
@@ -203,7 +253,7 @@ const remoteApi = {
     const rows = await q(R.sb.rpc('live_parties'));
     await ensureProfiles(rows.map((r) => r.host_id)).catch(() => {});
     return rows.map((r) => ({
-      id: r.id, name: r.name, hostId: r.host_id, mode: r.mode, createdAt: ts(r.created_at), online: r.online, members: r.members,
+      id: r.id, name: r.name, hostId: r.host_id, mode: r.mode, createdAt: ts(r.created_at), online: r.online, members: r.members, allow: r.allow || 'any',
       now: r.now_kind ? { title: r.now_title || '', thumb: safeThumb(r.now_thumb), kind: r.now_kind } : null,
     }));
   },
@@ -227,18 +277,21 @@ const remoteApi = {
     await ensureProfiles([room.party.hostId, ...room.members.map((m) => m.userId), ...room.items.map((i) => i.addedBy)]).catch(() => {});
     return room;
   },
-  create: (name, mode) => rpc('create_party', { p_name: name, p_mode: mode }),
+  create: (name, mode, settings) => rpc('create_party', { p_name: name, p_mode: mode, p_settings: settings || null }),
   async join(id) { const t0 = Date.now(); syncClock(await rpc('join_party', { p_party: id }), t0); },
   leave: (id) => rpc('leave_party', { p_party: id }),
   async ping(id) { const t0 = Date.now(); syncClock(await rpc('party_ping', { p_party: id }), t0); },
-  add: (id, it) => rpc('party_add', { p_party: id, p_url: it.url, p_kind: it.kind, p_title: it.title || '', p_thumb: it.thumb || null, p_duration: it.duration || null }),
+  add: (id, it) => rpc('party_add', {
+    p_party: id, p_url: it.url, p_kind: it.kind, p_title: it.title || '', p_thumb: it.thumb || null, p_duration: it.duration || null, p_music: typeof it.music === 'boolean' ? it.music : null,
+  }),
+  voteSkip: (id, itemId) => rpc('party_vote_skip', { p_party: id, p_item: itemId }),
   remove: (id, itemId) => rpc('party_remove', { p_item: itemId }),
   advance: (id, from) => rpc('party_advance', { p_party: id, p_from: from || null }),
   control: (id, action, pos) => rpc('party_control', { p_party: id, p_action: action, p_pos: pos ?? null }),
   setDuration: (id, itemId, secs) => rpc('party_set_duration', { p_item: itemId, p_seconds: secs }),
   kick: (id, userId) => rpc('party_kick', { p_party: id, p_user: userId }),
   setHost: (id, userId) => rpc('party_set_host', { p_party: id, p_user: userId }),
-  update: (id, name, mode) => rpc('party_update', { p_party: id, p_name: name, p_mode: mode }),
+  update: (id, name, mode, settings) => rpc('party_update', { p_party: id, p_name: name, p_mode: mode, p_settings: settings || null }),
   end: (id) => rpc('end_party', { p_party: id }),
 };
 
@@ -281,7 +334,7 @@ function seedDemoParties(all) {
   for (const p of [movie, cartoons]) {
     const playing = p.items.filter((i) => i.playedAt).sort((a, b) => b.playedAt - a.playedAt)[0];
     const by = p.members.find((m) => m.userId === playing.addedBy);
-    Object.assign(p, { seq, nowItem: playing.id, turnUser: playing.addedBy, turnAt: by.joinedAt, startedAt: playing.playedAt + HEAD_START_MS, pausedAt: null });
+    Object.assign(p, { seq, nowItem: playing.id, turnUser: playing.addedBy, turnAt: by.joinedAt, startedAt: playing.playedAt + HEAD_START_MS, pausedAt: null, settings: { ...DEFAULT_SETTINGS }, skipVotes: [] });
     all[p.id] = p;
   }
 }
@@ -317,6 +370,7 @@ const D = {
         if (next) break;
       }
     }
+    p.skipVotes = [];
     if (!next) { Object.assign(p, { nowItem: null, startedAt: null, pausedAt: null }); return; }
     const by = p.members.find((m) => m.userId === next.addedBy);
     next.playedAt = now;
@@ -343,7 +397,10 @@ const D = {
   },
   view(p) {
     return {
-      party: { id: p.id, name: p.name, hostId: p.hostId, mode: p.mode, nowItem: p.nowItem, turnUser: p.turnUser, turnAt: p.turnAt, startedAt: p.startedAt, pausedAt: p.pausedAt, kicked: [...p.kicked], createdAt: p.createdAt, endedAt: p.endedAt },
+      party: {
+        id: p.id, name: p.name, hostId: p.hostId, mode: p.mode, nowItem: p.nowItem, turnUser: p.turnUser, turnAt: p.turnAt, startedAt: p.startedAt, pausedAt: p.pausedAt,
+        kicked: [...p.kicked], createdAt: p.createdAt, endedAt: p.endedAt, settings: cleanSettings(p.settings), skipVotes: [...(p.skipVotes || [])],
+      },
       members: p.members.map((m) => ({ userId: m.userId, joinedAt: m.joinedAt, lastSeen: m.lastSeen })),
       items: p.items.map((i) => ({ ...i })).sort(bySeq),
     };
@@ -355,11 +412,11 @@ const demoApi = {
   async live() {
     const now = Date.now();
     return Object.values(demoParties()).filter((p) => !p.endedAt).map((p) => { D.tidy(p, now); return p; })
-      .filter((p) => !p.endedAt && p.members.some((m) => now - m.lastSeen < LISTED_MS))
+      .filter((p) => !p.endedAt && cleanSettings(p.settings).listed && p.members.some((m) => now - m.lastSeen < LISTED_MS))
       .map((p) => {
         const it = p.items.find((i) => i.id === p.nowItem);
         return {
-          id: p.id, name: p.name, hostId: p.hostId, mode: p.mode, createdAt: p.createdAt, members: p.members.length,
+          id: p.id, name: p.name, hostId: p.hostId, mode: p.mode, createdAt: p.createdAt, members: p.members.length, allow: cleanSettings(p.settings).allow,
           online: p.members.filter((m) => now - m.lastSeen < ONLINE_MS).length, now: it ? { title: it.title, thumb: it.thumb, kind: it.kind } : null,
         };
       })
@@ -371,7 +428,7 @@ const demoApi = {
     return p ? D.view(p).party : null;
   },
   async room(id) { const p = demoParties()[id]; return p ? D.view(p) : null; },
-  async create(name, mode) {
+  async create(name, mode, settings) {
     const u = demoActive();
     const now = Date.now();
     if (!['turns', 'leader'].includes(mode)) fail('Pick how the party plays things');
@@ -379,7 +436,7 @@ const demoApi = {
     if (!nm) fail('Give the party a name');
     D.leaveAll(u.id, null, now);
     const id = localId('party');
-    demoParties()[id] = { id, name: nm, hostId: u.id, mode, nowItem: null, turnUser: null, turnAt: null, startedAt: null, pausedAt: null, kicked: [], createdAt: now, endedAt: null, seq: 0, members: [{ userId: u.id, joinedAt: now, lastSeen: now }], items: [] };
+    demoParties()[id] = { id, name: nm, hostId: u.id, mode, nowItem: null, turnUser: null, turnAt: null, startedAt: null, pausedAt: null, kicked: [], createdAt: now, endedAt: null, seq: 0, members: [{ userId: u.id, joinedAt: now, lastSeen: now }], items: [], settings: cleanSettings(settings), skipVotes: [] };
     commit();
     return id;
   },
@@ -394,7 +451,7 @@ const demoApi = {
     const m = p.members.find((x) => x.userId === u.id);
     if (m) m.lastSeen = now;
     else {
-      if (p.members.length >= MEMBER_LIMIT) fail('This party is full');
+      if (p.members.length >= Math.min(MEMBER_LIMIT, cleanSettings(p.settings).max_people)) fail('This party is full');
       p.members.push({ userId: u.id, joinedAt: now, lastSeen: now });
     }
     D.tidy(p, now);
@@ -426,11 +483,15 @@ const demoApi = {
     const u = demoActive();
     const p = D.member(id);
     if (p.mode === 'leader' && p.hostId !== u.id) fail('Only the party leader picks what plays in this party');
-    if (p.items.filter((i) => i.addedBy === u.id && !i.playedAt).length >= QUEUE_LIMIT) fail('You already have 25 things queued');
+    const problem = pickProblem(D.view(p), it, { queued: false });
+    if (problem) fail(problem);
+    const limit = p.mode === 'turns' ? cleanSettings(p.settings).per_person : QUEUE_LIMIT;
+    if (p.items.filter((i) => i.addedBy === u.id && !i.playedAt).length >= limit) fail('You’ve queued as many picks as this party allows');
     const now = Date.now();
     const item = {
       id: localId('pi'), addedBy: u.id, url: it.url, kind: it.kind, title: String(it.title || '').trim().slice(0, 200), thumb: safeThumb(it.thumb),
       duration: it.duration >= 1 && it.duration <= 86400 ? Math.round(it.duration) : null, seq: (p.seq = (p.seq || 0) + 1), playedAt: null, createdAt: now,
+      music: typeof it.music === 'boolean' ? it.music : null,
     };
     p.items.push(item);
     p.members.find((m) => m.userId === u.id).lastSeen = now;
@@ -453,7 +514,8 @@ const demoApi = {
     if (p.nowItem) {
       const it = p.items.find((i) => i.id === p.nowItem);
       const on = (uid) => p.members.some((m) => m.userId === uid && now - m.lastSeen < ONLINE_MS);
-      const ok = p.hostId === state.uid || it?.addedBy === state.uid
+      const picker = cleanSettings(p.settings).control !== 'leader' && it?.addedBy === state.uid;
+      const ok = p.hostId === state.uid || picker
         || (it?.duration && p.pausedAt == null && now >= p.startedAt + Math.max(it.duration - 3, 0) * 1000)
         || (!on(p.hostId) && !on(it?.addedBy));
       if (!ok) fail('Only the party leader or whoever picked this can skip it');
@@ -465,7 +527,7 @@ const demoApi = {
     const p = D.member(id);
     if (!p.nowItem) return;
     const it = p.items.find((i) => i.id === p.nowItem);
-    if (p.hostId !== state.uid && it?.addedBy !== state.uid) fail('Only the party leader or whoever picked this can control it');
+    if (p.hostId !== state.uid && (it?.addedBy !== state.uid || cleanSettings(p.settings).control === 'leader')) fail('Only the party leader or whoever picked this can control it');
     const now = Date.now();
     let at = pos ?? (p.pausedAt != null ? p.pausedAt : (now - p.startedAt) / 1000);
     at = Math.max(0, Math.min(86400, at));
@@ -476,9 +538,24 @@ const demoApi = {
     commit();
   },
   async setDuration(id, itemId, secs) {
-    const it = demoParties()[id]?.items.find((i) => i.id === itemId);
+    const p = demoParties()[id];
+    const it = p?.items.find((i) => i.id === itemId);
     if (!it || it.duration || !(secs >= 1 && secs <= 86400)) return;
     it.duration = Math.round(secs);
+    const max = cleanSettings(p.settings).max_len;
+    if (max && it.duration > max && p.nowItem === it.id && !p.endedAt) D.pickNext(p, Date.now());
+    commit();
+  },
+  async voteSkip(id, itemId) {
+    const p = D.member(id);
+    if (!cleanSettings(p.settings).vote_skip) fail('Voting to skip is off in this party');
+    if (!p.nowItem || p.nowItem !== itemId) return;
+    const now = Date.now();
+    p.skipVotes = [...new Set([...(p.skipVotes || []), state.uid])];
+    p.members.find((m) => m.userId === state.uid).lastSeen = now;
+    const online = p.members.filter((m) => now - m.lastSeen < ONLINE_MS);
+    const yes = online.filter((m) => p.skipVotes.includes(m.userId)).length;
+    if (yes >= Math.floor(online.length / 2) + 1) D.pickNext(p, now);
     commit();
   },
   async kick(id, userId) {
@@ -501,13 +578,14 @@ const demoApi = {
     p.hostId = userId;
     commit();
   },
-  async update(id, name, mode) {
+  async update(id, name, mode, settings) {
     const p = D.member(id);
     if (p.hostId !== state.uid) fail('Only the party leader can do that');
     if (!['turns', 'leader'].includes(mode)) fail('Pick how the party plays things');
     const nm = cleanName(name);
     if (!nm) fail('Give the party a name');
     Object.assign(p, { name: nm, mode });
+    if (settings) p.settings = cleanSettings(settings);
     commit();
   },
   async end(id) {
@@ -523,10 +601,10 @@ const demoApi = {
 const api = REMOTE ? remoteApi : demoApi;
 
 // ------------------------------------------------------------- actions ---
-export async function createParty(name, mode) {
+export async function createParty(name, mode, settings = null) {
   const nm = cleanName(name);
   if (!nm) throw new ActionError('Give the party a name');
-  return api.create(nm, mode);
+  return api.create(nm, mode, settings ? cleanSettings(settings) : null);
 }
 export const joinParty = (id) => api.join(id);
 export const leaveParty = (id) => api.leave(id);
@@ -665,12 +743,17 @@ class Room {
   }
   join() { this.removed = false; this.left = false; return this.act(() => api.join(this.id)); }
   leave() { this.left = true; return this.act(() => api.leave(this.id)); }
-  add(item) { return this.act(() => api.add(this.id, item)); }
+  add(item) {
+    const problem = this.data && pickProblem(this.data, item);
+    if (problem) return Promise.reject(new ActionError(problem));
+    return this.act(() => api.add(this.id, item));
+  }
   remove(itemId) { return this.act(() => api.remove(this.id, itemId)); }
   advance(from) { return this.act(() => api.advance(this.id, from)); }
   kick(userId) { return this.act(() => api.kick(this.id, userId)); }
   setHost(userId) { return this.act(() => api.setHost(this.id, userId)); }
-  update(name, mode) { return this.act(() => api.update(this.id, cleanName(name), mode)); }
+  update(name, mode, settings = null) { return this.act(() => api.update(this.id, cleanName(name), mode, settings ? cleanSettings(settings) : null)); }
+  voteSkip(itemId) { return this.act(() => api.voteSkip(this.id, itemId)); }
   end() { return this.act(() => api.end(this.id)); }
   setDuration(itemId, secs) {
     const it = this.data?.items.find((i) => i.id === itemId);
@@ -709,11 +792,11 @@ export function usePartyRoom(id) {
 // ------------------------------------------------------------- finding ---
 // Search YouTube or the web (needs a search key on the server; without one
 // the page offers to search in a new tab instead).
-export async function searchFor(kind, text) {
+export async function searchFor(kind, text, { music = false } = {}) {
   const qText = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 100);
   if (!qText) return { ok: true, results: [] };
   if (!REMOTE) return { ok: false, reason: 'not_configured' };
-  const { data, error } = await R.sb.functions.invoke('party-search', { body: { kind, q: qText } });
+  const { data, error } = await R.sb.functions.invoke('party-search', { body: { kind, q: qText, ...(music && kind === 'youtube' ? { music: true } : {}) } });
   if (error) {
     let msg = null;
     try { msg = (await error.context.json()).error; } catch { /* not JSON */ }
@@ -727,12 +810,12 @@ export async function searchFor(kind, text) {
 export async function linkInfo(raw) {
   const c = classify(raw);
   if (!c) throw new ActionError('That isn’t a link');
-  let title = '', thumb = null, duration = null;
+  let title = '', thumb = null, duration = null, music = null;
   if (REMOTE && state.uid) {
     try {
       if (c.kind === 'youtube') {
         const { data } = await R.sb.functions.invoke('party-search', { body: { kind: 'meta', url: c.url } });
-        if (data?.ok) { title = data.title || ''; thumb = safeThumb(data.thumb); duration = data.duration || null; }
+        if (data?.ok) { title = data.title || ''; thumb = safeThumb(data.thumb); duration = data.duration || null; music = typeof data.music === 'boolean' ? data.music : null; }
       } else if (c.kind === 'link' || c.kind === 'embed') {
         const p = await R.linkPreview(c.url);
         if (p) { title = p.title || ''; thumb = safeThumb(p.image?.src); }
@@ -742,7 +825,7 @@ export async function linkInfo(raw) {
   if (c.kind === 'youtube' && !thumb) thumb = youtubeThumb(c.id);
   // A YouTube video without a title is shown as "YouTube video" in each reader's language.
   if (!title && c.kind !== 'youtube') title = titleFromUrl(c.url);
-  return { url: c.url, kind: c.kind, title: title.slice(0, 200), thumb, duration };
+  return { url: c.url, kind: c.kind, title: title.slice(0, 200), thumb, duration, music };
 }
 
 export const youtubeSearchUrl = (text) => 'https://www.youtube.com/results?search_query=' + encodeURIComponent(text || '');

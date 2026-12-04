@@ -21,6 +21,7 @@ import { ExplorePage, NotificationsPage, BookmarksPage } from './pages/Explore.j
 import { SettingsPage } from './pages/Settings.js';
 import { AuthPage } from './pages/Auth.js';
 import { PartyHub, PartyRoom } from './pages/Party.js';
+import { GamesHub, GameLobby, GameRoomPage, PracticePage, isGame } from './pages/Games.js';
 
 // The page itself never zooms; only photos in the image viewer do (they
 // handle pinch, double-tap and wheel themselves). The viewport tag and CSS
@@ -58,13 +59,30 @@ function matchRoute(parts) {
     case 'bookmarks': return { page: html`<${BookmarksPage}/>` };
     case 'settings': return { page: html`<${SettingsPage} section=${b}/>` };
     case 'team': return { page: html`<${TeamPage}/>` };
-    case 'party':
-      if (!b) return { page: html`<${PartyHub}/>` };
-      return c ? null : { page: html`<${PartyRoom} id=${b}/>`, wide: true };
+    case 'games':
+      if (!b) return { page: html`<${GamesHub}/>`, wide: true };
+      if (b === 'watch') {
+        if (!c) return { page: html`<${PartyHub}/>` };
+        return d ? null : { page: html`<${PartyRoom} id=${c}/>`, wide: true };
+      }
+      if (!isGame(b) || d) return null;
+      if (!c) return { page: html`<${GameLobby} game=${b}/>` };
+      if (c === 'practice') return { page: html`<${PracticePage} game=${b}/>` };
+      return { page: html`<${GameRoomPage} key=${c} game=${b} id=${c}/>` };
+    case 'party': return { page: html`<${Redirect} to=${'games/watch' + (b && !c ? '/' + b : '')}/>` };
     case 'login': return { auth: true, page: html`<${AuthPage} mode="login"/>` };
     case 'signup': return { auth: true, page: html`<${AuthPage} mode="signup"/>` };
     default: return null;
   }
+}
+
+// Old addresses (Watch Party lived at /party): go to the new one, keeping the query.
+function Redirect({ to }) {
+  useEffect(() => {
+    const q = route().href.split('?')[1];
+    navigate(to + (q ? '?' + q : ''), { replace: true });
+  }, []);
+  return null;
 }
 
 function NotFound() {

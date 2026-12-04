@@ -13,12 +13,27 @@ import { openModal, closeLayer, toast, errorToast } from '../ui.js';
 import { compact } from '../utils.js';
 import { useTitle } from './util.js';
 
+// Where to go after logging in: a page of this app (from ?next=), or home.
+export function safeNext(v) {
+  const s = String(v || '');
+  return /^\/?[a-z][\w\-./?=&%]*$/i.test(s) && !s.includes('//') && !/^\/?(login|signup)\b/.test(s) ? s : './';
+}
+// The ?next= part to carry between the log-in and sign-up pages.
+const carry = (add, next) => {
+  const q = new URLSearchParams();
+  if (add) q.set('add', '1');
+  if (next !== './') q.set('next', next);
+  const qs = q.toString();
+  return qs ? '?' + qs : '';
+};
+
 export function AuthPage({ mode }) {
   const route = useRoute();
   const adding = !!route.query.add;
+  const next = safeNext(route.query.next);
   const u = me();
   useTitle(mode === 'signup' ? 'Create account' : 'Log in');
-  useEffect(() => { if (u && !adding) navigate('./', { replace: true }); }, []);
+  useEffect(() => { if (u && !adding) navigate(next, { replace: true }); }, []);
   return html`<div class="auth">
     <div class="auth-art" aria-hidden="true">
       <div class="auth-art-inner">
@@ -35,14 +50,14 @@ export function AuthPage({ mode }) {
     </div>
     <div class="auth-panel">
       <a class="auth-brand" href="./" aria-label="Anarchytext"><${Wordmark} size=${40}/></a>
-      ${mode === 'signup' ? html`<${SignupForm} adding=${adding}/>` : html`<${LoginForm} adding=${adding}/>`}
+      ${mode === 'signup' ? html`<${SignupForm} adding=${adding} next=${next}/>` : html`<${LoginForm} adding=${adding} next=${next}/>`}
       <a class="link small-text auth-skip" href="./">${u ? 'Back to Anarchytext' : 'Browse as a guest'} →</a>
       <div class="auth-lang"><${LanguageSelect}/></div>
     </div>
   </div>`;
 }
 
-function LoginForm({ adding }) {
+function LoginForm({ adding, next }) {
   const [handle, setHandle] = useState('');
   const [password, setPassword] = useState('');
   const [show, setShow] = useState(false);
@@ -58,7 +73,7 @@ function LoginForm({ adding }) {
     try {
       const u = await login(handle, password);
       toast(t('Welcome back, {name}!', { name: u.name }), { icon: 'sparkle' });
-      navigate('./', { replace: true });
+      navigate(next, { replace: true });
     } catch (err) { setError(err.message); }
     setBusy(false);
   };
@@ -79,7 +94,7 @@ function LoginForm({ adding }) {
     <p class="muted">${adding ? 'Log in to another account on this device.' : 'Log in to keep posting.'}</p>
     ${signedIn.filter((a) => a.id !== cur?.id).length ? html`<div class="saved-accounts">
       <span class="field-label">Signed in on this device</span>
-      ${signedIn.filter((a) => a.id !== cur?.id).map((a) => html`<button type="button" class="saved-account" onClick=${() => { switchAccount(a.id); toast(t('Switched to @{handle}', { handle: a.handle }), { icon: 'userCheck' }); navigate('./', { replace: true }); }}>
+      ${signedIn.filter((a) => a.id !== cur?.id).map((a) => html`<button type="button" class="saved-account" onClick=${() => { switchAccount(a.id); toast(t('Switched to @{handle}', { handle: a.handle }), { icon: 'userCheck' }); navigate(next, { replace: true }); }}>
         <${Avatar} user=${a} size=${36} link=${false}/><span><strong>${raw(a.name)}</strong><span class="muted">${raw('@' + a.handle)}</span></span><${Icon} name="chevronRight" size=${18}/></button>`)}
     </div>` : null}
     ${REMOTE ? html`<${Field} label="Email">
@@ -94,12 +109,12 @@ function LoginForm({ adding }) {
     </${Field}>
     ${REMOTE ? html`<button type="button" class="link-btn small-text forgot-link" onClick=${forgot}>Forgot your password?</button>` : null}
     <button class="btn btn-primary btn-lg btn-block" disabled=${busy || !handle || !password}>${busy ? 'Logging in…' : 'Log in'}</button>
-    <p class="center muted">New here? <a class="link" href=${'signup' + (adding ? '?add=1' : '')}>Create an account</a></p>
+    <p class="center muted">New here? <a class="link" href=${'signup' + carry(adding, next)}>Create an account</a></p>
     ${REMOTE ? null : html`<p class="center muted small-text">Demo mode: accounts live in this browser only, so there’s no password reset — keep your password somewhere safe.</p>`}
   </form>`;
 }
 
-function SignupForm({ adding }) {
+function SignupForm({ adding, next }) {
   const [name, setName] = useState('');
   const [handle, setHandle] = useState('');
   const [email, setEmail] = useState('');
@@ -121,7 +136,7 @@ function SignupForm({ adding }) {
     try {
       const res = await signup({ name, handle: eff, password, avatar, email });
       if (res && res.needsConfirm) { setSentTo(res.email); setBusy(false); return; }
-      navigate('./', { replace: true });
+      navigate(next, { replace: true });
       setTimeout(() => openModal(Onboarding, {}, { size: 'md', label: 'Welcome' }), 120);
     } catch (err) { setError(err.message); }
     setBusy(false);
@@ -131,7 +146,7 @@ function SignupForm({ adding }) {
       <${Mascot} size=${80}/>
       <h1>Confirm your email</h1>
       <p class="muted">${tx('We sent a link to {email}. Open it to finish creating {handle}, then log in.', { email: html`<strong>${raw(sentTo)}</strong>`, handle: html`<strong>${raw('@' + eff)}</strong>` })}</p>
-      <a class="btn btn-primary btn-lg btn-block" href="login">Go to log in</a>
+      <a class="btn btn-primary btn-lg btn-block" href=${'login' + carry(false, next)}>Go to log in</a>
       <p class="center muted small-text">No email? Check spam, or wait a minute and try again.</p>
     </div>`;
   }
@@ -155,7 +170,7 @@ function SignupForm({ adding }) {
       <button type="button" class="icon-btn sm" onClick=${() => setShow(!show)} aria-label=${show ? 'Hide password' : 'Show password'}><${Icon} name=${show ? 'eyeOff' : 'eye'} size=${18}/></button></div>
     </${Field}>
     <button class="btn btn-primary btn-lg btn-block" disabled=${busy || !name.trim() || !eff || !!handleErr || password.length < 6 || !emailOk}>${busy ? 'Creating…' : 'Create account'}</button>
-    <p class="center muted">Already have one? <a class="link" href=${'login' + (adding ? '?add=1' : '')}>Log in</a></p>
+    <p class="center muted">Already have one? <a class="link" href=${'login' + carry(adding, next)}>Log in</a></p>
     <p class="center muted small-text">${REMOTE ? 'By joining you agree to be kind. Posts you make are public.' : 'Demo mode: your account is stored only in this browser.'}</p>
   </form>`;
 }

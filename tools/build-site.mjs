@@ -120,8 +120,12 @@ async function main() {
   fs.writeFileSync(path.join(OUT, 'index.html'), home);
   fs.writeFileSync(path.join(OUT, '404.html'), home);
   // Sections get a real page too, so their links preview (and return 200).
-  const sections = { threads: 'Threads', explore: 'Explore', party: 'Watch Party', login: 'Log in', signup: 'Sign up' };
-  const blurbs = { party: 'Watch YouTube and more together — take turns picking, or let the party leader choose.' };
+  // (Only top-level sections: a games.html next to a games/ folder would clash on GitHub Pages.)
+  const sections = { threads: 'Threads', explore: 'Explore', games: 'Games', party: 'Watch Party', login: 'Log in', signup: 'Sign up' };
+  const blurbs = {
+    games: 'Watch Party, chess, Jump Race, Wall Race and tic-tac-toe — play people here or the computer.',
+    party: 'Watch YouTube and more together — take turns picking, or let the party leader choose.',
+  };
   for (const [r, name] of Object.entries(sections)) write(r, page({ route: r, title: `${name} · Anarchytext`, description: blurbs[r] || 'Quick posts and board-style threads — cute, cozy and fully customizable.' }));
 
   if (!SUPABASE_URL || !SUPABASE_KEY || !SITE) {

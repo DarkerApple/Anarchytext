@@ -10,7 +10,7 @@
   <script>
     (function () {
       var seg = location.pathname.split('/')[1] || '';
-      var route = /^(b|boards|bookmarks|explore|login|notifications|party|post|settings|signup|team|threads|u|write|index\.html)$/;
+      var route = /^(b|boards|bookmarks|explore|games|login|notifications|party|post|settings|signup|team|threads|u|write|index\.html)$/;
       if (/\.github\.io$/.test(location.hostname) && seg && !route.test(seg)) document.querySelector('base').href = '/' + seg + '/';
     })();
   </script>

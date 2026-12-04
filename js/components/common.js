@@ -8,7 +8,7 @@ import {
   ROLES, isBanned, BAN_FOREVER,
 } from '../store.js';
 import { openModal, closeLayer, openLightbox, errorToast, toast } from '../ui.js';
-import { navigate, currentKey } from '../router.js';
+import { navigate, currentKey, route } from '../router.js';
 
 export const cx = (...a) => a.filter(Boolean).join(' ');
 
@@ -376,14 +376,20 @@ export function withAuth(fn, reason = 'do that') {
   return undefined;
 }
 
+// After logging in, come back to this page.
+const backHere = () => {
+  const here = route().href;
+  return here && here !== '/' ? '?next=' + encodeURIComponent(here) : '';
+};
+
 function AuthPrompt({ reason, layerId }) {
   return html`<div class="auth-prompt">
     <${Mascot} size=${88}/>
     <h2>Join the fun</h2>
     <p>${t(REMOTE ? 'Create an account to {reason}. It only takes a few seconds.' : 'Create an account to {reason}. It only takes a few seconds, and everything stays in this browser.', { reason: t(reason) })}</p>
     <div class="stack-sm">
-      <button class="btn btn-primary btn-lg btn-block" onClick=${() => navigate('signup')}>Create account</button>
-      <button class="btn btn-outline btn-lg btn-block" onClick=${() => navigate('login')}>Log in</button>
+      <button class="btn btn-primary btn-lg btn-block" onClick=${() => navigate('signup' + backHere())}>Create account</button>
+      <button class="btn btn-outline btn-lg btn-block" onClick=${() => navigate('login' + backHere())}>Log in</button>
       <button class="btn btn-ghost btn-block" onClick=${() => closeLayer(layerId)}>Not now</button>
     </div>
   </div>`;

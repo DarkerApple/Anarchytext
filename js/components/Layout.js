@@ -20,7 +20,7 @@ export function navSection(path) {
   if (path.startsWith('/bookmarks')) return 'bookmarks';
   if (path.startsWith('/settings')) return 'settings';
   if (path.startsWith('/team')) return 'team';
-  if (path === '/party' || path.startsWith('/party/')) return 'party';
+  if (path === '/games' || path.startsWith('/games/')) return 'games';
   const u = me();
   if (u && (path === '/u/' + u.handle || path.startsWith('/u/' + u.handle + '/'))) return 'profile';
   return '';
@@ -48,7 +48,7 @@ function useNavItems() {
     { id: 'home', label: 'Home', icon: 'home', href: './' },
     { id: 'threads', label: 'Threads', icon: 'threads', href: 'threads' },
     { id: 'explore', label: 'Explore', icon: 'search', href: 'explore' },
-    { id: 'party', label: 'Watch Party', icon: 'tv', href: 'party' },
+    { id: 'games', label: 'Games', icon: 'gamepad', href: 'games' },
     { id: 'notifications', label: 'Notifications', icon: 'bell', href: 'notifications', badge: unread, auth: true },
     { id: 'bookmarks', label: 'Bookmarks', icon: 'bookmark', href: 'bookmarks', auth: true },
     { id: 'profile', label: 'Profile', icon: 'user', href: u ? 'u/' + u.handle : 'login', auth: true },
@@ -174,7 +174,7 @@ export function DrawerContent({ layerId }) {
       <div class="muted">${raw('@' + u.handle)}</div>
     </div>` : html`<div class="drawer-head"><${Wordmark} size=${34}/><div class="drawer-name">Welcome!</div><div class="muted">Join to post, vote and make it yours.</div></div>`}
     <div class="drawer-links">
-      ${link('party', 'tv', 'Watch Party')}
+      ${link('games', 'gamepad', 'Games')}
       ${u ? link('u/' + u.handle, 'user', 'Profile') : null}
       ${u ? link('bookmarks', 'bookmark', 'Bookmarks') : null}
       ${link('settings', 'settings', 'Settings')}

@@ -2,16 +2,18 @@
 // a party room with the shared player, the queue and who's here.
 import { html, raw, t, tx, useState, useEffect } from '../lib.js';
 import { Icon } from '../icons.js';
-import { PageHeader, Empty, Avatar, UserName, Field, Segmented, Tabs, Spinner, cx, withAuth } from '../components/common.js';
+import { PageHeader, Empty, Avatar, UserName, Field, Segmented, Toggle, Tabs, Spinner, cx, withAuth } from '../components/common.js';
 import { PartyStage, fmtTime } from '../components/PartyPlayer.js';
 import { useStore, me, getUser, state, REMOTE } from '../store.js';
-import { navigate } from '../router.js';
+import { navigate, useRoute, setQuery } from '../router.js';
 import { openMenu, openModal, closeLayer, confirmDialog, toast, errorToast, shareLink } from '../ui.js';
 import { useTitle } from './util.js';
+import { copyText, siteUrl } from '../utils.js';
 import {
-  useLiveParties, usePartyRoom, createParty, cleanName, NAME_LIMIT, QUEUE_LIMIT, ONLINE_MS, REMOVE_MS,
+  useLiveParties, usePartyRoom, createParty, cleanName, NAME_LIMIT, ONLINE_MS, REMOVE_MS,
   nowPlaying, memberOf, isLeader, canAdd, canKick, upNext, myQueue, played, isOnline, serverNow,
   classify, linkInfo, searchFor, youtubeThumb, siteName, itemTitle, youtubeSearchUrl, webSearchUrl,
+  SETTINGS, DEFAULT_SETTINGS, cleanSettings, queueLimit, pickProblem, canVoteSkip, votesFor, votesNeeded,
 } from '../party.js';
 
 const MODES = [
@@ -23,6 +25,9 @@ const MODE_INFO = {
   leader: 'Only the party leader picks what plays. Everyone else watches along.',
 };
 const modeLabel = (m) => (m === 'leader' ? t('Leader picks') : t('Take turns'));
+const BASE = 'games/watch';
+const partyPath = (id) => BASE + '/' + id;
+const ALLOW_LABEL = { music: 'Music only', video: 'Videos only', youtube: 'YouTube only' };
 
 function Thumb({ src, kind, size = 'md' }) {
   const [bad, setBad] = useState(false);
@@ -39,9 +44,9 @@ export function PartyHub() {
   const { list, mine } = useLiveParties();
   const u = me();
   return html`<div class="party-hub">
-    <${PageHeader} title="Watch Party" sub="Watch and listen together"/>
+    <${PageHeader} title="Watch Party" sub="Watch and listen together" backTo="games"/>
     <div class="settings-body stack">
-      ${mine ? html`<a class="card pad party-back" href=${'party/' + mine.id}>
+      ${mine ? html`<a class="card pad party-back" href=${partyPath(mine.id)}>
         <span class="party-back-icon"><${Icon} name="tv" size=${22}/></span>
         <span class="party-back-text"><span class="muted small-text">You’re in a party</span><strong>${raw(mine.name)}</strong></span>
         <span class="btn btn-primary btn-sm">Go back</span>
@@ -50,7 +55,7 @@ export function PartyHub() {
       ${u ? html`<${StartParty}/>` : html`<section class="card pad party-intro">
         <h2 class="card-title"><${Icon} name="tv" size=${20}/> Start a party</h2>
         <p class="muted">Log in to start a party or join one.</p>
-        <div class="row-gap"><a class="btn btn-primary" href="login">Log in</a><a class="btn btn-outline" href="signup">Sign up</a></div>
+        <div class="row-gap"><a class="btn btn-primary" href=${'login?next=' + encodeURIComponent(BASE)}>Log in</a><a class="btn btn-outline" href=${'signup?next=' + encodeURIComponent(BASE)}>Sign up</a></div>
       </section>`}
 
       <section class="card">
@@ -66,6 +71,8 @@ export function PartyHub() {
           <li><${Icon} name="users" size=${17}/><span><strong>Take turns</strong> — ${t(MODE_INFO.turns)}</span></li>
           <li><${Icon} name="crown" size=${17}/><span><strong>Leader picks</strong> — ${t(MODE_INFO.leader)}</span></li>
           <li><${Icon} name="clock" size=${17}/><span>Away for 45 seconds and your turn is skipped. After 5 minutes away you leave the party, along with your picks.</span></li>
+          <li><${Icon} name="settings" size=${17}/><span>The leader can set what can be added (music only, videos only or YouTube only), a time limit for each pick, who can pause and skip, and whether everyone can vote to skip.</span></li>
+          <li><${Icon} name="link" size=${17}/><span>Share the party’s link and anyone who opens it joins straight away, once they’re logged in.</span></li>
           <li><${Icon} name="youtube" size=${17}/><span>YouTube videos and video or audio files play in sync for everyone. Vimeo, SoundCloud, Spotify, Twitch and Dailymotion play here too; other websites open in a new tab.</span></li>
         </ul>
       </section>
@@ -75,7 +82,7 @@ export function PartyHub() {
 
 function PartyRow({ p }) {
   const host = getUser(p.hostId);
-  return html`<a class="party-row" href=${'party/' + p.id}>
+  return html`<a class="party-row" href=${partyPath(p.id)}>
     <${Thumb} src=${p.now?.thumb} kind=${p.now?.kind || 'video'} size="lg"/>
     <span class="party-row-main">
       <strong class="party-row-name">${raw(p.name)}</strong>
@@ -84,6 +91,7 @@ function PartyRow({ p }) {
         ${host ? html`<span>${raw('@' + host.handle)}</span><span class="dot">·</span>` : null}
         <span class="online-text"><span class="online-dot on"></span>${t('{n} online', { n: p.online })}</span><span class="dot">·</span>
         <span>${modeLabel(p.mode)}</span>
+        ${ALLOW_LABEL[p.allow] ? html`<span class="dot">·</span><span>${t(ALLOW_LABEL[p.allow])}</span>` : null}
       </span>
     </span>
     <${Icon} name="chevronRight" size=${18}/>
@@ -94,14 +102,17 @@ function StartParty() {
   const u = me();
   const [name, setName] = useState(() => t('{name}’s party', { name: u.name }).slice(0, NAME_LIMIT));
   const [mode, setMode] = useState('turns');
+  const [settings, setSettings] = useState(DEFAULT_SETTINGS);
+  const [more, setMore] = useState(false);
   const [busy, setBusy] = useState(false);
+  const changed = settingsSummary(settings);
   const submit = async (e) => {
     e.preventDefault();
     if (busy) return;
     setBusy(true);
     try {
-      const id = await createParty(name, mode);
-      navigate('party/' + id);
+      const id = await createParty(name, mode, settings);
+      navigate(partyPath(id));
     } catch (err) { errorToast(err); setBusy(false); }
   };
   return html`<form class="card pad party-start" onSubmit=${submit}>
@@ -114,7 +125,112 @@ function StartParty() {
       <${Segmented} options=${MODES} value=${mode} onChange=${setMode} label="How it plays"/>
       <span class="field-hint">${t(MODE_INFO[mode])}</span>
     </div>
+    <button type="button" class="party-more-btn" aria-expanded=${more} onClick=${() => setMore(!more)}>
+      <${Icon} name="settings" size=${17}/><span class="party-more-text"><strong>More settings</strong>
+        <span class="muted small-text">${changed || t('What can be added, time limits, who controls playback')}</span></span>
+      <${Icon} name=${more ? 'chevronUp' : 'chevronDown'} size=${18}/>
+    </button>
+    ${more ? html`<${SettingsFields} value=${settings} mode=${mode} onChange=${setSettings}/>` : null}
     <button class="btn btn-primary btn-block" type="submit" disabled=${busy || !cleanName(name)}><${Icon} name="play" size=${16} filled/> Start party</button>
+  </form>`;
+}
+
+// ------------------------------------------------------------ settings ---
+const ALLOW_OPTIONS = [
+  { value: 'any', label: 'Anything' },
+  { value: 'music', label: 'Music only' },
+  { value: 'video', label: 'Videos only' },
+  { value: 'youtube', label: 'YouTube only' },
+];
+const ALLOW_INFO = {
+  any: 'YouTube, other video and music sites, files and links.',
+  music: 'Music on YouTube, SoundCloud and Spotify, and audio files.',
+  video: 'Videos only: no music sites, audio files or plain links.',
+  youtube: 'Only YouTube videos.',
+};
+const lenLabel = (s) => (!s ? t('No limit') : s >= 3600 ? t('{n} hour', { n: s / 3600 }) : t('{n} min', { n: s / 60 }));
+
+// A short line about the settings that aren't the defaults.
+function settingsSummary(s) {
+  const out = [];
+  if (s.allow !== 'any') out.push(t(ALLOW_LABEL[s.allow]));
+  if (s.max_len) out.push(t('Up to {time} each', { time: lenLabel(s.max_len) }));
+  if (s.control === 'leader') out.push(t('Leader controls playback'));
+  if (!s.vote_skip) out.push(t('No vote skipping'));
+  if (!s.listed) out.push(t('Unlisted'));
+  if (s.max_people !== DEFAULT_SETTINGS.max_people) out.push(t('Up to {n} people', { n: s.max_people }));
+  if (s.per_person !== DEFAULT_SETTINGS.per_person) out.push(t('{n} picks each', { n: s.per_person }));
+  if (!s.repeats) out.push(t('No repeats'));
+  return out.join(' · ');
+}
+
+function Choice({ label, hint, value, options, onChange }) {
+  return html`<label class="field">
+    <span class="field-label">${label}</span>
+    <select class="select" value=${String(value)} onChange=${(e) => { const o = options.find((x) => String(x.value) === e.currentTarget.value); if (o) onChange(o.value); }}>
+      ${options.map((o) => html`<option key=${o.value} value=${String(o.value)}>${o.label}</option>`)}
+    </select>
+    ${hint ? html`<span class="field-hint">${hint}</span>` : null}
+  </label>`;
+}
+
+function SettingsFields({ value, mode, onChange, members = 0 }) {
+  const s = value;
+  const set = (k, v) => onChange(cleanSettings({ ...s, [k]: v }));
+  return html`<div class="party-settings">
+    <div class="field">
+      <span class="field-label">What can be added</span>
+      <${Segmented} options=${ALLOW_OPTIONS} value=${s.allow} onChange=${(v) => set('allow', v)} small label="What can be added"/>
+      <span class="field-hint">${t(ALLOW_INFO[s.allow])}</span>
+    </div>
+    <div class="party-settings-grid">
+      <${Choice} label="Longest pick" value=${s.max_len} onChange=${(v) => set('max_len', v)}
+        options=${SETTINGS.max_len.map((n) => ({ value: n, label: lenLabel(n) }))}/>
+      ${mode === 'turns' ? html`<${Choice} label="Picks each person can queue" value=${s.per_person} onChange=${(v) => set('per_person', v)}
+        options=${SETTINGS.per_person.map((n) => ({ value: n, label: String(n) }))}/>` : null}
+      <${Choice} label="Who can pause and skip" value=${s.control} onChange=${(v) => set('control', v)}
+        options=${[{ value: 'picker', label: t('Leader and whoever picked it') }, { value: 'leader', label: t('Only the leader') }]}/>
+      <${Choice} label="Most people" value=${s.max_people} onChange=${(v) => set('max_people', v)}
+        hint=${members > s.max_people ? t('Nobody is removed; new people can’t join until there’s room.') : null}
+        options=${SETTINGS.max_people.map((n) => ({ value: n, label: String(n) }))}/>
+    </div>
+    <div class="party-toggles">
+      <${Toggle} label="Vote to skip" desc="Anyone can vote. When most of the people online vote, it skips." checked=${s.vote_skip} onChange=${(v) => set('vote_skip', v)}/>
+      <${Toggle} label="Show under Live now" desc="Turn off and only people with the link can find it." checked=${s.listed} onChange=${(v) => set('listed', v)}/>
+      <${Toggle} label="Allow repeats" desc="The same link can be picked more than once." checked=${s.repeats} onChange=${(v) => set('repeats', v)}/>
+    </div>
+  </div>`;
+}
+
+function SettingsDialog({ room, layerId }) {
+  const d = room.data;
+  const [name, setName] = useState(d.party.name);
+  const [mode, setMode] = useState(d.party.mode);
+  const [settings, setSettings] = useState(d.party.settings);
+  const [busy, setBusy] = useState(false);
+  const submit = (e) => {
+    e.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    room.update(name, mode, settings).then(() => { closeLayer(layerId); toast('Party settings saved', { icon: 'check' }); })
+      .catch((err) => { errorToast(err); setBusy(false); });
+  };
+  return html`<form class="party-dialog" onSubmit=${submit}>
+    <h2>Party settings</h2>
+    <${Field} label="Party name" count=${name.length} max=${NAME_LIMIT}>
+      <input class="input" value=${name} maxLength=${NAME_LIMIT} onInput=${(e) => setName(e.currentTarget.value)}/>
+    </${Field}>
+    <div class="field">
+      <span class="field-label">How it plays</span>
+      <${Segmented} options=${MODES} value=${mode} onChange=${setMode} label="How it plays"/>
+      <span class="field-hint">${t(MODE_INFO[mode])}</span>
+    </div>
+    <${SettingsFields} value=${settings} mode=${mode} onChange=${setSettings} members=${d.members.length}/>
+    <p class="field-hint">Changes apply to new picks. What’s already queued stays.</p>
+    <div class="row-gap party-dialog-actions">
+      <button type="button" class="btn btn-ghost" onClick=${() => closeLayer(layerId)}>Cancel</button>
+      <button type="submit" class="btn btn-primary" disabled=${busy || !cleanName(name)}>Save</button>
+    </div>
   </form>`;
 }
 
@@ -122,29 +238,40 @@ function StartParty() {
 export function PartyRoom({ id }) {
   useStore();
   const room = usePartyRoom(id);
+  const route = useRoute();
   const d = room.data;
   useEffect(() => { document.title = (d?.party?.name || t('Watch Party')) + ' · Anarchytext'; }, [d?.party?.name]);
+  // An invite link (…?join=1) joins straight away once you're logged in.
+  const wantsJoin = !!route.query.join;
+  useEffect(() => {
+    if (!wantsJoin || !d) return;
+    const u = me();
+    if (!u) return; // JoinCard asks them to log in and brings them back here
+    setQuery({ join: null });
+    if (d.party.endedAt || memberOf(d) || d.party.kicked.includes(u.id)) return;
+    room.join().then(() => toast(t('You joined {name}', { name: d.party.name }), { icon: 'tv' })).catch(errorToast);
+  }, [wantsJoin, !!d, state.uid]);
 
   if (d === undefined) {
-    return html`<div><${PageHeader} title="Watch Party" backTo="party"/>
+    return html`<div><${PageHeader} title="Watch Party" backTo=${BASE}/>
       ${room.error ? html`<${Empty} mood="sad" title="Can’t load this party" body="Check your connection and try again."/>` : html`<div class="center pad"><${Spinner}/></div>`}</div>`;
   }
   if (d === null) {
-    return html`<div><${PageHeader} title="Watch Party" backTo="party"/>
-      <${Empty} mood="sad" title="This party doesn’t exist" body="The link might be wrong." action=${html`<a class="btn btn-primary" href="party">See live parties</a>`}/></div>`;
+    return html`<div><${PageHeader} title="Watch Party" backTo=${BASE}/>
+      <${Empty} mood="sad" title="This party doesn’t exist" body="The link might be wrong." action=${html`<a class="btn btn-primary" href=${BASE}>See live parties</a>`}/></div>`;
   }
   if (d.party.endedAt) {
-    return html`<div><${PageHeader} title=${raw(d.party.name)} backTo="party"/>
-      <${Empty} mood="sleepy" title="This party has ended" body="Start your own, or find another one that’s on now." action=${html`<a class="btn btn-primary" href="party">See live parties</a>`}/></div>`;
+    return html`<div><${PageHeader} title=${raw(d.party.name)} backTo=${BASE}/>
+      <${Empty} mood="sleepy" title="This party has ended" body="Start your own, or find another one that’s on now." action=${html`<a class="btn btn-primary" href=${BASE}>See live parties</a>`}/></div>`;
   }
 
   const mine = memberOf(d);
   const now = serverNow();
   const online = d.members.filter((m) => isOnline(m, now)).length;
   return html`<div class="party-room">
-    <${PageHeader} title=${raw(d.party.name)} backTo="party"
+    <${PageHeader} title=${raw(d.party.name)} backTo=${BASE}
       sub=${html`<span class="party-sub"><span>${modeLabel(d.party.mode)}</span><span class="dot">·</span><span class="online-text"><span class="online-dot on"></span>${t('{n} online', { n: online })}</span></span>`}
-      actions=${html`<button class="icon-btn" aria-label="Share" title="Share" onClick=${() => shareLink('party/' + d.party.id, { title: d.party.name })}><${Icon} name="share" size=${20}/></button>
+      actions=${html`<button class="icon-btn" aria-label="Share" title="Share" onClick=${() => shareLink(partyPath(d.party.id) + '?join=1', { title: d.party.name })}><${Icon} name="share" size=${20}/></button>
         ${mine || canKick(d) ? html`<button class="icon-btn" aria-label="More" title="More" onClick=${(e) => roomMenu(e.currentTarget, room)}><${Icon} name="more" size=${20}/></button>` : null}`}/>
     <div class="party-body">
       <div class="party-main">
@@ -169,13 +296,9 @@ function roomMenu(anchor, room) {
   const mine = memberOf(d);
   const items = [];
   if (leader) {
-    items.push({ label: 'Rename party', icon: 'edit', onClick: () => openModal(RenameDialog, { room }, { size: 'sm', label: 'Rename party' }) });
-    const other = d.party.mode === 'turns' ? 'leader' : 'turns';
-    items.push({
-      label: other === 'leader' ? t('Switch to Leader picks') : t('Switch to Take turns'), icon: other === 'leader' ? 'crown' : 'users',
-      onClick: () => room.update(d.party.name, other).then(() => toast(t('Now: {mode}', { mode: modeLabel(other) }), { icon: 'tv' })).catch(errorToast),
-    });
+    items.push({ label: 'Party settings', icon: 'settings', onClick: () => openModal(SettingsDialog, { room }, { label: 'Party settings' }) });
   }
+  items.push({ label: 'Copy invite link', icon: 'link', onClick: () => copyText(siteUrl(partyPath(d.party.id) + '?join=1')).then(() => toast('Invite link copied', { icon: 'link' })).catch(errorToast) });
   if (leader || canKick(d)) {
     items.push({
       label: 'End party', icon: 'x', danger: true,
@@ -191,30 +314,11 @@ function roomMenu(anchor, room) {
       onClick: async () => {
         const picks = d.party.mode === 'turns' ? myQueue(d).length : 0;
         if (picks && !(await confirmDialog({ title: 'Leave the party?', body: t('Your queued picks ({n}) will be removed.', { n: picks }), confirm: 'Leave' }))) return;
-        room.leave().then(() => { toast('You left the party', { icon: 'logout' }); navigate('party'); }).catch(errorToast);
+        room.leave().then(() => { toast('You left the party', { icon: 'logout' }); navigate(BASE); }).catch(errorToast);
       },
     });
   }
   openMenu(anchor, items);
-}
-
-function RenameDialog({ room, layerId }) {
-  const d = room.data;
-  const [name, setName] = useState(d.party.name);
-  const submit = (e) => {
-    e.preventDefault();
-    room.update(name, d.party.mode).then(() => { closeLayer(layerId); toast('Party renamed', { icon: 'edit' }); }).catch(errorToast);
-  };
-  return html`<form class="party-dialog" onSubmit=${submit}>
-    <h2>Rename party</h2>
-    <${Field} label="Party name" count=${name.length} max=${NAME_LIMIT}>
-      <input class="input" value=${name} maxLength=${NAME_LIMIT} onInput=${(e) => setName(e.currentTarget.value)} autoFocus/>
-    </${Field}>
-    <div class="row-gap party-dialog-actions">
-      <button type="button" class="btn btn-ghost" onClick=${() => closeLayer(layerId)}>Cancel</button>
-      <button type="submit" class="btn btn-primary" disabled=${!cleanName(name)}>Save</button>
-    </div>
-  </form>`;
 }
 
 function JoinCard({ room }) {
@@ -222,6 +326,8 @@ function JoinCard({ room }) {
   const u = me();
   const [busy, setBusy] = useState(false);
   const kicked = u && d.party.kicked.includes(u.id);
+  const full = d.members.length >= d.party.settings.max_people;
+  const next = encodeURIComponent(partyPath(d.party.id) + '?join=1');
   const join = () => withAuth(async () => {
     setBusy(true);
     try { await room.join(); } catch (e) { errorToast(e); }
@@ -231,8 +337,9 @@ function JoinCard({ room }) {
     <span class="party-idle-icon"><${Icon} name="tv" size=${40}/></span>
     ${kicked ? html`<strong>The party leader removed you from this party</strong>`
       : html`<strong>${room.removed === 'away' ? t('You were away for a while, so you left the party') : t('Join to watch along')}</strong>
-        <span class="small-text">${t('People here: {n}', { n: d.members.length })}</span>
-        <button class="btn btn-primary" onClick=${join} disabled=${busy}><${Icon} name="play" size=${16} filled/> ${room.removed ? t('Join again') : t('Join party')}</button>`}
+        <span class="small-text">${t('People here: {n}', { n: d.members.length })}${full ? html`<span class="dot">·</span>${t('The party is full')}` : null}</span>
+        ${!u ? html`<div class="row-gap"><a class="btn btn-primary" href=${'login?next=' + next}>Log in to join</a><a class="btn btn-outline" href=${'signup?next=' + next}>Sign up</a></div>`
+          : html`<button class="btn btn-primary" onClick=${join} disabled=${busy || full}><${Icon} name="play" size=${16} filled/> ${room.removed ? t('Join again') : t('Join party')}</button>`}`}
   </div></section>`;
 }
 
@@ -244,12 +351,26 @@ function Who({ id }) {
 function NowPlaying({ room }) {
   const d = room.data;
   const it = nowPlaying(d);
+  const [busy, setBusy] = useState(false);
   if (!it) return null;
+  const voting = canVoteSkip(d);
+  const voted = d.party.skipVotes.includes(state.uid);
+  const have = votesFor(d);
+  const need = votesNeeded(d);
+  const vote = () => {
+    if (busy || voted) return;
+    setBusy(true);
+    room.voteSkip(it.id).catch(errorToast).finally(() => setBusy(false));
+  };
   return html`<div class="party-now">
     <div class="party-now-text">
       <strong class="party-now-title">${raw(itemTitle(it))}</strong>
       <span class="muted small-text">${tx('Picked by {who}', { who: html`<${Who} id=${it.addedBy}/>` })}<span class="dot">·</span>${raw(siteName(it.url))}</span>
     </div>
+    ${voting ? html`<button class=${cx('btn btn-sm party-vote', voted ? 'btn-outline on' : 'btn-outline')} onClick=${vote} disabled=${busy || voted}
+      title=${voted ? t('You voted to skip') : t('Vote to skip')} aria-pressed=${voted}>
+      <${Icon} name="skip" size=${15}/><span>${voted ? t('Voted') : t('Skip')}</span><span class="party-vote-count">${have}/${need}</span></button>`
+    : d.party.settings.vote_skip && have > 0 ? html`<span class="muted small-text party-vote-note">${t('Votes to skip: {n}/{need}', { n: have, need })}</span>` : null}
     <a class="icon-btn" href=${it.url} target="_blank" rel="noopener noreferrer" aria-label="Open the original" title="Open the original"><${Icon} name="external" size=${18}/></a>
   </div>`;
 }
@@ -260,6 +381,15 @@ const TABS = [
   { id: 'web', label: 'Web' },
   { id: 'link', label: 'Paste a link' },
 ];
+// Web search only finds pages, so it's left out where the party only takes
+// YouTube or music.
+const tabsFor = (allow) => (allow === 'youtube' || allow === 'music' ? TABS.filter((x) => x.id !== 'web') : TABS);
+const LINK_HINT = {
+  any: 'YouTube, Vimeo, SoundCloud, Spotify, Twitch, Dailymotion, or a direct link to a video or audio file. Anything else is shared as a link everyone can open.',
+  music: 'Music on YouTube, SoundCloud or Spotify, or a direct link to an audio file.',
+  video: 'YouTube, Vimeo, Twitch, Dailymotion, or a direct link to a video file.',
+  youtube: 'A YouTube link.',
+};
 
 function AddPanel({ room }) {
   const [tab, setTab] = useState('youtube');
@@ -267,7 +397,17 @@ function AddPanel({ room }) {
   const [res, setRes] = useState({}); // per tab: { status, results, q }
   const [adding, setAdding] = useState(null);
   const d = room.data;
+  const allow = d.party.settings.allow;
+  const tabs = tabsFor(allow);
+  useEffect(() => { if (!tabs.some((x) => x.id === tab)) setTab('youtube'); }, [allow]);
   const queued = myQueue(d).length;
+  const limit = queueLimit(d);
+  const full = queued >= limit;
+  // Results the party won't take are shown greyed out, with the reason.
+  const infoFor = (r) => {
+    const c = classify(r.url);
+    return c ? { url: c.url, kind: c.kind, title: r.title || '', thumb: r.thumb || (c.kind === 'youtube' ? youtubeThumb(c.id) : null), duration: r.duration || null, music: r.music ?? (tab === 'youtube' && allow === 'music' ? true : null) } : null;
+  };
 
   const add = async (info, key) => {
     if (adding) return;
@@ -279,9 +419,8 @@ function AddPanel({ room }) {
     } catch (e) { errorToast(e); return false; } finally { setAdding(null); }
   };
   const addResult = (r) => {
-    const c = classify(r.url);
-    if (!c) return;
-    add({ url: c.url, kind: c.kind, title: r.title || '', thumb: r.thumb || (c.kind === 'youtube' ? youtubeThumb(c.id) : null), duration: r.duration || null }, r.url);
+    const info = infoFor(r);
+    if (info) add(info, r.url);
   };
   const addLink = async (e) => {
     e && e.preventDefault();
@@ -292,6 +431,8 @@ function AddPanel({ room }) {
     let info;
     try { info = await linkInfo(v); } catch (err) { errorToast(err); setAdding(null); return; }
     setAdding(null);
+    // A YouTube link in a music-only party: trust the person adding it.
+    if (allow === 'music' && info.kind === 'youtube' && info.music == null) info = { ...info, music: true };
     if (await add(info, 'link')) setText((x) => ({ ...x, link: '' }));
   };
   const search = async (e) => {
@@ -300,7 +441,7 @@ function AddPanel({ room }) {
     if (!q) return;
     setRes((x) => ({ ...x, [tab]: { status: 'loading', q } }));
     try {
-      const r = await searchFor(tab, q);
+      const r = await searchFor(tab, q, { music: allow === 'music' });
       setRes((x) => ({ ...x, [tab]: r.ok ? { status: 'done', q, results: r.results } : { status: 'unconfigured', q } }));
     } catch (err) {
       setRes((x) => ({ ...x, [tab]: { status: 'error', q, message: err.message } }));
@@ -312,15 +453,19 @@ function AddPanel({ room }) {
   return html`<section class="card party-add">
     <div class="party-add-head pad-x">
       <h2 class="card-title">${d.party.mode === 'turns' ? t('Add a pick') : t('Add to the queue')}</h2>
-      ${d.party.mode === 'turns' ? html`<span class="muted small-text">${t('{n} of {max} queued', { n: queued, max: QUEUE_LIMIT })}</span>` : null}
+      ${d.party.mode === 'turns' ? html`<span class=${cx('small-text', full ? 'party-full' : 'muted')}>${t('{n} of {max} queued', { n: queued, max: limit })}</span>` : null}
     </div>
-    <${Tabs} tabs=${TABS} active=${tab} onChange=${setTab}/>
+    ${allow !== 'any' || d.party.settings.max_len ? html`<p class="party-rules small-text pad-x">
+      ${allow !== 'any' ? html`<span class="party-tag">${t(ALLOW_LABEL[allow])}</span>` : null}
+      ${d.party.settings.max_len ? html`<span class="party-tag">${t('Up to {time} each', { time: lenLabel(d.party.settings.max_len) })}</span>` : null}
+    </p>` : null}
+    <${Tabs} tabs=${tabs} active=${tab} onChange=${setTab}/>
     <div class="pad party-add-body">
       ${tab === 'link' ? html`<form class="party-search" onSubmit=${addLink}>
           <input class="input" type="url" inputMode="url" value=${text.link} onInput=${(e) => setQ(e.currentTarget.value)} placeholder="https://…" aria-label="Link"/>
           <button class="btn btn-primary" type="submit" disabled=${!text.link.trim() || !!adding}>${adding === 'link' ? html`<span class="spinner small"></span>` : html`<${Icon} name="plus" size=${16}/>`} Add</button>
         </form>
-        <p class="field-hint">YouTube, Vimeo, SoundCloud, Spotify, Twitch, Dailymotion, or a direct link to a video or audio file. Anything else is shared as a link everyone can open.</p>`
+        <p class="field-hint">${t(LINK_HINT[allow])}</p>`
       : html`<form class="party-search" onSubmit=${search}>
           <input class="input" type="search" enterKeyHint="search" value=${text[tab]} onInput=${(e) => setQ(e.currentTarget.value)}
             placeholder=${tab === 'youtube' ? 'Search YouTube' : 'Search the web'} aria-label=${tab === 'youtube' ? 'Search YouTube' : 'Search the web'}/>
@@ -339,14 +484,16 @@ function AddPanel({ room }) {
         ${cur.status === 'done' ? (cur.results.length ? html`<ul class="party-results">
           ${cur.results.map((r) => {
             const c = classify(r.url);
-            return html`<li key=${r.url} class="party-result">
+            const info = infoFor(r);
+            const no = info ? pickProblem(d, info, { queued: false }) : null;
+            return html`<li key=${r.url} class=${cx('party-result', no && 'off')}>
               <${Thumb} src=${r.thumb} kind=${c?.kind}/>
               <span class="party-result-text">
                 <strong>${raw(r.title || siteName(r.url))}</strong>
                 <span class="muted small-text">${raw([r.by, siteName(r.url)].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(' · '))}${r.duration ? html`<span class="dot">·</span>${fmtTime(r.duration)}` : null}</span>
-                ${r.description ? html`<span class="party-result-desc small-text">${raw(r.description)}</span>` : null}
+                ${no ? html`<span class="party-result-no small-text">${t(no)}</span>` : r.description ? html`<span class="party-result-desc small-text">${raw(r.description)}</span>` : null}
               </span>
-              <button class="btn btn-outline btn-sm" onClick=${() => addResult(r)} disabled=${!!adding} aria-label=${t('Add “{title}”', { title: r.title || siteName(r.url) })}>
+              <button class="btn btn-outline btn-sm" onClick=${() => addResult(r)} disabled=${!!adding || !!no || full} aria-label=${t('Add “{title}”', { title: r.title || siteName(r.url) })}>
                 ${adding === r.url ? html`<span class="spinner small"></span>` : html`<${Icon} name="plus" size=${15}/>`}<span class="party-add-label">Add</span></button>
             </li>`;
           })}

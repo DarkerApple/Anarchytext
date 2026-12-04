@@ -95,6 +95,11 @@ const P = {
   maximize: html`<path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/>`,
   music: html`<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>`,
   youtube: html`<path d="M2.5 17a24.12 24.12 0 0 1 0-10 2 2 0 0 1 1.4-1.4 49.56 49.56 0 0 1 16.2 0A2 2 0 0 1 21.5 7a24.12 24.12 0 0 1 0 10 2 2 0 0 1-1.4 1.4 49.55 49.55 0 0 1-16.2 0A2 2 0 0 1 2.5 17"/><path d="m10 15 5-3-5-3z"/>`,
+  gamepad: html`<path d="M6 11h4"/><path d="M8 9v4"/><path d="M15 12h.01"/><path d="M18 10h.01"/><path d="M17.32 5H6.68a4 4 0 0 0-3.98 3.59C2.6 9.42 2 14.46 2 16a3 3 0 0 0 3 3c1 0 1.5-.5 2-1l1.41-1.41A2 2 0 0 1 9.83 16h4.34a2 2 0 0 1 1.41.59L17 18c.5.5 1 1 2 1a3 3 0 0 0 3-3c0-1.54-.6-6.58-.69-7.26A4 4 0 0 0 17.32 5z"/>`,
+  chess: html`<circle cx="12" cy="6" r="2.8"/><path d="M10.2 9.2C10 11.6 9.2 13.8 7.8 15.6h8.4c-1.4-1.8-2.2-4-2.4-6.4"/><path d="M6 20.5h12l-1-4.9H7z"/>`,
+  walls: html`<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 10h9"/><path d="M12 14h9"/><circle cx="16.5" cy="7" r="1.5"/><circle cx="7.5" cy="17" r="1.5"/>`,
+  runner: html`<rect width="7" height="7" x="4" y="4" rx="1.5"/><rect width="5" height="6" x="14.5" y="14" rx="1"/><path d="M2 20.5h20"/><path d="M7.5 13.5v2"/>`,
+  equal: html`<path d="M5 9h14"/><path d="M5 15h14"/>`,
 };
 
 export function Icon({ name, size = 20, stroke = 2, class: cls = '', filled = false, title }) {
