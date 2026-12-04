@@ -1,8 +1,13 @@
 // Search for Watch Party: find something to play together.
 //
-//   POST { kind: 'youtube', q }  -> { ok: true, results: [{ url, title, by, thumb, duration }] }
-//   POST { kind: 'web', q }      -> { ok: true, results: [{ url, title, by, thumb, description }] }
-//   POST { kind: 'meta', url }   -> { ok: true, title, by, thumb, duration }   (a pasted YouTube link)
+//   POST { kind: 'youtube', q, music? } -> { ok: true, results: [{ url, title, by, thumb, duration, music }] }
+//   POST { kind: 'web', q }             -> { ok: true, results: [{ url, title, by, thumb, description }] }
+//   POST { kind: 'meta', url }          -> { ok: true, title, by, thumb, duration, music }   (a pasted YouTube link)
+//
+// `music` says whether a YouTube video is music: true / false when YouTube
+// says (its Music category; needs the YouTube key), true for auto-generated
+// "Artist - Topic" and VEVO channels, otherwise null (can't tell). With
+// `music: true`, YouTube search only looks in the Music category.
 //
 // When no search service is set up for a kind: { ok: false, reason: 'not_configured' }
 // (the app then offers to search on YouTube / the web in a new tab instead).
@@ -38,7 +43,7 @@ const FRESH_MS = 24 * 3600 * 1000;
 const PER_HOUR = 60;
 const TIMEOUT_MS = 8000;
 
-type Result = { url: string; title: string; by: string; thumb: string | null; duration?: number | null; description?: string };
+type Result = { url: string; title: string; by: string; thumb: string | null; duration?: number | null; music?: boolean | null; description?: string };
 
 // ------------------------------------------------------------------ helpers
 const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
@@ -91,34 +96,47 @@ async function getJson(url: string, headers: Record<string, string> = {}) {
 }
 
 // ----------------------------------------------------------------- YouTube
-async function youtubeDurations(ids: string[]): Promise<Map<string, number | null>> {
-  const out = new Map<string, number | null>();
+type Details = { duration: number | null; music: boolean | null };
+// Length and category of some videos (needs the YouTube key).
+async function youtubeDetails(ids: string[]): Promise<Map<string, Details>> {
+  const out = new Map<string, Details>();
   if (!YT_KEY || !ids.length) return out;
   const u = new URL('https://www.googleapis.com/youtube/v3/videos');
-  u.searchParams.set('part', 'contentDetails');
+  u.searchParams.set('part', 'contentDetails,snippet');
   u.searchParams.set('id', ids.join(','));
   u.searchParams.set('key', YT_KEY);
   try {
     const data = await getJson(u.href);
-    for (const v of data?.items || []) out.set(v.id, isoDuration(v.contentDetails?.duration));
-  } catch (e) { console.log('durations failed', String(e)); }
+    for (const v of data?.items || []) {
+      const cat = v.snippet?.categoryId;
+      out.set(v.id, { duration: isoDuration(v.contentDetails?.duration), music: cat ? cat === '10' : null });
+    }
+  } catch (e) { console.log('details failed', String(e)); }
   return out;
 }
+// Auto-generated "Artist - Topic" channels and VEVO only post music.
+const musicChannel = (by: string) => (/\s-\sTopic$/i.test(by) || /vevo/i.test(by) ? true : null);
 
-async function searchYouTube(q: string): Promise<Result[] | null> {
+async function searchYouTube(q: string, music: boolean): Promise<Result[] | null> {
   if (YT_KEY) {
     const u = new URL('https://www.googleapis.com/youtube/v3/search');
     for (const [k, v] of Object.entries({ part: 'snippet', type: 'video', videoEmbeddable: 'true', maxResults: '15', safeSearch: 'moderate', q, key: YT_KEY })) u.searchParams.set(k, v);
+    if (music) u.searchParams.set('videoCategoryId', '10');
     const data = await getJson(u.href);
     const items = (data?.items || []).filter((i: any) => /^[A-Za-z0-9_-]{11}$/.test(i?.id?.videoId || ''));
-    const durations = await youtubeDurations(items.map((i: any) => i.id.videoId));
-    return items.map((i: any) => ({
-      url: `https://www.youtube.com/watch?v=${i.id.videoId}`,
-      title: clip(decode(i.snippet?.title), 200),
-      by: clip(decode(i.snippet?.channelTitle), 80),
-      thumb: ytThumb(i.id.videoId),
-      duration: durations.get(i.id.videoId) ?? null,
-    }));
+    const details = await youtubeDetails(items.map((i: any) => i.id.videoId));
+    return items.map((i: any) => {
+      const by = clip(decode(i.snippet?.channelTitle), 80);
+      const d = details.get(i.id.videoId);
+      return {
+        url: `https://www.youtube.com/watch?v=${i.id.videoId}`,
+        title: clip(decode(i.snippet?.title), 200),
+        by,
+        thumb: ytThumb(i.id.videoId),
+        duration: d?.duration ?? null,
+        music: music ? true : d?.music ?? musicChannel(by),
+      };
+    });
   }
   if (BRAVE_KEY) {
     const u = new URL('https://api.search.brave.com/res/v1/videos/search');
@@ -130,7 +148,8 @@ async function searchYouTube(q: string): Promise<Result[] | null> {
       const id = youtubeId(r?.url || '');
       if (!id || seen.has(id)) continue;
       seen.add(id);
-      out.push({ url: `https://www.youtube.com/watch?v=${id}`, title: clip(decode(r.title), 200), by: clip(decode(r.video?.creator || r.meta_url?.hostname || 'YouTube'), 80), thumb: ytThumb(id), duration: clockDuration(r.video?.duration) });
+      const by = clip(decode(r.video?.creator || r.meta_url?.hostname || 'YouTube'), 80);
+      out.push({ url: `https://www.youtube.com/watch?v=${id}`, title: clip(decode(r.title), 200), by, thumb: ytThumb(id), duration: clockDuration(r.video?.duration), music: musicChannel(by) });
     }
     return out.slice(0, 15);
   }
@@ -157,13 +176,15 @@ async function searchWeb(q: string): Promise<Result[] | null> {
 // ----------------------------------------------------- a pasted video link
 async function youtubeMeta(id: string) {
   const watch = `https://www.youtube.com/watch?v=${id}`;
-  const out = { ok: true, url: watch, title: '', by: '', thumb: ytThumb(id), duration: null as number | null };
+  const out = { ok: true, url: watch, title: '', by: '', thumb: ytThumb(id), duration: null as number | null, music: null as boolean | null };
   try {
     const o = await getJson(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(watch)}`);
     out.title = clip(decode(o?.title), 200);
     out.by = clip(decode(o?.author_name), 80);
   } catch (e) { console.log('oembed failed', id, String(e)); }
-  out.duration = (await youtubeDurations([id])).get(id) ?? null;
+  const d = (await youtubeDetails([id])).get(id);
+  out.duration = d?.duration ?? null;
+  out.music = d?.music ?? musicChannel(out.by);
   return out;
 }
 
@@ -177,6 +198,7 @@ Deno.serve(async (req) => {
   const kind = String(body?.kind || '');
   if (!['youtube', 'web', 'meta'].includes(kind)) return json({ error: 'Unknown search' }, 400);
 
+  const music = kind === 'youtube' && body?.music === true;
   let key: string;
   if (kind === 'meta') {
     const id = youtubeId(String(body?.url || ''));
@@ -187,7 +209,7 @@ Deno.serve(async (req) => {
     if (!key) return json({ error: 'Type something to search for' }, 400);
     if (kind === 'youtube' && !YT_KEY && !BRAVE_KEY || kind === 'web' && !BRAVE_KEY) return json({ ok: false, reason: 'not_configured' });
   }
-  const cacheKey = kind === 'meta' ? key : key.toLowerCase();
+  const cacheKey = kind === 'meta' ? 'v2:' + key : (music ? 'music:' : '') + key.toLowerCase();
 
   const token = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
   const { data: who } = token ? await admin.auth.getUser(token) : { data: { user: null } };
@@ -211,7 +233,7 @@ Deno.serve(async (req) => {
       if (meta.title) await admin.from('search_cache').upsert({ kind, q: cacheKey, results: meta, fetched_at: new Date().toISOString() });
       return json(meta);
     }
-    const results = kind === 'youtube' ? await searchYouTube(key) : await searchWeb(key);
+    const results = kind === 'youtube' ? await searchYouTube(key, music) : await searchWeb(key);
     if (!results) return json({ ok: false, reason: 'not_configured' });
     await admin.from('search_cache').upsert({ kind, q: cacheKey, results, fetched_at: new Date().toISOString() });
     return json({ ok: true, results });
