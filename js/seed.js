@@ -12,6 +12,29 @@ export const SEED_IMAGES = {
   b_lounge: 'preset:chat', b_games: 'preset:gamepad', b_art: 'preset:palette', b_study: 'preset:book', b_drama: 'preset:tv',
 };
 
+// Demo badges, handed out by the demo admin team.
+export function seedBadges(now) {
+  const B = (id, emoji, name, color, description, age) => ({ id, emoji, name, color, description, by: 'u_official', createdAt: now - age * DAY });
+  const badges = {
+    bd_early: B('bd_early', '🐣', 'Early Bird', '#f2a33c', 'Here since the very beginning', 110),
+    bd_art: B('bd_art', '🎨', 'Featured Artist', '#c784e0', 'Art the team loved', 90),
+    bd_helper: B('bd_helper', '🤝', 'Helping Hand', '#5fbf7f', 'Always answering questions and helping people out', 80),
+    bd_welcome: B('bd_welcome', '👋', 'Welcome Wagon', '#55b6e6', 'Makes newcomers feel at home', 70),
+  };
+  const awards = { u_official: ['bd_early'], u_mochi: ['bd_early', 'bd_art'], u_luna: ['bd_helper'], u_yuzu: ['bd_welcome'] };
+  return { badges, awards };
+}
+
+// Puts the demo badges into a demo database that doesn't have any yet.
+export function addSeedBadges(db, now) {
+  const { badges, awards } = seedBadges(now);
+  db.badges = badges;
+  for (const [uid, ids] of Object.entries(awards)) {
+    const u = db.users[uid];
+    if (u) u.badges = ids.map((id, i) => ({ id, by: 'u_official', at: now - (60 - i * 7) * DAY }));
+  }
+}
+
 const A = (bg, body, ears, eyes, mouth, blush = true, acc = 'none') => ({ type: 'gen', bg, body, ears, eyes, mouth, blush, acc });
 
 const USERS = [
@@ -144,6 +167,7 @@ export function buildSeed(now) {
     };
   });
   db.users.u_official.pinnedPost = 'p01';
+  addSeedBadges(db, now);
 
   const ids = Object.keys(db.users);
   for (const id of ids) {

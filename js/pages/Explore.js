@@ -7,7 +7,7 @@ import { usePageRefresh } from '../components/PullToRefresh.js';
 import { useRoute, setQuery, navigate } from '../router.js';
 import {
   state, me, search, allTags, suggestedUsers, hotThreads, getUser, myNotifications, markAllRead, getPost, visiblePost, likeCount, repostCount,
-  getThread, getBoard, subscriberCount, clearNotifications, isBookmarked, prefs, REMOTE, useEnsure,
+  getThread, getBoard, subscriberCount, clearNotifications, isBookmarked, prefs, REMOTE, useEnsure, getBadge,
 } from '../store.js';
 import { titleById } from '../titles.js';
 import { compact } from '../utils.js';
@@ -148,6 +148,7 @@ const N_META = {
   comment_reply: { icon: 'reply', cls: 'accent', text: '{who} replied to your comment' },
   thread_vote: { icon: 'up', cls: 'up', text: '{who} upvoted your thread' },
   board_sub: { icon: 'bell', cls: 'accent', text: '{who} subscribed to your board' },
+  badge: { icon: 'award', cls: 'gold', text: '{who} gave you a badge' },
 };
 
 function groupNotifs(list) {
@@ -169,6 +170,7 @@ function targetInfo(n) {
   if (n.kind === 'post') { const p = getPost(n.target); return p ? { href: 'post/' + p.id, snippet: p.text || (p.media?.length ? tt('Photo') : '') } : null; }
   if (n.kind === 'thread') { const t = getThread(n.target); if (!t) return null; const c = n.extra ? state.db.comments[n.extra] : null; return { href: threadHref(t) + (c ? '' : ''), snippet: c ? c.body : t.title, sub: c ? t.title : null }; }
   if (n.kind === 'board') { const b = getBoard(n.target); return b ? { href: 'b/' + b.slug, snippet: b.name } : null; }
+  if (n.kind === 'badge') { const b = getBadge(n.target); return b ? { href: 'u/' + (me()?.handle || ''), snippet: b.emoji + ' ' + b.name } : null; }
   return null;
 }
 

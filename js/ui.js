@@ -66,10 +66,11 @@ function pushLayer(layer) {
 
 export function closeLayer(id) {
   const i = id ? ui.layers.findIndex((l) => l.id === id) : ui.layers.length - 1;
-  if (i < 0) return;
-  const steps = ui.layers.length - i;
-  if (ui.layers[i].closing) return;
-  for (let j = i; j < ui.layers.length; j++) ui.layers[j].closing = true;
+  if (i < 0 || ui.layers[i].closing) return;
+  // Layers above it that are already closing have their own step back pending
+  // (e.g. a confirm dialog that closes, then the sheet that opened it).
+  let steps = 0;
+  for (let j = i; j < ui.layers.length; j++) if (!ui.layers[j].closing) { ui.layers[j].closing = true; steps++; }
   popping++;
   history.go(-steps);
 }
@@ -77,8 +78,8 @@ export function closeLayer(id) {
 export function closeAllLayers(cb) {
   if (!ui.layers.length) { cb && cb(); return; }
   if (cb) afterPop.push(cb);
-  const steps = ui.layers.length;
   if (ui.layers[0].closing) return;
+  const steps = ui.layers.filter((l) => !l.closing).length;
   ui.layers.forEach((l) => { l.closing = true; });
   popping++;
   history.go(-steps);

@@ -3,7 +3,7 @@
 import { useEffect, useReducer } from './lib.js';
 import * as storage from './storage.js';
 import { uid, extractMentions, extractTags, normalizeTag, slugify, HANDLE_RE, MIN, HOUR, DAY, hashString, mulberry32, shuffle, debounce } from './utils.js';
-import { buildSeed, SEED_VERSION, SEED_IMAGES, DEMO_ROLES } from './seed.js';
+import { buildSeed, SEED_VERSION, SEED_IMAGES, DEMO_ROLES, addSeedBadges } from './seed.js';
 import { TITLES, titleById } from './titles.js';
 import { DEFAULT_APPEARANCE } from './themes.js';
 import { randomAvatar } from './avatar.js';
@@ -244,6 +244,18 @@ function onRealtime(table, payload) {
   } else if (table === 'comments') {
     if (gone) delete db.comments[gone];
     else db.comments[row.id] = R.toComment(row, uid, db.comments[row.id]?.votes?.[uid]);
+  } else if (table === 'badges') {
+    if (payload.eventType === 'DELETE') dropBadgeLocally(payload.old?.id);
+    else if (row) db.badges[row.id] = R.toBadge(row);
+  } else if (table === 'user_badges') {
+    const r = payload.eventType === 'DELETE' ? payload.old : row;
+    const u = r && db.users[r.user_id];
+    if (!u) return;
+    u.badges = (u.badges || []).filter((a) => a.id !== r.badge_id);
+    if (payload.eventType !== 'DELETE') {
+      u.badges.push(R.toAward(r));
+      if (!db.badges[r.badge_id]) { resync(); return; }
+    }
   } else if (table === 'notifications') {
     if (row && row.recipient === uid && !db.notifications.some((n) => n.id === row.id)) {
       const n = R.toNotif(row);
@@ -274,6 +286,8 @@ function migrate(db) {
     if (first) first.role = 'owner';
   }
   db.modLog = db.modLog || [];
+  // Older demo data predates badges.
+  if (!db.badges) addSeedBadges(db, Date.now());
   // Older demo data predates board artwork.
   for (const [id, img] of Object.entries(SEED_IMAGES)) { const x = db.boards[id]; if (x && !x.image) x.image = img; }
   db.threads = db.threads || {};
@@ -286,6 +300,7 @@ function migrate(db) {
     u.mutedWords = u.mutedWords || [];
     u.hidden = u.hidden || [];
     u.unlocked = u.unlocked || { newbie: u.createdAt };
+    u.badges = u.badges || [];
     u.prefs = { ...defaultPrefs(), ...(u.prefs || {}) };
   }
   state.db = db;
@@ -1281,6 +1296,107 @@ export function setTeamRole(id, role) {
   logModAction(id, 'set_role', role || 'member');
   commit();
   push(() => R.W.rpc('set_team_role', { p_user: id, p_role: role || null }));
+}
+
+// ---------------------------------------------------------------- badges ---
+// The Owner and Elder Moderators design badges and hand them out; they show
+// on people's profiles.
+export const BADGE_COLORS = CATEGORY_COLORS;
+export const BADGE_NAME_LIMIT = 24;
+export const BADGE_DESC_LIMIT = 120;
+export const allBadges = () => Object.values(state.db.badges || {}).sort((a, b) => a.createdAt - b.createdAt);
+export const getBadge = (id) => (state.db.badges || {})[id] || null;
+// A person's badges, oldest award first: [{ id, by, at, badge }].
+export const badgesOf = (u) => (u?.badges || []).map((a) => ({ ...a, badge: getBadge(a.id) })).filter((a) => a.badge).sort((a, b) => a.at - b.at);
+export const hasBadge = (u, badgeId) => !!u?.badges?.some((a) => a.id === badgeId);
+export const badgeHolders = (badgeId) => Object.values(state.db.users).filter((u) => hasBadge(u, badgeId));
+export const canGiveBadges = () => !!state.uid && isAdmin() && !isBanned(me());
+
+function requireBadgeAdmin() {
+  if (!state.uid) throw new ActionError('Log in first');
+  if (!isAdmin()) throw new ActionError('Only the Owner and Elder Moderators can do that');
+  if (isBanned(me())) throw new ActionError('You can’t do that while you’re banned');
+}
+
+// The emoji (or symbol) on a badge: one or two characters.
+export function badgeEmoji(v) {
+  const s = String(v || '').trim();
+  if (!s) return '';
+  const parts = typeof Intl !== 'undefined' && Intl.Segmenter ? [...new Intl.Segmenter().segment(s)].map((x) => x.segment) : [...s];
+  return parts.slice(0, 2).join('').trim();
+}
+
+function cleanBadge(fields, exceptId = null) {
+  const name = String(fields.name || '').replace(/\s+/g, ' ').trim().slice(0, BADGE_NAME_LIMIT);
+  const emoji = badgeEmoji(fields.emoji);
+  const description = String(fields.description || '').replace(/\s+/g, ' ').trim().slice(0, BADGE_DESC_LIMIT);
+  const color = /^#[0-9a-f]{6}$/i.test(fields.color || '') ? fields.color.toLowerCase() : BADGE_COLORS[3];
+  if (!name) throw new ActionError('Give the badge a name');
+  if (!emoji || [...emoji].length > 16) throw new ActionError('Pick an emoji for the badge');
+  if (allBadges().some((b) => b.id !== exceptId && b.name.toLowerCase() === name.toLowerCase())) throw new ActionError('There’s already a badge with that name');
+  return { name, emoji, color, description };
+}
+
+export function createBadge(fields) {
+  requireBadgeAdmin();
+  const b = cleanBadge(fields);
+  const id = newId('bd');
+  state.db.badges = state.db.badges || {};
+  state.db.badges[id] = { id, ...b, by: state.uid, createdAt: Date.now() };
+  commit();
+  push(() => R.W.insert('badges', { id, ...b, created_by: state.uid }));
+  return state.db.badges[id];
+}
+
+export function updateBadge(id, fields) {
+  requireBadgeAdmin();
+  const cur = getBadge(id);
+  if (!cur) throw new ActionError('That badge no longer exists');
+  const b = cleanBadge({ ...cur, ...fields }, id);
+  Object.assign(cur, b);
+  commit();
+  push(() => R.W.update('badges', b, { id }));
+}
+
+function dropBadgeLocally(id) {
+  if (!id || !state.db.badges) return;
+  delete state.db.badges[id];
+  for (const u of Object.values(state.db.users)) if (u.badges?.length) u.badges = u.badges.filter((a) => a.id !== id);
+}
+
+// Deleting a badge takes it from everyone who has it.
+export function deleteBadge(id) {
+  requireBadgeAdmin();
+  if (!getBadge(id)) return;
+  dropBadgeLocally(id);
+  commit();
+  push(() => R.W.remove('badges', { id }));
+}
+
+export function giveBadge(userId, badgeId) {
+  requireBadgeAdmin();
+  const u = getUser(userId);
+  const b = getBadge(badgeId);
+  if (!u) throw new ActionError('That account no longer exists');
+  if (!b) throw new ActionError('That badge no longer exists');
+  if (hasBadge(u, badgeId)) return;
+  u.badges = [...(u.badges || []), { id: badgeId, by: state.uid, at: Date.now() }];
+  logModAction(userId, 'give_badge', b.emoji + ' ' + b.name);
+  pushNotif(userId, { type: 'badge', from: state.uid, kind: 'badge', target: badgeId });
+  commit();
+  push(() => R.W.rpc('give_badge', { p_user: userId, p_badge: badgeId }));
+}
+
+export function takeBadge(userId, badgeId) {
+  requireBadgeAdmin();
+  const u = getUser(userId);
+  if (!u || !hasBadge(u, badgeId)) return;
+  const b = getBadge(badgeId);
+  u.badges = u.badges.filter((a) => a.id !== badgeId);
+  logModAction(userId, 'take_badge', b ? b.emoji + ' ' + b.name : '');
+  if (!REMOTE) state.db.notifications = state.db.notifications.filter((n) => !(n.to === userId && n.type === 'badge' && n.target === badgeId));
+  commit();
+  push(() => R.W.rpc('take_badge', { p_user: userId, p_badge: badgeId }));
 }
 
 // Deletes the account and everything it posted. Boards it ran stay, run by the site.

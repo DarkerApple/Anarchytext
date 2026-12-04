@@ -153,13 +153,143 @@ function MenuLayer({ layer, top }) {
   </div>`;
 }
 
+// A photo you can zoom: pinch, double-tap / double-click, wheel or trackpad
+// pinch; drag to look around. At normal size, swipe sideways for the next one
+// and tap outside the photo to close. (The rest of the page never zooms.)
+const MAX_ZOOM = 5;
+function ZoomImage({ src, onSwipe, onClose, onZoom }) {
+  const stage = useRef();
+  const img = useRef();
+  useEffect(() => {
+    const el = stage.current, pic = img.current;
+    if (!el || !pic) return;
+    const z = { s: 1, x: 0, y: 0 };
+    const pts = new Map();
+    let g = null; // the gesture in progress
+    let lastTap = null;
+    let zoomed = false;
+    const apply = (animate) => {
+      pic.style.transition = animate ? 'transform .25s var(--ease)' : 'none';
+      pic.style.transform = z.s === 1 && !z.x && !z.y ? '' : `translate(${z.x}px, ${z.y}px) scale(${z.s})`;
+      const now = z.s > 1.01;
+      if (now !== zoomed) { zoomed = now; el.classList.toggle('zoomed', now); onZoom && onZoom(now); }
+    };
+    // Center of the photo at normal size, on screen.
+    const center = () => {
+      const r = pic.getBoundingClientRect();
+      return { cx: r.left + r.width / 2 - z.x, cy: r.top + r.height / 2 - z.y };
+    };
+    // Keep a zoomed photo covering the screen instead of drifting off it.
+    const clamp = () => {
+      if (z.s <= 1) { z.s = 1; z.x = 0; z.y = 0; return; }
+      const { cx, cy } = center();
+      const w = pic.offsetWidth * z.s, h = pic.offsetHeight * z.s;
+      const vw = el.clientWidth, vh = el.clientHeight;
+      const lim = (t, size, view, c) => (size <= view ? view / 2 - c : Math.min(size / 2 - c, Math.max(view - c - size / 2, t)));
+      z.x = lim(z.x, w, vw, cx);
+      z.y = lim(z.y, h, vh, cy);
+    };
+    // Zoom to scale `s`, keeping the point under (fx, fy) where it is.
+    const zoomAt = (fx, fy, s) => {
+      s = Math.min(MAX_ZOOM, Math.max(1, s));
+      const { cx, cy } = center();
+      z.x = fx - cx - (s / z.s) * (fx - cx - z.x);
+      z.y = fy - cy - (s / z.s) * (fy - cy - z.y);
+      z.s = s;
+    };
+    const two = () => { const [a, b] = [...pts.values()]; return { mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y) || 1 }; };
+    const begin = () => {
+      if (pts.size >= 2) { const m = two(); g = { kind: 'pinch', s: z.s, x: z.x, y: z.y, ...m, moved: true }; return; }
+      const [p] = [...pts.values()];
+      g = { kind: 'one', s: z.s, x: z.x, y: z.y, px: p.x, py: p.y, moved: g ? g.moved : false, t: Date.now(), onPic: p.onPic };
+    };
+    const down = (e) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      try { el.setPointerCapture(e.pointerId); } catch { /* fine */ }
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY, onPic: e.target === pic });
+      if (pts.size === 1) g = null;
+      begin();
+    };
+    const move = (e) => {
+      const p = pts.get(e.pointerId);
+      if (!p || !g) return;
+      p.x = e.clientX; p.y = e.clientY;
+      if (g.kind === 'pinch' && pts.size >= 2) {
+        const m = two();
+        const s = Math.min(MAX_ZOOM * 1.2, Math.max(0.6, g.s * (m.d / g.d)));
+        const { cx, cy } = center();
+        // The point that was under the fingers at the start stays under them.
+        const dx = (g.mx - cx - g.x) / g.s, dy = (g.my - cy - g.y) / g.s;
+        z.s = s; z.x = m.mx - cx - s * dx; z.y = m.my - cy - s * dy;
+        apply(false);
+        return;
+      }
+      const dx = p.x - g.px, dy = p.y - g.py;
+      if (Math.hypot(dx, dy) > 6) g.moved = true;
+      if (!g.moved) return;
+      if (g.s > 1.01) { z.x = g.x + dx; z.y = g.y + dy; clamp(); apply(false); }
+      else if (Math.abs(dx) > Math.abs(dy)) { pic.style.transition = 'none'; pic.style.transform = `translateX(${dx}px)`; g.swipe = dx; }
+    };
+    const up = (e) => {
+      if (!pts.has(e.pointerId)) return;
+      const p = pts.get(e.pointerId);
+      pts.delete(e.pointerId);
+      if (pts.size) { begin(); return; } // one finger lifted mid-pinch: keep going with the other
+      const gest = g;
+      g = null;
+      if (!gest) return;
+      if (gest.kind === 'pinch' || z.s > 1.01 || z.s < 1) { clamp(); apply(true); if (gest.kind === 'pinch') { lastTap = null; return; } }
+      if (gest.swipe != null && z.s <= 1.01) {
+        apply(true);
+        if (Math.abs(gest.swipe) > 60) onSwipe(gest.swipe < 0 ? 1 : -1);
+        return;
+      }
+      if (gest.moved || e.type === 'pointercancel') return;
+      // A tap: two quick ones zoom in or out; one outside the photo closes.
+      const now = Date.now();
+      if (lastTap && now - lastTap.t < 320 && Math.hypot(p.x - lastTap.x, p.y - lastTap.y) < 40) {
+        lastTap = null;
+        if (z.s > 1.01) { z.s = 1; z.x = 0; z.y = 0; } else { zoomAt(p.x, p.y, 2.5); clamp(); }
+        apply(true);
+        return;
+      }
+      lastTap = { t: now, x: p.x, y: p.y };
+      if (!gest.onPic && z.s <= 1.01) { const t0 = lastTap; setTimeout(() => { if (lastTap === t0) onClose(); }, 330); }
+    };
+    const wheel = (e) => {
+      e.preventDefault();
+      // Trackpad pinches arrive as ctrl+wheel with small steps.
+      const k = e.ctrlKey ? 0.012 : 0.0025;
+      zoomAt(e.clientX, e.clientY, z.s * Math.exp(-e.deltaY * k));
+      clamp();
+      apply(false);
+    };
+    el.addEventListener('pointerdown', down);
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerup', up);
+    el.addEventListener('pointercancel', up);
+    el.addEventListener('wheel', wheel, { passive: false });
+    const onResize = () => { clamp(); apply(false); };
+    window.addEventListener('resize', onResize);
+    return () => {
+      el.removeEventListener('pointerdown', down);
+      el.removeEventListener('pointermove', move);
+      el.removeEventListener('pointerup', up);
+      el.removeEventListener('pointercancel', up);
+      el.removeEventListener('wheel', wheel);
+      window.removeEventListener('resize', onResize);
+    };
+  }, [src]);
+  return html`<div ref=${stage} class="lb-stage">
+    <img ref=${img} class="lb-img" src=${src} alt="" draggable="false"/>
+  </div>`;
+}
+
 function LightboxLayer({ layer, top }) {
   const [i, setI] = useState(layer.index);
+  const [zoomed, setZoomed] = useState(false);
   const n = layer.images.length;
-  const go = (d) => setI((x) => (x + d + n) % n);
-  const startX = useRef(null);
-  const dx = useRef(0);
-  const imgRef = useRef();
+  const go = (d) => { setZoomed(false); setI((x) => (x + d + n) % n); };
   useEffect(() => {
     if (!top) return;
     const onKey = (e) => {
@@ -171,24 +301,13 @@ function LightboxLayer({ layer, top }) {
     return () => window.removeEventListener('keydown', onKey);
   }, [top, n]);
   const img = layer.images[i];
-  const ts = (e) => { startX.current = e.touches[0].clientX; dx.current = 0; };
-  const tm = (e) => {
-    if (startX.current == null || e.touches.length > 1) return;
-    dx.current = e.touches[0].clientX - startX.current;
-    if (imgRef.current) imgRef.current.style.transform = `translateX(${dx.current}px)`;
-  };
-  const te = () => {
-    if (imgRef.current) imgRef.current.style.transform = '';
-    if (Math.abs(dx.current) > 60 && n > 1) go(dx.current < 0 ? 1 : -1);
-    startX.current = null;
-  };
-  return html`<div class=${cx('layer', 'lightbox', layer.closing && 'closing')} role="dialog" aria-modal="true" aria-label="Image viewer">
-    <div class="lb-backdrop" onClick=${() => closeLayer(layer.id)}></div>
+  return html`<div class=${cx('layer', 'lightbox', zoomed && 'is-zoomed', layer.closing && 'closing')} role="dialog" aria-modal="true" aria-label="Image viewer">
+    <div class="lb-backdrop"></div>
+    <${ZoomImage} key=${i} src=${img.src} onSwipe=${(d) => n > 1 && go(d)} onClose=${() => closeLayer(layer.id)} onZoom=${setZoomed}/>
     <button class="lb-btn lb-close" onClick=${() => closeLayer(layer.id)} aria-label="Close"><${Icon} name="x"/></button>
     ${n > 1 ? html`<button class="lb-btn lb-prev" onClick=${() => go(-1)} aria-label="Previous image"><${Icon} name="chevronLeft"/></button>
       <button class="lb-btn lb-next" onClick=${() => go(1)} aria-label="Next image"><${Icon} name="chevronRight"/></button>
       <div class="lb-count">${i + 1} / ${n}</div>` : null}
-    <img ref=${imgRef} key=${i} class="lb-img" src=${img.src} alt="" onTouchStart=${ts} onTouchMove=${tm} onTouchEnd=${te} onClick=${(e) => e.stopPropagation()}/>
   </div>`;
 }
 

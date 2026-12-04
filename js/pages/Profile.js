@@ -5,6 +5,7 @@ import {
   RoleBadge, banLabel,
 } from '../components/common.js';
 import { moderationItems } from '../components/Moderation.js';
+import { ProfileBadges, badgeMenuItems } from '../components/Badges.js';
 import { PostCard } from '../components/PostCard.js';
 import { ThreadCard } from '../components/ThreadBits.js';
 import { ProfileEditor } from '../components/ProfileEditor.js';
@@ -57,6 +58,8 @@ export function ProfilePage({ handle }) {
       { label: 'Copy profile link', icon: 'link', onClick: async () => { if (await copyText(siteUrl('u/' + user.handle))) toast('Link copied', { icon: 'link' }); } },
       navigator.share ? { label: 'Share profile…', icon: 'share', onClick: () => shareLink('u/' + user.handle, { title: `${user.name} (@${user.handle})`, text: user.bio || '' }) } : null,
     ];
+    const badges = badgeMenuItems(user);
+    if (badges.length) items.push({ divider: true }, ...badges);
     if (u && !mine) {
       const hv = { handle: user.handle };
       items.push(...moderationItems(user));
@@ -92,6 +95,7 @@ export function ProfilePage({ handle }) {
           <${RoleBadge} user=${user}/>
           ${title ? html`<${TitlePill} title=${title}/>` : null}
         </div>` : null}
+        <${ProfileBadges} user=${user}/>
         ${user.bio ? html`<${RichText} text=${user.bio} class="profile-bio"/>` : mine ? html`<button class="link-btn muted" onClick=${() => openModal(ProfileEditor, {}, { size: 'lg', full: true, label: 'Edit profile' })}>+ Add a bio</button>` : null}
         <div class="profile-meta">
           ${user.pronouns ? html`<span><${Icon} name="user" size=${16}/> ${raw(user.pronouns)}</span>` : null}

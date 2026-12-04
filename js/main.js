@@ -21,6 +21,13 @@ import { ExplorePage, NotificationsPage, BookmarksPage } from './pages/Explore.j
 import { SettingsPage } from './pages/Settings.js';
 import { AuthPage } from './pages/Auth.js';
 
+// The page itself never zooms; only photos in the image viewer do (they
+// handle pinch, double-tap and wheel themselves). The viewport tag and CSS
+// cover most browsers; these cover Safari's pinch and trackpad pinch.
+for (const type of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(type, (e) => e.preventDefault(), { passive: false });
+document.addEventListener('touchmove', (e) => { if (e.touches.length > 1 && e.cancelable) e.preventDefault(); }, { passive: false });
+window.addEventListener('wheel', (e) => { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
+
 // Thread lists use the full width for the classic table; cards and compact
 // rows leave room for the side rail (board info, your boards), like Reddit.
 const tableWide = () => loadDeviceAppearance().threadView === 'table';

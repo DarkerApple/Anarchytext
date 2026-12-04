@@ -35,9 +35,10 @@
 }
 
 *, *::before, *::after { box-sizing: border-box; }
-/* No double-tap-to-zoom anywhere (scrolling and pinch-zoom still work). It has
-   to be on every element: scroll areas don't inherit it from the page. */
-* { touch-action: manipulation; }
+/* The page never zooms: no pinch, no double-tap (scrolling still works). It has
+   to be on every element: scroll areas don't inherit it from the page. Photos
+   zoom in the image viewer instead (see LightboxLayer). */
+* { touch-action: pan-x pan-y; }
 html {
   -webkit-text-size-adjust: 100%; text-size-adjust: 100%;
   background: var(--bg); color: var(--text);
@@ -59,9 +60,9 @@ body {
 img, svg, video { display: block; max-width: 100%; }
 img { user-select: none; -webkit-user-drag: none; }
 button, input, select, textarea { font: inherit; color: inherit; letter-spacing: inherit; }
-button { cursor: pointer; background: none; border: 0; padding: 0; -webkit-user-select: none; user-select: none; touch-action: manipulation; }
+button { cursor: pointer; background: none; border: 0; padding: 0; -webkit-user-select: none; user-select: none; touch-action: pan-x pan-y; }
 button:disabled { cursor: default; }
-a { color: inherit; text-decoration: none; touch-action: manipulation; }
+a { color: inherit; text-decoration: none; touch-action: pan-x pan-y; }
 h1, h2, h3, h4, p { margin: 0; }
 ul { margin: 0; padding: 0; }
 kbd {

@@ -111,8 +111,18 @@ export function toUser(r, defaultPrefs) {
     role: ['owner', 'elder', 'moderator'].includes(r.role) ? r.role : null,
     bannedUntil: banTime(r.banned_until), banReason: r.ban_reason || '',
     following: {}, bookmarks: [], muted: [], blocked: [], mutedWords: [], hidden: [], prefs: defaultPrefs(), appearance: null, baseFollowers: 0,
+    badges: [],
   };
 }
+
+const HEX = /^#[0-9a-fA-F]{6}$/;
+export function toBadge(r) {
+  return {
+    id: r.id, name: String(r.name || ''), emoji: String(r.emoji || ''), color: HEX.test(r.color || '') ? r.color : '#f2a33c',
+    description: String(r.description || ''), by: r.created_by || null, createdAt: ts(r.created_at),
+  };
+}
+export const toAward = (r) => ({ id: r.badge_id, by: r.given_by || null, at: ts(r.created_at) || Date.now() });
 
 export function toPost(r, uid, myPollVote) {
   let poll = null;
@@ -200,7 +210,7 @@ export async function loadEverything(uid, defaultPrefs) {
   const q = (t) => () => sb.from(t).select('*');
   const mine = (t, col = 'user_id') => (uid ? fetchAll(() => sb.from(t).select('*').eq(col, uid)) : Promise.resolve([]));
   const since = new Date(Date.now() - RECENT_DAYS * 864e5).toISOString();
-  const [profiles, follows, posts, likes, reposts, boards, categories, subs, recent, myThreads, myComments, settings, notifs, pollVotes, threadVotes, commentVotes] = await Promise.all([
+  const [profiles, follows, posts, likes, reposts, boards, categories, subs, recent, myThreads, myComments, settings, notifs, pollVotes, threadVotes, commentVotes, badges, awards] = await Promise.all([
     fetchAll(q('profiles')),
     fetchAll(q('follows')),
     fetchAll(() => sb.from('posts').select('*').order('created_at', { ascending: false })),
@@ -217,6 +227,8 @@ export async function loadEverything(uid, defaultPrefs) {
     mine('poll_votes'),
     mine('thread_votes'),
     mine('comment_votes'),
+    fetchAll(() => sb.from('badges').select('*').order('created_at')),
+    fetchAll(() => sb.from('user_badges').select('*').order('created_at')),
   ]);
 
   // Second pass: threads and comments your bookmarks and notifications mention.
@@ -229,8 +241,10 @@ export async function loadEverything(uid, defaultPrefs) {
   const threads = [...recent, ...myThreads, ...moreThreads];
   const comments = [...myComments, ...moreComments];
 
-  const db = { remote: true, users: {}, posts: {}, boards: {}, threads: {}, comments: {}, notifications: [], demoQueue: [] };
+  const db = { remote: true, users: {}, posts: {}, boards: {}, threads: {}, comments: {}, notifications: [], demoQueue: [], badges: {} };
   for (const r of profiles) db.users[r.id] = toUser(r, defaultPrefs);
+  for (const r of badges) db.badges[r.id] = toBadge(r);
+  for (const r of awards) if (db.users[r.user_id]) db.users[r.user_id].badges.push(toAward(r));
   for (const f of follows) if (db.users[f.follower_id]) db.users[f.follower_id].following[f.followee_id] = ts(f.created_at);
 
   const pv = new Map(pollVotes.map((v) => [v.post_id, v.option]));
@@ -427,7 +441,7 @@ let channel = null;
 export function listen(uid, handlers) {
   if (channel) { sb.removeChannel(channel); channel = null; }
   channel = sb.channel('anarchytext-live');
-  for (const table of ['posts', 'threads', 'comments']) {
+  for (const table of ['posts', 'threads', 'comments', 'badges', 'user_badges']) {
     channel.on('postgres_changes', { event: '*', schema: 'public', table }, (p) => handlers.change(table, p));
   }
   if (uid) channel.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications', filter: `recipient=eq.${uid}` }, (p) => handlers.change('notifications', p));

@@ -4,6 +4,7 @@ import { html, raw, t, tx, useState, useEffect } from '../lib.js';
 import { Icon } from '../icons.js';
 import { PageHeader, UserRow, RoleBadge, banLabel, Time, cx } from '../components/common.js';
 import { moderationItems, changeRole } from '../components/Moderation.js';
+import { BadgeCatalog } from '../components/Badges.js';
 import {
   state, ROLES, teamMembers, isStaff, canModerate, assignableRoles, isBanned, userByHandle, modLog, unbanUser, getUser,
 } from '../store.js';
@@ -24,7 +25,10 @@ const LOG_TEXT = {
   unban: '{actor} unbanned {target}',
   wipe: '{actor} wiped {target}',
   set_role: '{actor} changed the role of {target}',
+  give_badge: '{actor} gave {target} a badge',
+  take_badge: '{actor} took a badge from {target}',
 };
+const LOG_ICON = { ban: 'ban', unban: 'userCheck', set_role: 'shield', give_badge: 'award', take_badge: 'award' };
 
 const BAN_SPANS = { '1h': '1 hour', '24h': '1 day', '72h': '3 days', '168h': '7 days', '720h': '30 days' };
 
@@ -113,6 +117,8 @@ export function TeamPage() {
 
       ${staff && assignableRoles().length ? html`<${AddMember} onDone=${() => setTick((x) => x + 1)}/>` : null}
 
+      <${BadgeCatalog}/>
+
       ${staff ? html`<section class="card">
         <h2 class="card-title pad-x">Banned accounts</h2>
         ${banned.length ? html`<div class="list">${banned.map((b) => html`<${UserRow} key=${b.id} user=${b}
@@ -125,7 +131,7 @@ export function TeamPage() {
         <div class="section-head pad-x"><h2 class="card-title">Moderation log</h2><button class="link-btn small-text" onClick=${() => setTick((x) => x + 1)}>Refresh</button></div>
         ${log === null ? html`<div class="center pad"><span class="spinner small"></span></div>`
           : log.length ? html`<ul class="mod-log">${log.map((e) => html`<li key=${e.id}>
-            <span class=${cx('mod-log-icon', e.action)}><${Icon} name=${e.action === 'ban' ? 'ban' : e.action === 'unban' ? 'userCheck' : e.action === 'set_role' ? 'shield' : 'trash'} size=${15}/></span>
+            <span class=${cx('mod-log-icon', e.action)}><${Icon} name=${LOG_ICON[e.action] || 'trash'} size=${15}/></span>
             <div><p>${tx(LOG_TEXT[e.action] || '{actor} · {target}', { actor: who(e.actor, e.actorHandle), target: who(e.target, e.targetHandle) })}</p>
               <p class="muted small-text">${e.detail ? html`<span>${raw(logDetail(e))}</span> · ` : null}<${Time} ts=${e.at}/></p></div>
           </li>`)}</ul>`
