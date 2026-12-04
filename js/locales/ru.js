@@ -1533,4 +1533,11 @@ export default {
   "Write a message…": "Напишите сообщение…",
   "You’re sending messages too fast. Wait a moment.": "Вы отправляете сообщения слишком часто. Подождите немного.",
   "Only the person who picked this can move the playhead": "Перематывать может только тот, кто это выбрал",
+  "Reorder “{title}”": "Переместить «{title}»",
+  "Drag to reorder, or use the arrow keys": "Перетащите или используйте стрелки",
+  "Drag to reorder. The top one plays at your next turn.": "Перетаскивайте, чтобы изменить порядок. Верхний прозвучит в ваш следующий ход.",
+  "The queue just changed. Try again.": "Очередь только что изменилась. Попробуйте ещё раз.",
+  "Videos from Dailymotion, and films and music from the Internet Archive. Internet Archive picks play in sync for everyone.": "Видео с Dailymotion, а также фильмы и музыка из Internet Archive. Всё из Internet Archive играет у всех синхронно.",
+  "Videos from Dailymotion, and films from the Internet Archive. Internet Archive picks play in sync for everyone.": "Видео с Dailymotion и фильмы из Internet Archive. Всё из Internet Archive идёт у всех синхронно.",
+  "Music from the Internet Archive. It plays in sync for everyone.": "Музыка из Internet Archive. Играет у всех синхронно.",
 };

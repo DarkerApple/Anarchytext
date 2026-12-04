@@ -1533,4 +1533,11 @@ export default {
   "Write a message…": "输入消息…",
   "You’re sending messages too fast. Wait a moment.": "你发消息太快了，请稍等一下。",
   "Only the person who picked this can move the playhead": "只有选这首的人才能调整播放进度",
+  "Reorder “{title}”": "调整“{title}”的顺序",
+  "Drag to reorder, or use the arrow keys": "拖动或用方向键调整顺序",
+  "Drag to reorder. The top one plays at your next turn.": "拖动可调整顺序。最上面的会在你下一轮播放。",
+  "The queue just changed. Try again.": "队列刚刚有变动，请再试一次。",
+  "Videos from Dailymotion, and films and music from the Internet Archive. Internet Archive picks play in sync for everyone.": "Dailymotion 的视频，以及互联网档案馆的电影和音乐。互联网档案馆的内容会为所有人同步播放。",
+  "Videos from Dailymotion, and films from the Internet Archive. Internet Archive picks play in sync for everyone.": "Dailymotion 的视频，以及互联网档案馆的电影。互联网档案馆的内容会为所有人同步播放。",
+  "Music from the Internet Archive. It plays in sync for everyone.": "互联网档案馆的音乐，会为所有人同步播放。",
 };

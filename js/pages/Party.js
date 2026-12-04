@@ -1,6 +1,6 @@
 // Watch Party pages: the list of live parties (and a form to start one), and
 // a party room with the shared player, the queue and who's here.
-import { html, raw, t, tx, useState, useEffect } from '../lib.js';
+import { html, raw, t, tx, useState, useEffect, useRef, useLayoutEffect } from '../lib.js';
 import { Icon } from '../icons.js';
 import { PageHeader, Empty, Avatar, UserName, Field, Segmented, Toggle, Tabs, Spinner, cx, withAuth } from '../components/common.js';
 import { PartyStage, fmtTime } from '../components/PartyPlayer.js';
@@ -11,7 +11,7 @@ import { useTitle } from './util.js';
 import { copyText, siteUrl } from '../utils.js';
 import {
   useLiveParties, usePartyRoom, createParty, cleanName, NAME_LIMIT, ONLINE_MS, REMOVE_MS,
-  nowPlaying, memberOf, isLeader, canAdd, canKick, upNext, myQueue, played, isOnline, serverNow,
+  nowPlaying, memberOf, isLeader, canAdd, canKick, upNext, myQueue, sortableQueue, played, isOnline, serverNow,
   classify, linkInfo, searchFor, youtubeThumb, siteName, itemTitle, youtubeSearchUrl, webSearchUrl,
   SETTINGS, DEFAULT_SETTINGS, cleanSettings, queueLimit, pickProblem, canVoteSkip, votesFor, votesNeeded, partyInvite,
 } from '../party.js';
@@ -391,9 +391,14 @@ const TABS = [
   { id: 'web', label: 'Web' },
   { id: 'link', label: 'Paste a link' },
 ];
-// Web search only finds pages, so it's left out where the party only takes
-// YouTube or music.
-const tabsFor = (allow) => (allow === 'youtube' || allow === 'music' ? TABS.filter((x) => x.id !== 'web') : TABS);
+// Web search (free: Dailymotion and the Internet Archive) is left out where
+// the party only takes YouTube. In music-only parties it looks for music.
+const tabsFor = (allow) => (allow === 'youtube' ? TABS.filter((x) => x.id !== 'web') : TABS);
+const WEB_HINT = {
+  any: 'Videos from Dailymotion, and films and music from the Internet Archive. Internet Archive picks play in sync for everyone.',
+  video: 'Videos from Dailymotion, and films from the Internet Archive. Internet Archive picks play in sync for everyone.',
+  music: 'Music from the Internet Archive. It plays in sync for everyone.',
+};
 const LINK_HINT = {
   any: 'YouTube, Vimeo, SoundCloud, Spotify, Twitch, Dailymotion, or a direct link to a video or audio file. Anything else is shared as a link everyone can open.',
   music: 'Music on YouTube, SoundCloud or Spotify, or a direct link to an audio file.',
@@ -451,7 +456,7 @@ function AddPanel({ room }) {
     if (!q) return;
     setRes((x) => ({ ...x, [tab]: { status: 'loading', q } }));
     try {
-      const r = await searchFor(tab, q, { music: allow === 'music' });
+      const r = await searchFor(tab, q, { music: allow === 'music', video: allow === 'video' });
       setRes((x) => ({ ...x, [tab]: r.ok ? { status: 'done', q, results: r.results } : { status: 'unconfigured', q } }));
     } catch (err) {
       setRes((x) => ({ ...x, [tab]: { status: 'error', q, message: err.message } }));
@@ -481,6 +486,7 @@ function AddPanel({ room }) {
             placeholder=${tab === 'youtube' ? 'Search YouTube' : 'Search the web'} aria-label=${tab === 'youtube' ? 'Search YouTube' : 'Search the web'}/>
           <button class="btn btn-primary" type="submit" disabled=${!text[tab].trim() || cur.status === 'loading'}><${Icon} name="search" size=${16}/> Search</button>
         </form>
+        ${tab === 'web' && cur.status !== 'done' ? html`<p class="field-hint">${t(WEB_HINT[allow] || WEB_HINT.any)}</p>` : null}
         ${cur.status === 'loading' ? html`<div class="center pad"><${Spinner}/></div>` : null}
         ${cur.status === 'error' ? html`<p class="field-error">${cur.message}</p>` : null}
         ${cur.status === 'unconfigured' ? html`<div class="party-fallback">
@@ -513,9 +519,75 @@ function AddPanel({ room }) {
 }
 
 // ------------------------------------------------------------- queue ---
-function QueueRow({ room, item, note, off, removable }) {
+// Drag rows by their handle (mouse or touch), or focus the handle and use
+// the arrow keys. `onMove` gets the new order of ids.
+function useSortable(ids, onMove) {
+  const [drag, setDrag] = useState(null); // { id, from, to, y0, dy, rects }
+  const rows = useRef(new Map());
+  const refocus = useRef(null);
+  useLayoutEffect(() => {
+    const id = refocus.current;
+    refocus.current = null;
+    if (id) rows.current.get(id)?.querySelector('.party-grip')?.focus();
+  });
+  const moveTo = (from, to) => {
+    if (to === from || to < 0 || to >= ids.length) return;
+    const next = [...ids];
+    const [x] = next.splice(from, 1);
+    next.splice(to, 0, x);
+    onMove(next);
+  };
+  const grip = (id) => ({
+    onPointerDown: (e) => {
+      if (e.button) return;
+      const from = ids.indexOf(id);
+      const rects = ids.map((x) => rows.current.get(x)?.getBoundingClientRect());
+      if (from < 0 || rects.some((r) => !r)) return;
+      e.preventDefault();
+      e.currentTarget.setPointerCapture?.(e.pointerId);
+      setDrag({ id, from, to: from, y0: e.clientY, dy: 0, rects });
+    },
+    onPointerMove: (e) => {
+      if (!drag || drag.id !== id) return;
+      const dy = e.clientY - drag.y0;
+      const r = drag.rects[drag.from];
+      const mid = r.top + r.height / 2 + dy;
+      let to = 0;
+      drag.rects.forEach((x, i) => { if (i !== drag.from && mid > x.top + x.height / 2) to++; });
+      setDrag({ ...drag, dy, to });
+    },
+    onPointerUp: () => { if (!drag || drag.id !== id) return; const { from, to } = drag; setDrag(null); moveTo(from, to); },
+    onPointerCancel: () => setDrag(null),
+    onKeyDown: (e) => {
+      const from = ids.indexOf(id);
+      const to = e.key === 'ArrowUp' ? from - 1 : e.key === 'ArrowDown' ? from + 1 : e.key === 'Home' ? 0 : e.key === 'End' ? ids.length - 1 : null;
+      if (to == null) return;
+      e.preventDefault();
+      refocus.current = id;
+      moveTo(from, Math.max(0, Math.min(ids.length - 1, to)));
+    },
+  });
+  // Where each row sits while one is being dragged.
+  const place = (id, i) => {
+    if (!drag) return null;
+    if (id === drag.id) return { transform: `translateY(${drag.dy}px)` };
+    const h = drag.rects[drag.from].height;
+    if (drag.from < drag.to && i > drag.from && i <= drag.to) return { transform: `translateY(${-h}px)` };
+    if (drag.from > drag.to && i >= drag.to && i < drag.from) return { transform: `translateY(${h}px)` };
+    return { transform: 'translateY(0)' };
+  };
+  const rowRef = (id) => (el) => { if (el) rows.current.set(id, el); else rows.current.delete(id); };
+  return { drag, grip, place, rowRef };
+}
+
+function QueueRow({ room, item, note, off, removable, sort, i }) {
   const remove = () => room.remove(item.id).then(() => toast('Removed from the queue', { icon: 'trash' })).catch(errorToast);
-  return html`<li class=${cx('party-q', off && 'off')}>
+  const dragging = sort?.drag?.id === item.id;
+  return html`<li class=${cx('party-q', off && 'off', sort && 'sortable', dragging && 'dragging', sort?.drag && !dragging && 'shifting')}
+    ref=${sort ? sort.rowRef(item.id) : undefined} style=${sort ? sort.place(item.id, i) : undefined}>
+    ${sort ? html`<button type="button" class="party-grip" ...${sort.grip(item.id)}
+      aria-label=${t('Reorder “{title}”', { title: itemTitle(item) })} title=${t('Drag to reorder, or use the arrow keys')}>
+      <${Icon} name="grip" size=${16}/></button>` : null}
     <${Thumb} src=${item.thumb} kind=${item.kind}/>
     <span class="party-q-text">
       <span class="party-q-title">${raw(itemTitle(item))}</span>
@@ -525,15 +597,21 @@ function QueueRow({ room, item, note, off, removable }) {
   </li>`;
 }
 
+const reorder = (room) => (ids) => room.reorder(ids).catch(errorToast);
+
 function UpNext({ room }) {
   const d = room.data;
   const list = upNext(d);
   const leader = isLeader(d);
   const firstOnline = list.findIndex((x) => x.online);
+  // In a leader-picks party the leader can put the whole queue in order.
+  const canSort = d.party.mode === 'leader' && leader && list.length > 1 && sortableQueue(d).length === list.length;
+  const shown = list.slice(0, 30);
+  const sort = useSortable(shown.map((x) => x.item.id), reorder(room));
   return html`<section class="card">
     <h2 class="card-title pad-x party-card-head">Up next</h2>
     ${list.length ? html`<ul class="party-qlist">
-      ${list.slice(0, 30).map((x, i) => html`<${QueueRow} key=${x.item.id} room=${room} item=${x.item} off=${!x.online}
+      ${shown.map((x, i) => html`<${QueueRow} key=${x.item.id} room=${room} item=${x.item} off=${!x.online} i=${i} sort=${canSort ? sort : null}
         note=${!x.online ? t('Away — skipped') : i === firstOnline ? t('Next') : null}
         removable=${!!memberOf(d) && (x.item.addedBy === state.uid || leader)}/>`)}
     </ul>` : html`<p class="muted small-text pad-x pad-b">${d.party.mode === 'turns' ? t('Nothing queued. Everyone can add picks.') : t('Nothing queued.')}</p>`}
@@ -543,10 +621,12 @@ function UpNext({ room }) {
 function MyPicks({ room }) {
   const d = room.data;
   const mine = myQueue(d);
+  const sort = useSortable(mine.map((it) => it.id), reorder(room));
   return html`<section class="card">
     <h2 class="card-title pad-x party-card-head">Your picks</h2>
-    ${mine.length ? html`<ul class="party-qlist">${mine.map((it) => html`<${QueueRow} key=${it.id} room=${room} item=${it} removable/>`)}</ul>`
+    ${mine.length ? html`<ul class="party-qlist">${mine.map((it, i) => html`<${QueueRow} key=${it.id} room=${room} item=${it} removable i=${i} sort=${mine.length > 1 ? sort : null}/>`)}</ul>`
       : html`<p class="muted small-text pad-x pad-b">You haven’t queued anything. Your picks play when your turn comes.</p>`}
+    ${mine.length > 1 ? html`<p class="muted small-text pad-x pad-b party-sort-hint">${t('Drag to reorder. The top one plays at your next turn.')}</p>` : null}
   </section>`;
 }
 

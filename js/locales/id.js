@@ -1497,4 +1497,11 @@ export default {
   "Write a message…": "Tulis pesan…",
   "You’re sending messages too fast. Wait a moment.": "Kamu mengirim pesan terlalu cepat. Tunggu sebentar.",
   "Only the person who picked this can move the playhead": "Hanya orang yang memilih ini yang bisa memindahkan posisi putar",
+  "Reorder “{title}”": "Ubah urutan “{title}”",
+  "Drag to reorder, or use the arrow keys": "Seret untuk mengubah urutan, atau pakai tombol panah",
+  "Drag to reorder. The top one plays at your next turn.": "Seret untuk mengubah urutan. Yang paling atas diputar di giliranmu berikutnya.",
+  "The queue just changed. Try again.": "Antrean baru saja berubah. Coba lagi.",
+  "Videos from Dailymotion, and films and music from the Internet Archive. Internet Archive picks play in sync for everyone.": "Video dari Dailymotion, serta film dan musik dari Internet Archive. Pilihan dari Internet Archive diputar serempak untuk semua.",
+  "Videos from Dailymotion, and films from the Internet Archive. Internet Archive picks play in sync for everyone.": "Video dari Dailymotion dan film dari Internet Archive. Pilihan dari Internet Archive diputar serempak untuk semua.",
+  "Music from the Internet Archive. It plays in sync for everyone.": "Musik dari Internet Archive. Diputar serempak untuk semua.",
 };

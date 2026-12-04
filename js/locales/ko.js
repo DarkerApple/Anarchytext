@@ -1533,4 +1533,11 @@ export default {
   "Write a message…": "메시지 쓰기…",
   "You’re sending messages too fast. Wait a moment.": "메시지를 너무 빨리 보내고 있어요. 잠시 후에 다시 보내 주세요.",
   "Only the person who picked this can move the playhead": "이 곡을 고른 사람만 재생 위치를 옮길 수 있어요",
+  "Reorder “{title}”": "“{title}” 순서 바꾸기",
+  "Drag to reorder, or use the arrow keys": "끌어서 순서를 바꾸거나 화살표 키를 쓰세요",
+  "Drag to reorder. The top one plays at your next turn.": "끌어서 순서를 바꿀 수 있어요. 맨 위 곡이 다음 차례에 재생돼요.",
+  "The queue just changed. Try again.": "방금 대기열이 바뀌었어요. 다시 해 보세요.",
+  "Videos from Dailymotion, and films and music from the Internet Archive. Internet Archive picks play in sync for everyone.": "Dailymotion의 동영상과 인터넷 아카이브의 영화·음악. 인터넷 아카이브 항목은 모두에게 똑같이 맞춰 재생돼요.",
+  "Videos from Dailymotion, and films from the Internet Archive. Internet Archive picks play in sync for everyone.": "Dailymotion의 동영상과 인터넷 아카이브의 영화. 인터넷 아카이브 항목은 모두에게 똑같이 맞춰 재생돼요.",
+  "Music from the Internet Archive. It plays in sync for everyone.": "인터넷 아카이브의 음악. 모두에게 똑같이 맞춰 재생돼요.",
 };

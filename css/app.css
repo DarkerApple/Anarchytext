@@ -1719,3 +1719,12 @@ textarea.chat-input { flex: 1; min-width: 0; resize: none; min-height: 40px; max
 .card .row-gap, .modal .row-gap { flex-wrap: wrap; }
 .party-search { min-width: 0; }
 .chat-meta time { white-space: nowrap; flex-shrink: 0; }
+
+/* Watch Party: putting picks in order */
+.party-q.sortable { padding-left: 6px; position: relative; background: var(--surface); }
+.party-grip { flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 40px; margin-right: -4px; border-radius: var(--r-sm); color: var(--text-3); cursor: grab; touch-action: none; -webkit-user-select: none; user-select: none; }
+.party-grip:hover, .party-grip:focus-visible { color: var(--text); background: var(--hover); }
+.party-q.dragging { z-index: 3; box-shadow: var(--shadow-lg); border-radius: var(--r); cursor: grabbing; }
+.party-q.dragging .party-grip { cursor: grabbing; color: var(--text); }
+.party-q.shifting { transition: transform .15s var(--ease); }
+.party-sort-hint { margin: -4px 0 0; }

@@ -1483,4 +1483,11 @@ export default {
   "Write a message…": "Écrire un message…",
   "You’re sending messages too fast. Wait a moment.": "Vous envoyez des messages trop vite. Patientez un instant.",
   "Only the person who picked this can move the playhead": "Seule la personne qui l’a choisi peut déplacer la lecture",
+  "Reorder “{title}”": "Déplacer « {title} »",
+  "Drag to reorder, or use the arrow keys": "Faites glisser pour réordonner, ou utilisez les flèches",
+  "Drag to reorder. The top one plays at your next turn.": "Faites glisser pour réordonner. Le premier passe à votre prochain tour.",
+  "The queue just changed. Try again.": "La file vient de changer. Réessayez.",
+  "Videos from Dailymotion, and films and music from the Internet Archive. Internet Archive picks play in sync for everyone.": "Des vidéos de Dailymotion, et des films et de la musique d’Internet Archive. Ceux d’Internet Archive sont synchronisés pour tout le monde.",
+  "Videos from Dailymotion, and films from the Internet Archive. Internet Archive picks play in sync for everyone.": "Des vidéos de Dailymotion et des films d’Internet Archive. Ceux d’Internet Archive sont synchronisés pour tout le monde.",
+  "Music from the Internet Archive. It plays in sync for everyone.": "De la musique d’Internet Archive, synchronisée pour tout le monde.",
 };

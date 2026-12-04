@@ -1533,4 +1533,11 @@ export default {
   "Write a message…": "メッセージを入力…",
   "You’re sending messages too fast. Wait a moment.": "メッセージの送信が速すぎます。少し待ってください。",
   "Only the person who picked this can move the playhead": "再生位置を動かせるのは、これを選んだ人だけです",
+  "Reorder “{title}”": "「{title}」の順番を変える",
+  "Drag to reorder, or use the arrow keys": "ドラッグか矢印キーで順番を変えられます",
+  "Drag to reorder. The top one plays at your next turn.": "ドラッグで順番を変えられます。一番上が次の番で流れます。",
+  "The queue just changed. Try again.": "キューが変わりました。もう一度お試しください。",
+  "Videos from Dailymotion, and films and music from the Internet Archive. Internet Archive picks play in sync for everyone.": "Dailymotionの動画と、Internet Archiveの映画・音楽。Internet Archiveのものは全員で同期して再生されます。",
+  "Videos from Dailymotion, and films from the Internet Archive. Internet Archive picks play in sync for everyone.": "Dailymotionの動画と、Internet Archiveの映画。Internet Archiveのものは全員で同期して再生されます。",
+  "Music from the Internet Archive. It plays in sync for everyone.": "Internet Archiveの音楽。全員で同期して再生されます。",
 };

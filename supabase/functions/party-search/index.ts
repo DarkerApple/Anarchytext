@@ -1,21 +1,23 @@
 // Search for Watch Party: find something to play together.
 //
 //   POST { kind: 'youtube', q, music? } -> { ok: true, results: [{ url, title, by, thumb, duration, music }] }
-//   POST { kind: 'web', q }             -> { ok: true, results: [{ url, title, by, thumb, description }] }
+//   POST { kind: 'web', q, music?, video? } -> { ok: true, results: [{ url, title, by, thumb, duration, music }] }
 //   POST { kind: 'meta', url }          -> { ok: true, title, by, thumb, duration, music }   (a pasted YouTube link)
 //
 // `music` says whether a YouTube video is music: true / false when YouTube
-// says (its Music category; needs the YouTube key), true for auto-generated
-// "Artist - Topic" and VEVO channels, otherwise null (can't tell). With
-// `music: true`, YouTube search only looks in the Music category.
+// says (its Music category), true for auto-generated "Artist - Topic" and
+// VEVO channels, otherwise null (can't tell). With `music: true`, YouTube
+// search only looks in the Music category.
 //
-// When no search service is set up for a kind: { ok: false, reason: 'not_configured' }
-// (the app then offers to search on YouTube / the web in a new tab instead).
+// Web search is free and needs no key: Dailymotion videos (played in
+// Dailymotion's own player) and the Internet Archive's films and music
+// (their .mp4 / .mp3 files, so everyone hears them in sync). `music: true`
+// looks for music only (Internet Archive audio); `video: true` for videos only.
 //
-// Search services, as Edge Function secrets (Supabase dashboard → Edge Functions → Secrets):
-//   YOUTUBE_API_KEY   YouTube Data API v3 key (Google Cloud console → APIs & Services)
-//   BRAVE_SEARCH_KEY  Brave Search API key (web search; also finds YouTube videos when
-//                     there's no YouTube key)
+// YouTube search needs YOUTUBE_API_KEY, a YouTube Data API v3 key, as an
+// Edge Function secret (Supabase dashboard → Edge Functions → Secrets).
+// Without it: { ok: false, reason: 'not_configured' } (the app then offers to
+// search on YouTube in a new tab instead).
 //
 // Signed-in people only. Results are cached for a day; each person gets 60
 // new searches an hour.
@@ -30,7 +32,6 @@ function serviceKey(): string {
 }
 const admin = createClient(SUPABASE_URL, serviceKey(), { auth: { persistSession: false, autoRefreshToken: false } });
 const YT_KEY = Deno.env.get('YOUTUBE_API_KEY') || '';
-const BRAVE_KEY = Deno.env.get('BRAVE_SEARCH_KEY') || '';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -138,39 +139,118 @@ async function searchYouTube(q: string, music: boolean): Promise<Result[] | null
       };
     });
   }
-  if (BRAVE_KEY) {
-    const u = new URL('https://api.search.brave.com/res/v1/videos/search');
-    for (const [k, v] of Object.entries({ q: q + ' site:youtube.com', count: '20', safesearch: 'moderate' })) u.searchParams.set(k, v);
-    const data = await getJson(u.href, { 'X-Subscription-Token': BRAVE_KEY });
-    const seen = new Set<string>();
-    const out: Result[] = [];
-    for (const r of data?.results || []) {
-      const id = youtubeId(r?.url || '');
-      if (!id || seen.has(id)) continue;
-      seen.add(id);
-      const by = clip(decode(r.video?.creator || r.meta_url?.hostname || 'YouTube'), 80);
-      out.push({ url: `https://www.youtube.com/watch?v=${id}`, title: clip(decode(r.title), 200), by, thumb: ytThumb(id), duration: clockDuration(r.video?.duration), music: musicChannel(by) });
-    }
-    return out.slice(0, 15);
-  }
   return null;
 }
 
 // --------------------------------------------------------------------- web
-async function searchWeb(q: string): Promise<Result[] | null> {
-  if (!BRAVE_KEY) return null;
-  const u = new URL('https://api.search.brave.com/res/v1/web/search');
-  for (const [k, v] of Object.entries({ q, count: '15', safesearch: 'moderate' })) u.searchParams.set(k, v);
-  const data = await getJson(u.href, { 'X-Subscription-Token': BRAVE_KEY });
-  return (data?.web?.results || [])
-    .filter((r: any) => /^https?:\/\//.test(r?.url || '') && String(r.url).length <= 2000)
-    .map((r: any) => ({
-      url: r.url,
-      title: clip(decode(r.title), 200),
-      by: clip(decode(r.profile?.name || r.meta_url?.hostname || new URL(r.url).hostname), 80),
-      thumb: https(r.thumbnail?.src),
-      description: clip(decode(r.description), 240),
+// Free, no key: Dailymotion and the Internet Archive.
+async function searchDailymotion(q: string): Promise<Result[]> {
+  const u = new URL('https://api.dailymotion.com/videos');
+  for (const [k, v] of Object.entries({ search: q, fields: 'id,title,thumbnail_360_url,duration,owner.screenname', limit: '10', family_filter: 'true', sort: 'relevance' })) u.searchParams.set(k, v);
+  const data = await getJson(u.href);
+  return (data?.list || [])
+    .filter((v: any) => /^[a-z0-9]{5,12}$/i.test(v?.id || '') && !adult(v.title))
+    .map((v: any) => ({
+      url: `https://www.dailymotion.com/video/${v.id}`,
+      title: clip(decode(v.title), 200),
+      by: clip(decode(v['owner.screenname'] || 'Dailymotion'), 80),
+      thumb: https(v.thumbnail_360_url),
+      duration: Number(v.duration) > 0 ? Math.round(Number(v.duration)) : null,
+      music: null,
     }));
+}
+
+const IA = 'https://archive.org';
+// The Archive has no safe search, so leave out the obviously adult.
+const ADULT = /\b(nsfw|porn\w*|xxx|nudes?|nudity|naked|sex|sexy|hentai|onlyfans|fetish\w*|erotic\w*|thongs?|lingerie|leggings|feet|strip(tease|per)?s?|camgirl|18\+)\b/i;
+const adult = (...parts: unknown[]) => ADULT.test(parts.flat().map((x) => String(x ?? '')).join(' '));
+// Words only: the Archive's search treats : ( ) " and friends as syntax.
+const iaWords = (q: string) => q.toLowerCase().replace(/[^\p{L}\p{N}\s'.-]+/gu, ' ').replace(/(^|\s)[-.']+/g, '$1').replace(/\s+/g, ' ').trim();
+// "95:17" or "5731.83" -> seconds
+function iaLength(v: unknown): number | null {
+  const s = String(v ?? '');
+  const n = s.includes(':') ? clockDuration(s) : parseFloat(s);
+  return n && Number.isFinite(n) && n > 0 ? Math.round(n) : null;
+}
+const iaFile = (id: string, name: string) => `${IA}/download/${encodeURIComponent(id)}/${name.split('/').map(encodeURIComponent).join('/')}`;
+const VIDEO_PREF = ['h.264', '512Kb MPEG4', 'MPEG4', 'h.264 IA'];
+const AUDIO_PREF = ['VBR MP3', 'MP3', '128Kbps MP3', '64Kbps MP3'];
+
+// The things in one Archive item worth playing: its main video, or up to
+// three of its tracks.
+async function iaPlayable(doc: any): Promise<Result[]> {
+  const id = String(doc.identifier || '');
+  if (!/^[\w.-]{1,100}$/.test(id)) return [];
+  const meta = await getJson(`${IA}/metadata/${encodeURIComponent(id)}`);
+  if (!meta || meta.is_dark || String(meta.metadata?.['access-restricted-item']) === 'true') return [];
+  if (adult(meta.metadata?.title, meta.metadata?.subject, meta.metadata?.description?.toString?.().slice(0, 500), doc.title)) return [];
+  const files = (meta.files || []).filter((f: any) => f?.name && !f.private);
+  const title = clip(decode(Array.isArray(meta.metadata?.title) ? meta.metadata.title[0] : meta.metadata?.title || doc.title || id), 200);
+  const creator = meta.metadata?.creator ?? doc.creator;
+  const by = clip(decode(Array.isArray(creator) ? creator[0] : creator || 'Internet Archive'), 80);
+  const thumb = `${IA}/services/img/${encodeURIComponent(id)}`;
+  if (doc.mediatype === 'movies') {
+    const vids = files.filter((f: any) => /\.(mp4|webm|ogv)$/i.test(f.name));
+    if (!vids.length) return [];
+    const rank = (f: any) => { const i = VIDEO_PREF.indexOf(f.format); return /\.mp4$/i.test(f.name) ? (i < 0 ? 4 : i) : 9; };
+    // The main feature: the longest one, in the best format.
+    vids.sort((a: any, b: any) => (iaLength(b.length) || 0) - (iaLength(a.length) || 0) || rank(a) - rank(b));
+    const best = vids.filter((f: any) => (iaLength(f.length) || 0) === (iaLength(vids[0].length) || 0)).sort((a: any, b: any) => rank(a) - rank(b))[0];
+    return [{ url: iaFile(id, best.name), title, by, thumb, duration: iaLength(best.length), music: false }];
+  }
+  // Audio: one file per track, preferring the original MP3.
+  const tracks = new Map<string, any>();
+  const prefOf = (f: any) => { const i = AUDIO_PREF.indexOf(f.format); return /\.mp3$/i.test(f.name) ? (i < 0 ? 4 : i) : /\.(ogg|m4a)$/i.test(f.name) ? 8 : 99; };
+  for (const f of files) {
+    if (prefOf(f) === 99) continue;
+    const key = f.name.replace(/(_64kb|_vbr|_128kb)?\.(mp3|ogg|m4a)$/i, '');
+    const cur = tracks.get(key);
+    if (!cur || prefOf(f) < prefOf(cur)) tracks.set(key, f);
+  }
+  const list = [...tracks.values()].sort((a: any, b: any) => (parseInt(a.track) || 0) - (parseInt(b.track) || 0) || String(a.name).localeCompare(String(b.name)));
+  return list.slice(0, 3).map((f: any) => ({
+    url: iaFile(id, f.name),
+    title: list.length > 1 ? clip(decode(f.title || f.name.replace(/\.[a-z0-9]+$/i, '').replace(/[_]+/g, ' ')) + ' · ' + title, 200) : title,
+    by: clip(decode(f.artist || f.creator || by), 80),
+    thumb,
+    duration: iaLength(f.length),
+    music: true,
+  }));
+}
+
+async function searchArchive(q: string, kinds: string): Promise<Result[]> {
+  const words = iaWords(q);
+  if (!words) return [];
+  const find = async (query: string, popular: boolean) => {
+    const u = new URL(`${IA}/advancedsearch.php`);
+    u.searchParams.set('q', `${query} AND mediatype:(${kinds})`);
+    for (const f of ['identifier', 'title', 'creator', 'mediatype']) u.searchParams.append('fl[]', f);
+    if (popular) u.searchParams.append('sort[]', 'downloads desc');
+    u.searchParams.set('rows', '8');
+    u.searchParams.set('output', 'json');
+    return (await getJson(u.href))?.response?.docs || [];
+  };
+  // Titles first (most downloaded on top); everything else if that finds little.
+  let docs = await find(`title:(${words})`, true);
+  if (docs.length < 3) docs = [...docs, ...(await find(`(${words})`, false))];
+  const seen = new Set<string>();
+  docs = docs.filter((d: any) => d.identifier && !seen.has(d.identifier) && seen.add(d.identifier)).slice(0, 8);
+  const lists = await Promise.all(docs.map((d: any) => iaPlayable(d).catch((e) => { console.log('archive item failed', d.identifier, String(e)); return []; })));
+  return lists.flat();
+}
+
+async function searchWeb(q: string, music: boolean, video: boolean): Promise<Result[]> {
+  const [dm, ia] = await Promise.all([
+    music ? [] : searchDailymotion(q).catch((e) => { console.log('dailymotion failed', String(e)); return [] as Result[]; }),
+    searchArchive(q, music ? 'audio' : video ? 'movies' : 'movies OR audio').catch((e) => { console.log('archive failed', String(e)); return [] as Result[]; }),
+  ]);
+  // Take turns, so both show near the top.
+  const out: Result[] = [];
+  for (let i = 0; out.length < 20 && (i < dm.length || i < ia.length); i++) {
+    if (ia[i]) out.push(ia[i]);
+    if (dm[i] && out.length < 20) out.push(dm[i]);
+  }
+  return out;
 }
 
 // ----------------------------------------------------- a pasted video link
@@ -198,7 +278,8 @@ Deno.serve(async (req) => {
   const kind = String(body?.kind || '');
   if (!['youtube', 'web', 'meta'].includes(kind)) return json({ error: 'Unknown search' }, 400);
 
-  const music = kind === 'youtube' && body?.music === true;
+  const music = body?.music === true;
+  const video = kind === 'web' && !music && body?.video === true;
   let key: string;
   if (kind === 'meta') {
     const id = youtubeId(String(body?.url || ''));
@@ -207,9 +288,11 @@ Deno.serve(async (req) => {
   } else {
     key = String(body?.q || '').replace(/\s+/g, ' ').trim().slice(0, 100);
     if (!key) return json({ error: 'Type something to search for' }, 400);
-    if (kind === 'youtube' && !YT_KEY && !BRAVE_KEY || kind === 'web' && !BRAVE_KEY) return json({ ok: false, reason: 'not_configured' });
+    if (kind === 'youtube' && !YT_KEY) return json({ ok: false, reason: 'not_configured' });
   }
-  const cacheKey = kind === 'meta' ? 'v2:' + key : (music ? 'music:' : '') + key.toLowerCase();
+  const cacheKey = kind === 'meta' ? 'v2:' + key
+    : kind === 'web' ? 'free1:' + (music ? 'music:' : video ? 'video:' : '') + key.toLowerCase()
+      : (music ? 'music:' : '') + key.toLowerCase();
 
   const token = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
   const { data: who } = token ? await admin.auth.getUser(token) : { data: { user: null } };
@@ -233,7 +316,7 @@ Deno.serve(async (req) => {
       if (meta.title) await admin.from('search_cache').upsert({ kind, q: cacheKey, results: meta, fetched_at: new Date().toISOString() });
       return json(meta);
     }
-    const results = kind === 'youtube' ? await searchYouTube(key, music) : await searchWeb(key);
+    const results = kind === 'youtube' ? await searchYouTube(key, music) : await searchWeb(key, music, video);
     if (!results) return json({ ok: false, reason: 'not_configured' });
     await admin.from('search_cache').upsert({ kind, q: cacheKey, results, fetched_at: new Date().toISOString() });
     return json({ ok: true, results });

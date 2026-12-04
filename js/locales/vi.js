@@ -1524,4 +1524,11 @@ export default {
   "Write a message…": "Viết tin nhắn…",
   "You’re sending messages too fast. Wait a moment.": "Bạn gửi tin nhắn quá nhanh. Hãy đợi một chút.",
   "Only the person who picked this can move the playhead": "Chỉ người đã chọn mục này mới tua được",
+  "Reorder “{title}”": "Đổi thứ tự “{title}”",
+  "Drag to reorder, or use the arrow keys": "Kéo để đổi thứ tự, hoặc dùng phím mũi tên",
+  "Drag to reorder. The top one plays at your next turn.": "Kéo để đổi thứ tự. Mục trên cùng sẽ phát ở lượt tới của bạn.",
+  "The queue just changed. Try again.": "Hàng chờ vừa thay đổi. Hãy thử lại.",
+  "Videos from Dailymotion, and films and music from the Internet Archive. Internet Archive picks play in sync for everyone.": "Video từ Dailymotion, cùng phim và nhạc từ Internet Archive. Mục từ Internet Archive phát đồng bộ cho mọi người.",
+  "Videos from Dailymotion, and films from the Internet Archive. Internet Archive picks play in sync for everyone.": "Video từ Dailymotion và phim từ Internet Archive. Mục từ Internet Archive phát đồng bộ cho mọi người.",
+  "Music from the Internet Archive. It plays in sync for everyone.": "Nhạc từ Internet Archive. Phát đồng bộ cho mọi người.",
 };

@@ -217,6 +217,10 @@ export function pickProblem(room, info, { queued = true } = {}) {
   if (queued && myQueue(room).length >= queueLimit(room)) return 'You’ve queued as many picks as this party allows';
   return null;
 }
+// The queued picks you can put in order: your own, or (the leader of a
+// leader-picks party) the whole queue.
+export const sortableQueue = (room) => (!memberOf(room) ? []
+  : room.items.filter((i) => !i.playedAt && (i.addedBy === state.uid || (room.party.mode === 'leader' && isLeader(room)))).sort(bySeq));
 export const myQueue = (room) => room.items.filter((i) => !i.playedAt && i.addedBy === state.uid).sort(bySeq);
 export const played = (room) => room.items.filter((i) => i.playedAt && i.id !== room.party.nowItem).sort((a, b) => b.playedAt - a.playedAt);
 
@@ -293,6 +297,7 @@ const remoteApi = {
   }),
   voteSkip: (id, itemId) => rpc('party_vote_skip', { p_party: id, p_item: itemId }),
   remove: (id, itemId) => rpc('party_remove', { p_item: itemId }),
+  reorder: (id, ids) => rpc('party_reorder', { p_party: id, p_items: ids }),
   advance: (id, from) => rpc('party_advance', { p_party: id, p_from: from || null }),
   control: (id, action, pos) => rpc('party_control', { p_party: id, p_action: action, p_pos: pos ?? null }),
   setDuration: (id, itemId, secs) => rpc('party_set_duration', { p_item: itemId, p_seconds: secs }),
@@ -512,6 +517,15 @@ const demoApi = {
     if (!it || it.playedAt) return;
     if (it.addedBy !== state.uid && p.hostId !== state.uid) fail('You can only remove your own picks');
     p.items = p.items.filter((i) => i.id !== itemId);
+    commit();
+  },
+  async reorder(id, ids) {
+    const p = D.member(id);
+    const mine = p.items.filter((i) => !i.playedAt && (i.addedBy === state.uid || (p.mode === 'leader' && p.hostId === state.uid))).sort(bySeq);
+    const set = new Set(ids);
+    if (ids.length !== mine.length || set.size !== ids.length || mine.some((i) => !set.has(i.id))) fail('The queue just changed. Try again.');
+    const seqs = mine.map((i) => i.seq);
+    ids.forEach((itemId, k) => { p.items.find((i) => i.id === itemId).seq = seqs[k]; });
     commit();
   },
   async advance(id, from) {
@@ -758,6 +772,17 @@ class Room {
     return this.act(() => api.add(this.id, item));
   }
   remove(itemId) { return this.act(() => api.remove(this.id, itemId)); }
+  // A new order for queued picks: shown right away, then saved.
+  reorder(ids) {
+    const d = this.data;
+    if (!d) return Promise.resolve();
+    const items = ids.map((id) => d.items.find((i) => i.id === id)).filter(Boolean);
+    const seqs = items.map((i) => i.seq).sort((a, b) => a - b);
+    const next = new Map(items.map((it, k) => [it.id, seqs[k]]));
+    this.data = { ...d, items: d.items.map((i) => (next.has(i.id) ? { ...i, seq: next.get(i.id) } : i)).sort(bySeq) };
+    this.emit();
+    return api.reorder(this.id, ids).catch((e) => { this.load(); throw e; });
+  }
   advance(from) { return this.act(() => api.advance(this.id, from)); }
   kick(userId) { return this.act(() => api.kick(this.id, userId)); }
   setHost(userId) { return this.act(() => api.setHost(this.id, userId)); }
@@ -839,13 +864,14 @@ export function usePartyRoom(id) {
 }
 
 // ------------------------------------------------------------- finding ---
-// Search YouTube or the web (needs a search key on the server; without one
-// the page offers to search in a new tab instead).
-export async function searchFor(kind, text, { music = false } = {}) {
+// Search YouTube (needs the server's YouTube key; without it the page offers
+// to search in a new tab instead) or the web (free: Dailymotion and the
+// Internet Archive).
+export async function searchFor(kind, text, { music = false, video = false } = {}) {
   const qText = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 100);
   if (!qText) return { ok: true, results: [] };
   if (!REMOTE) return { ok: false, reason: 'not_configured' };
-  const { data, error } = await R.sb.functions.invoke('party-search', { body: { kind, q: qText, ...(music && kind === 'youtube' ? { music: true } : {}) } });
+  const { data, error } = await R.sb.functions.invoke('party-search', { body: { kind, q: qText, ...(music ? { music: true } : video && kind === 'web' ? { video: true } : {}) } });
   if (error) {
     let msg = null;
     try { msg = (await error.context.json()).error; } catch { /* not JSON */ }

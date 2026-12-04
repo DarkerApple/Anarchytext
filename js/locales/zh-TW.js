@@ -1533,4 +1533,11 @@ export default {
   "Write a message…": "輸入訊息…",
   "You’re sending messages too fast. Wait a moment.": "你傳訊息太快了，請稍等一下。",
   "Only the person who picked this can move the playhead": "只有選這首的人才能調整播放進度",
+  "Reorder “{title}”": "調整「{title}」的順序",
+  "Drag to reorder, or use the arrow keys": "拖曳或用方向鍵調整順序",
+  "Drag to reorder. The top one plays at your next turn.": "拖曳可調整順序。最上面的會在你下一輪播放。",
+  "The queue just changed. Try again.": "佇列剛剛有變動，請再試一次。",
+  "Videos from Dailymotion, and films and music from the Internet Archive. Internet Archive picks play in sync for everyone.": "Dailymotion 的影片，以及網際網路檔案館的電影和音樂。網際網路檔案館的內容會為所有人同步播放。",
+  "Videos from Dailymotion, and films from the Internet Archive. Internet Archive picks play in sync for everyone.": "Dailymotion 的影片，以及網際網路檔案館的電影。網際網路檔案館的內容會為所有人同步播放。",
+  "Music from the Internet Archive. It plays in sync for everyone.": "網際網路檔案館的音樂，會為所有人同步播放。",
 };
