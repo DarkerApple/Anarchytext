@@ -20,6 +20,7 @@ import { ProfilePage, FollowListPage } from './pages/Profile.js';
 import { ExplorePage, NotificationsPage, BookmarksPage } from './pages/Explore.js';
 import { SettingsPage } from './pages/Settings.js';
 import { AuthPage } from './pages/Auth.js';
+import { PartyHub, PartyRoom } from './pages/Party.js';
 
 // The page itself never zooms; only photos in the image viewer do (they
 // handle pinch, double-tap and wheel themselves). The viewport tag and CSS
@@ -57,6 +58,9 @@ function matchRoute(parts) {
     case 'bookmarks': return { page: html`<${BookmarksPage}/>` };
     case 'settings': return { page: html`<${SettingsPage} section=${b}/>` };
     case 'team': return { page: html`<${TeamPage}/>` };
+    case 'party':
+      if (!b) return { page: html`<${PartyHub}/>` };
+      return c ? null : { page: html`<${PartyRoom} id=${b}/>`, wide: true };
     case 'login': return { auth: true, page: html`<${AuthPage} mode="login"/>` };
     case 'signup': return { auth: true, page: html`<${AuthPage} mode="signup"/>` };
     default: return null;

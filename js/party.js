@@ -1,0 +1,749 @@
+// Watch Party: watch and listen to things together.
+//
+// The database runs the party (who's next, who's online, who leads); this
+// module talks to it and keeps a live copy of one room. The offline demo runs
+// the same rules in the browser so the feature works without a server.
+//
+//   Take turns   everyone queues their own picks; one pick from each person
+//                plays in the order they joined, skipping anyone offline.
+//   Leader picks only the party leader adds things; they play in order.
+//
+// Everyone in the room checks in every 15 seconds. 45 seconds without a
+// check-in and you're offline (your turn is skipped); 5 minutes and you're
+// out of the party along with your queued picks. An offline leader hands
+// over to whoever has been there longest.
+import { useEffect, useReducer, useState, t } from './lib.js';
+import * as R from './remote.js';
+import { state, REMOTE, commit, subscribe, getUser, ActionError, isStaff, isBanned, me, defaultPrefs } from './store.js';
+import { uid as localId } from './utils.js';
+
+export const ONLINE_MS = 45 * 1000;
+export const REMOVE_MS = 5 * 60 * 1000;
+const HOST_AWAY_MS = 90 * 1000;
+const LISTED_MS = 2 * 60 * 1000;
+export const PING_MS = 15 * 1000;
+export const NAME_LIMIT = 60;
+export const QUEUE_LIMIT = 25;
+export const MEMBER_LIMIT = 50;
+const HEAD_START_MS = 2000;
+const KEEP_PLAYED = 20;
+
+// ----------------------------------------------------------------- clock ---
+// Playback is described in server time; this keeps our guess of it.
+let clockOffset = 0;
+export const serverNow = () => Date.now() + clockOffset;
+function syncClock(serverTime, sentAt) {
+  const t = Date.parse(serverTime);
+  if (!t) return;
+  const now = Date.now();
+  clockOffset = t - (sentAt + now) / 2;
+}
+
+export const isOnline = (m, now = serverNow()) => !!m && now - m.lastSeen < ONLINE_MS;
+
+// Where playback should be right now, in seconds.
+export function playhead(party, now = serverNow()) {
+  if (!party || !party.nowItem || party.startedAt == null && party.pausedAt == null) return { pos: 0, playing: false };
+  if (party.pausedAt != null) return { pos: party.pausedAt, playing: false };
+  const pos = (now - party.startedAt) / 1000;
+  return pos < 0 ? { pos: 0, playing: false, startsIn: -pos } : { pos, playing: true };
+}
+
+// ----------------------------------------------------------------- links ---
+const YT_ID = /^[\w-]{11}$/;
+export function youtubeId(raw) {
+  let u;
+  try { u = new URL(String(raw || '').trim()); } catch { return null; }
+  const host = u.hostname.toLowerCase().replace(/^(www|m|music)\./, '');
+  let id = null;
+  if (host === 'youtu.be') id = u.pathname.slice(1).split('/')[0];
+  else if (host === 'youtube.com' || host === 'youtube-nocookie.com') {
+    if (u.pathname === '/watch') id = u.searchParams.get('v');
+    else id = (u.pathname.match(/^\/(?:embed|shorts|live|v)\/([\w-]{11})/) || [])[1];
+  }
+  return id && YT_ID.test(id) ? id : null;
+}
+
+const VIDEO_EXT = /\.(mp4|webm|m4v|mov|ogv)$/i;
+const AUDIO_EXT = /\.(mp3|m4a|aac|ogg|oga|opus|wav|flac)$/i;
+
+// Sites whose own players can go on the page. The address is always worked
+// out here from the link, never taken from stored data.
+export function embedSrc(raw) {
+  let u;
+  try { u = new URL(String(raw || '')); } catch { return null; }
+  if (!/^https?:$/.test(u.protocol)) return null;
+  const host = u.hostname.toLowerCase().replace(/^(www|m)\./, '');
+  const p = u.pathname;
+  let m;
+  if ((host === 'vimeo.com' && (m = p.match(/^\/(?:video\/)?(\d{3,12})(?:\/|$)/))) || (host === 'player.vimeo.com' && (m = p.match(/^\/video\/(\d{3,12})/)))) {
+    return `https://player.vimeo.com/video/${m[1]}?autoplay=1`;
+  }
+  if (host === 'dailymotion.com' && (m = p.match(/^\/video\/([a-z0-9]{5,12})/i))) return `https://www.dailymotion.com/embed/video/${m[1]}?autoplay=1`;
+  if (host === 'dai.ly' && (m = p.match(/^\/([a-z0-9]{5,12})$/i))) return `https://www.dailymotion.com/embed/video/${m[1]}?autoplay=1`;
+  if (host === 'soundcloud.com' && /^\/[\w-]+\/[\w-]+(\/[\w-]+)?\/?$/.test(p)) {
+    return `https://w.soundcloud.com/player/?url=${encodeURIComponent('https://soundcloud.com' + p)}&auto_play=true&visual=true`;
+  }
+  if (host === 'open.spotify.com' && (m = p.match(/^\/(?:intl-[a-z-]+\/)?(track|album|playlist|episode|show)\/([A-Za-z0-9]{10,40})/))) {
+    return `https://open.spotify.com/embed/${m[1]}/${m[2]}`;
+  }
+  if (host === 'twitch.tv') {
+    const parent = encodeURIComponent(location.hostname || 'localhost');
+    if ((m = p.match(/^\/videos\/(\d{3,15})/))) return `https://player.twitch.tv/?video=${m[1]}&parent=${parent}&autoplay=true`;
+    if ((m = p.match(/^\/([A-Za-z0-9_]{3,25})\/?$/)) && !['directory', 'search', 'settings', 'downloads', 'p'].includes(m[1].toLowerCase())) {
+      return `https://player.twitch.tv/?channel=${m[1]}&parent=${parent}&autoplay=true`;
+    }
+  }
+  return null;
+}
+
+// What kind of thing a link is: youtube | video | audio | embed | link.
+export function classify(raw) {
+  let u;
+  try { u = new URL(String(raw || '').trim()); } catch { return null; }
+  if (!/^https?:$/.test(u.protocol) || !u.hostname.includes('.')) return null;
+  u.hash = '';
+  const url = u.href;
+  if (url.length > 2000) return null;
+  const yt = youtubeId(url);
+  if (yt) return { kind: 'youtube', url: `https://www.youtube.com/watch?v=${yt}`, id: yt };
+  if (VIDEO_EXT.test(u.pathname)) return { kind: 'video', url };
+  if (AUDIO_EXT.test(u.pathname)) return { kind: 'audio', url };
+  if (embedSrc(url)) return { kind: 'embed', url };
+  return { kind: 'link', url };
+}
+
+export const itemTitle = (it) => (it.title || (it.kind === 'youtube' ? t('YouTube video') : siteName(it.url)));
+export const youtubeThumb = (id) => `https://i.ytimg.com/vi/${id}/mqdefault.jpg`;
+export const siteName = (url) => { try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return ''; } };
+const safeThumb = (v) => (typeof v === 'string' && /^https:\/\//.test(v) && v.length <= 2000 ? v : null);
+
+function titleFromUrl(url) {
+  try {
+    const u = new URL(url);
+    const last = decodeURIComponent(u.pathname.split('/').filter(Boolean).pop() || '').replace(/\.[a-z0-9]{2,5}$/i, '').replace(/[-_]+/g, ' ').trim();
+    return (last ? `${last} · ` : '') + u.hostname.replace(/^www\./, '');
+  } catch { return url; }
+}
+
+// ---------------------------------------------------------- shared rules ---
+const cmpId = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+const byJoin = (a, b) => a.joinedAt - b.joinedAt || cmpId(a.userId, b.userId);
+const bySeq = (a, b) => a.seq - b.seq;
+const afterTurn = (m, p) => m.joinedAt > p.turnAt || (m.joinedAt === p.turnAt && cmpId(m.userId, p.turnUser) > 0);
+
+// Members in the order their turns come up, starting after whoever went last.
+export function rotation(party, members) {
+  const order = [...members].sort(byJoin);
+  if (party.turnAt == null || party.turnUser == null) return order;
+  return [...order.filter((m) => afterTurn(m, party)), ...order.filter((m) => !afterTurn(m, party))];
+}
+
+// What plays next, as far as anyone can tell right now.
+export function upNext(room, now = serverNow()) {
+  const queued = room.items.filter((i) => !i.playedAt).sort(bySeq);
+  if (room.party.mode === 'leader') return queued.map((item) => ({ item, online: true }));
+  const out = [];
+  for (const m of rotation(room.party, room.members)) {
+    const item = queued.find((i) => i.addedBy === m.userId);
+    if (item) out.push({ item, member: m, online: isOnline(m, now) });
+  }
+  return out;
+}
+
+export const nowPlaying = (room) => (room?.party.nowItem ? room.items.find((i) => i.id === room.party.nowItem) || null : null);
+export const memberOf = (room, userId = state.uid) => (room && userId ? room.members.find((m) => m.userId === userId) || null : null);
+export const isLeader = (room) => !!(room && state.uid && room.party.hostId === state.uid);
+export const canAdd = (room) => !!memberOf(room) && (room.party.mode === 'turns' || isLeader(room));
+export const canKick = (room) => !!memberOf(room) && (isLeader(room) || isStaff());
+// The leader and whoever picked what's playing run play / pause / skip.
+export function canControl(room) {
+  const it = nowPlaying(room);
+  return !!(memberOf(room) && (isLeader(room) || (it && it.addedBy === state.uid)));
+}
+export const myQueue = (room) => room.items.filter((i) => !i.playedAt && i.addedBy === state.uid).sort(bySeq);
+export const played = (room) => room.items.filter((i) => i.playedAt && i.id !== room.party.nowItem).sort((a, b) => b.playedAt - a.playedAt);
+
+export function cleanName(s) {
+  return String(s || '').replace(/\s+/g, ' ').trim().slice(0, NAME_LIMIT);
+}
+
+// ---------------------------------------------------------------- remote ---
+const ts = (v) => (v ? Date.parse(v) : null);
+const toParty = (r) => ({
+  id: r.id, name: r.name, hostId: r.host_id, mode: r.mode, nowItem: r.now_item, turnUser: r.turn_user, turnAt: ts(r.turn_at),
+  startedAt: ts(r.started_at), pausedAt: r.paused_at ?? null, kicked: r.kicked || [], createdAt: ts(r.created_at), endedAt: ts(r.ended_at),
+});
+const toMember = (r) => ({ userId: r.user_id, joinedAt: ts(r.joined_at), lastSeen: ts(r.last_seen) });
+const toItem = (r) => ({
+  id: r.id, addedBy: r.added_by, url: r.url, kind: r.kind, title: r.title || '', thumb: safeThumb(r.thumb),
+  duration: r.duration || null, seq: Number(r.seq), playedAt: ts(r.played_at), createdAt: ts(r.created_at),
+});
+
+async function q(p) {
+  const { data, error } = await p;
+  if (error) throw new R.RemoteError(R.friendly(error));
+  return data;
+}
+
+// People who joined after the page loaded aren't in the local copy yet.
+async function ensureProfiles(ids) {
+  const missing = [...new Set(ids)].filter((id) => id && !state.db.users[id]);
+  if (!missing.length || !REMOTE) return false;
+  const rows = await q(R.sb.from('profiles').select('*').in('id', missing));
+  for (const r of rows) state.db.users[r.id] = R.toUser(r, defaultPrefs);
+  if (rows.length) commit();
+  return rows.length > 0;
+}
+
+const rpc = (fn, args) => R.W.rpc(fn, args);
+
+const remoteApi = {
+  async live() {
+    const rows = await q(R.sb.rpc('live_parties'));
+    await ensureProfiles(rows.map((r) => r.host_id)).catch(() => {});
+    return rows.map((r) => ({
+      id: r.id, name: r.name, hostId: r.host_id, mode: r.mode, createdAt: ts(r.created_at), online: r.online, members: r.members,
+      now: r.now_kind ? { title: r.now_title || '', thumb: safeThumb(r.now_thumb), kind: r.now_kind } : null,
+    }));
+  },
+  async mine() {
+    if (!state.uid) return null;
+    const rows = await q(R.sb.from('party_members').select('party_id').eq('user_id', state.uid));
+    if (!rows.length) return null;
+    const ps = await q(R.sb.from('parties').select('*').in('id', rows.map((r) => r.party_id)).is('ended_at', null).limit(1));
+    return ps[0] ? toParty(ps[0]) : null;
+  },
+  async room(id) {
+    if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
+    const [p, members, queued, done] = await Promise.all([
+      q(R.sb.from('parties').select('*').eq('id', id).maybeSingle()),
+      q(R.sb.from('party_members').select('*').eq('party_id', id)),
+      q(R.sb.from('party_items').select('*').eq('party_id', id).is('played_at', null).order('seq').limit(1000)),
+      q(R.sb.from('party_items').select('*').eq('party_id', id).not('played_at', 'is', null).order('played_at', { ascending: false }).limit(KEEP_PLAYED)),
+    ]);
+    if (!p) return null;
+    const room = { party: toParty(p), members: members.map(toMember), items: [...queued, ...done].map(toItem).sort(bySeq) };
+    await ensureProfiles([room.party.hostId, ...room.members.map((m) => m.userId), ...room.items.map((i) => i.addedBy)]).catch(() => {});
+    return room;
+  },
+  create: (name, mode) => rpc('create_party', { p_name: name, p_mode: mode }),
+  async join(id) { const t0 = Date.now(); syncClock(await rpc('join_party', { p_party: id }), t0); },
+  leave: (id) => rpc('leave_party', { p_party: id }),
+  async ping(id) { const t0 = Date.now(); syncClock(await rpc('party_ping', { p_party: id }), t0); },
+  add: (id, it) => rpc('party_add', { p_party: id, p_url: it.url, p_kind: it.kind, p_title: it.title || '', p_thumb: it.thumb || null, p_duration: it.duration || null }),
+  remove: (id, itemId) => rpc('party_remove', { p_item: itemId }),
+  advance: (id, from) => rpc('party_advance', { p_party: id, p_from: from || null }),
+  control: (id, action, pos) => rpc('party_control', { p_party: id, p_action: action, p_pos: pos ?? null }),
+  setDuration: (id, itemId, secs) => rpc('party_set_duration', { p_item: itemId, p_seconds: secs }),
+  kick: (id, userId) => rpc('party_kick', { p_party: id, p_user: userId }),
+  setHost: (id, userId) => rpc('party_set_host', { p_party: id, p_user: userId }),
+  update: (id, name, mode) => rpc('party_update', { p_party: id, p_name: name, p_mode: mode }),
+  end: (id) => rpc('end_party', { p_party: id }),
+};
+
+// ------------------------------------------------------------ demo engine ---
+// The same rules as the database, on data kept in this browser. Demo people
+// in a party stay online unless marked `away`.
+function demoParties() {
+  if (!state.db.parties) { state.db.parties = {}; seedDemoParties(state.db.parties); }
+  return state.db.parties;
+}
+
+function seedDemoParties(all) {
+  const now = Date.now();
+  const M = (userId, minsAgo) => ({ userId, joinedAt: now - minsAgo * 60000, lastSeen: now });
+  let seq = 0;
+  const I = (addedBy, yt, title, duration, playedMinsAgo = null) => ({
+    id: localId('pi'), addedBy, url: `https://www.youtube.com/watch?v=${yt}`, kind: 'youtube', title, thumb: youtubeThumb(yt), duration,
+    seq: ++seq, playedAt: playedMinsAgo == null ? null : now - playedMinsAgo * 60000, createdAt: now - 50 * 60000 + seq * 1000,
+  });
+  const movie = {
+    id: 'party_movies', name: 'Blender open movie night', hostId: 'u_official', mode: 'leader', kicked: [], createdAt: now - 45 * 60000, endedAt: null,
+    members: [M('u_official', 45), M('u_jun', 30), M('u_luna', 12)],
+    items: [
+      I('u_official', 'eRsGyueVLvQ', 'Sintel – Open Movie by Blender Foundation', 888, 20),
+      I('u_official', 'aqz-KE-bpKQ', 'Big Buck Bunny 60fps 4K – Official Blender Foundation Short Film', 635, 3),
+      I('u_official', 'WhWc3b3KhnY', 'Spring – Blender Open Movie', 464),
+      I('u_official', 'R6MlUcmOul8', 'Tears of Steel – Blender VFX Open Movie', 734),
+    ],
+  };
+  const cartoons = {
+    id: 'party_cartoons', name: 'Sunday cartoons', hostId: 'u_mochi', mode: 'turns', kicked: [], createdAt: now - 25 * 60000, endedAt: null,
+    members: [M('u_mochi', 25), M('u_pip', 22), M('u_kai', 9)],
+    items: [
+      I('u_mochi', 'mN0zPOpADL4', 'Agent 327: Operation Barbershop', 231, 2),
+      I('u_pip', 'WhWc3b3KhnY', 'Spring – Blender Open Movie', 464),
+      I('u_kai', 'Y-rmzh0PI3c', 'Cosmos Laundromat – First Cycle', 730),
+      I('u_mochi', 'aqz-KE-bpKQ', 'Big Buck Bunny 60fps 4K – Official Blender Foundation Short Film', 635),
+    ],
+  };
+  for (const p of [movie, cartoons]) {
+    const playing = p.items.filter((i) => i.playedAt).sort((a, b) => b.playedAt - a.playedAt)[0];
+    const by = p.members.find((m) => m.userId === playing.addedBy);
+    Object.assign(p, { seq, nowItem: playing.id, turnUser: playing.addedBy, turnAt: by.joinedAt, startedAt: playing.playedAt + HEAD_START_MS, pausedAt: null });
+    all[p.id] = p;
+  }
+}
+
+const fail = (msg) => { throw new ActionError(msg); };
+const D = {
+  tidy(p, now) {
+    if (p.endedAt) return;
+    for (const m of p.members) if (!m.away && getUser(m.userId)?.demo) m.lastSeen = now;
+    const gone = p.members.filter((m) => now - m.lastSeen > REMOVE_MS).map((m) => m.userId);
+    if (gone.length) {
+      p.members = p.members.filter((m) => !gone.includes(m.userId));
+      if (p.mode === 'turns') p.items = p.items.filter((i) => i.playedAt || !gone.includes(i.addedBy));
+    }
+    const host = p.members.find((m) => m.userId === p.hostId);
+    if (!host || now - host.lastSeen > HOST_AWAY_MS) {
+      const order = [...p.members].sort(byJoin);
+      let next = order.find((m) => now - m.lastSeen < ONLINE_MS);
+      if (!next && !host) next = order[0];
+      if (next) p.hostId = next.userId;
+    }
+    if (!p.members.length) Object.assign(p, { endedAt: now, nowItem: null, startedAt: null, pausedAt: null });
+  },
+  pickNext(p, now) {
+    if (p.endedAt) return;
+    const queued = p.items.filter((i) => !i.playedAt).sort(bySeq);
+    let next = null;
+    if (p.mode === 'leader') next = queued[0] || null;
+    else {
+      for (const m of rotation(p, p.members)) {
+        if (now - m.lastSeen >= ONLINE_MS) continue;
+        next = queued.find((i) => i.addedBy === m.userId);
+        if (next) break;
+      }
+    }
+    if (!next) { Object.assign(p, { nowItem: null, startedAt: null, pausedAt: null }); return; }
+    const by = p.members.find((m) => m.userId === next.addedBy);
+    next.playedAt = now;
+    Object.assign(p, { nowItem: next.id, turnUser: next.addedBy, turnAt: by ? by.joinedAt : now, startedAt: now + HEAD_START_MS, pausedAt: null });
+    const done = p.items.filter((i) => i.playedAt).sort((a, b) => b.playedAt - a.playedAt);
+    if (done.length > KEEP_PLAYED) { const drop = new Set(done.slice(KEEP_PLAYED).map((i) => i.id)); p.items = p.items.filter((i) => !drop.has(i.id)); }
+  },
+  drop(p, userId, now) {
+    p.members = p.members.filter((m) => m.userId !== userId);
+    if (p.mode === 'turns') p.items = p.items.filter((i) => i.playedAt || i.addedBy !== userId);
+    D.tidy(p, now);
+  },
+  member(id) {
+    const u = me();
+    if (!u) fail('Log in first');
+    const p = demoParties()[id];
+    if (!p) fail('That party doesn’t exist');
+    if (p.endedAt) fail('This party has ended');
+    if (!p.members.some((m) => m.userId === u.id)) fail('Join the party first');
+    return p;
+  },
+  leaveAll(userId, except, now) {
+    for (const p of Object.values(demoParties())) if (p.id !== except && !p.endedAt && p.members.some((m) => m.userId === userId)) D.drop(p, userId, now);
+  },
+  view(p) {
+    return {
+      party: { id: p.id, name: p.name, hostId: p.hostId, mode: p.mode, nowItem: p.nowItem, turnUser: p.turnUser, turnAt: p.turnAt, startedAt: p.startedAt, pausedAt: p.pausedAt, kicked: [...p.kicked], createdAt: p.createdAt, endedAt: p.endedAt },
+      members: p.members.map((m) => ({ userId: m.userId, joinedAt: m.joinedAt, lastSeen: m.lastSeen })),
+      items: p.items.map((i) => ({ ...i })).sort(bySeq),
+    };
+  },
+};
+const demoActive = () => { const u = me(); if (!u) fail('Log in first'); if (isBanned(u)) fail('You can’t do that while you’re banned'); return u; };
+
+const demoApi = {
+  async live() {
+    const now = Date.now();
+    return Object.values(demoParties()).filter((p) => !p.endedAt).map((p) => { D.tidy(p, now); return p; })
+      .filter((p) => !p.endedAt && p.members.some((m) => now - m.lastSeen < LISTED_MS))
+      .map((p) => {
+        const it = p.items.find((i) => i.id === p.nowItem);
+        return {
+          id: p.id, name: p.name, hostId: p.hostId, mode: p.mode, createdAt: p.createdAt, members: p.members.length,
+          online: p.members.filter((m) => now - m.lastSeen < ONLINE_MS).length, now: it ? { title: it.title, thumb: it.thumb, kind: it.kind } : null,
+        };
+      })
+      .sort((a, b) => b.online - a.online || b.createdAt - a.createdAt);
+  },
+  async mine() {
+    if (!state.uid) return null;
+    const p = Object.values(demoParties()).find((x) => !x.endedAt && x.members.some((m) => m.userId === state.uid));
+    return p ? D.view(p).party : null;
+  },
+  async room(id) { const p = demoParties()[id]; return p ? D.view(p) : null; },
+  async create(name, mode) {
+    const u = demoActive();
+    const now = Date.now();
+    if (!['turns', 'leader'].includes(mode)) fail('Pick how the party plays things');
+    const nm = cleanName(name);
+    if (!nm) fail('Give the party a name');
+    D.leaveAll(u.id, null, now);
+    const id = localId('party');
+    demoParties()[id] = { id, name: nm, hostId: u.id, mode, nowItem: null, turnUser: null, turnAt: null, startedAt: null, pausedAt: null, kicked: [], createdAt: now, endedAt: null, seq: 0, members: [{ userId: u.id, joinedAt: now, lastSeen: now }], items: [] };
+    commit();
+    return id;
+  },
+  async join(id) {
+    const u = demoActive();
+    const now = Date.now();
+    const p = demoParties()[id];
+    if (!p) fail('That party doesn’t exist');
+    if (p.endedAt) fail('This party has ended');
+    if (p.kicked.includes(u.id)) fail('The party leader removed you from this party');
+    D.leaveAll(u.id, id, now);
+    const m = p.members.find((x) => x.userId === u.id);
+    if (m) m.lastSeen = now;
+    else {
+      if (p.members.length >= MEMBER_LIMIT) fail('This party is full');
+      p.members.push({ userId: u.id, joinedAt: now, lastSeen: now });
+    }
+    D.tidy(p, now);
+    commit();
+  },
+  async leave(id) {
+    const p = demoParties()[id];
+    if (!p || !state.uid) return;
+    D.drop(p, state.uid, Date.now());
+    commit();
+  },
+  async ping(id) {
+    const now = Date.now();
+    const p = demoParties()[id];
+    const m = p && p.members.find((x) => x.userId === state.uid);
+    if (!m) fail('You’re not in this party');
+    m.lastSeen = now;
+    D.tidy(p, now);
+    if (!p.endedAt) {
+      if (!p.nowItem) D.pickNext(p, now);
+      else if (p.pausedAt == null) {
+        const it = p.items.find((i) => i.id === p.nowItem);
+        if (it?.duration && now > p.startedAt + (it.duration + 4) * 1000) D.pickNext(p, now);
+      }
+    }
+    commit();
+  },
+  async add(id, it) {
+    const u = demoActive();
+    const p = D.member(id);
+    if (p.mode === 'leader' && p.hostId !== u.id) fail('Only the party leader picks what plays in this party');
+    if (p.items.filter((i) => i.addedBy === u.id && !i.playedAt).length >= QUEUE_LIMIT) fail('You already have 25 things queued');
+    const now = Date.now();
+    const item = {
+      id: localId('pi'), addedBy: u.id, url: it.url, kind: it.kind, title: String(it.title || '').trim().slice(0, 200), thumb: safeThumb(it.thumb),
+      duration: it.duration >= 1 && it.duration <= 86400 ? Math.round(it.duration) : null, seq: (p.seq = (p.seq || 0) + 1), playedAt: null, createdAt: now,
+    };
+    p.items.push(item);
+    p.members.find((m) => m.userId === u.id).lastSeen = now;
+    if (!p.nowItem) D.pickNext(p, now);
+    commit();
+    return item.id;
+  },
+  async remove(id, itemId) {
+    const p = demoParties()[id];
+    const it = p?.items.find((i) => i.id === itemId);
+    if (!it || it.playedAt) return;
+    if (it.addedBy !== state.uid && p.hostId !== state.uid) fail('You can only remove your own picks');
+    p.items = p.items.filter((i) => i.id !== itemId);
+    commit();
+  },
+  async advance(id, from) {
+    const p = D.member(id);
+    if ((p.nowItem || null) !== (from || null)) return;
+    const now = Date.now();
+    if (p.nowItem) {
+      const it = p.items.find((i) => i.id === p.nowItem);
+      const on = (uid) => p.members.some((m) => m.userId === uid && now - m.lastSeen < ONLINE_MS);
+      const ok = p.hostId === state.uid || it?.addedBy === state.uid
+        || (it?.duration && p.pausedAt == null && now >= p.startedAt + Math.max(it.duration - 3, 0) * 1000)
+        || (!on(p.hostId) && !on(it?.addedBy));
+      if (!ok) fail('Only the party leader or whoever picked this can skip it');
+    }
+    D.pickNext(p, now);
+    commit();
+  },
+  async control(id, action, pos) {
+    const p = D.member(id);
+    if (!p.nowItem) return;
+    const it = p.items.find((i) => i.id === p.nowItem);
+    if (p.hostId !== state.uid && it?.addedBy !== state.uid) fail('Only the party leader or whoever picked this can control it');
+    const now = Date.now();
+    let at = pos ?? (p.pausedAt != null ? p.pausedAt : (now - p.startedAt) / 1000);
+    at = Math.max(0, Math.min(86400, at));
+    if (action === 'pause') p.pausedAt = at;
+    else if (action === 'play') { p.pausedAt = null; p.startedAt = now - at * 1000; }
+    else if (action === 'seek') { if (p.pausedAt != null) p.pausedAt = at; else p.startedAt = now - at * 1000; }
+    else fail('Unknown action');
+    commit();
+  },
+  async setDuration(id, itemId, secs) {
+    const it = demoParties()[id]?.items.find((i) => i.id === itemId);
+    if (!it || it.duration || !(secs >= 1 && secs <= 86400)) return;
+    it.duration = Math.round(secs);
+    commit();
+  },
+  async kick(id, userId) {
+    const p = demoParties()[id];
+    if (!state.uid) fail('Log in first');
+    if (!p || p.endedAt) return;
+    if (p.hostId !== state.uid && !isStaff()) fail('Only the party leader can remove people');
+    if (userId === state.uid) fail('You can’t remove yourself — leave the party instead');
+    if (!p.kicked.includes(userId)) p.kicked.push(userId);
+    const owner = p.items.find((i) => i.id === p.nowItem)?.addedBy;
+    const now = Date.now();
+    D.drop(p, userId, now);
+    if (owner === userId && p.mode === 'turns') D.pickNext(p, now);
+    commit();
+  },
+  async setHost(id, userId) {
+    const p = D.member(id);
+    if (p.hostId !== state.uid) fail('Only the party leader can do that');
+    if (!p.members.some((m) => m.userId === userId)) fail('They’re not in this party');
+    p.hostId = userId;
+    commit();
+  },
+  async update(id, name, mode) {
+    const p = D.member(id);
+    if (p.hostId !== state.uid) fail('Only the party leader can do that');
+    if (!['turns', 'leader'].includes(mode)) fail('Pick how the party plays things');
+    const nm = cleanName(name);
+    if (!nm) fail('Give the party a name');
+    Object.assign(p, { name: nm, mode });
+    commit();
+  },
+  async end(id) {
+    const p = demoParties()[id];
+    if (!state.uid) fail('Log in first');
+    if (!p || p.endedAt) return;
+    if (p.hostId !== state.uid && !isStaff()) fail('Only the party leader can end the party');
+    Object.assign(p, { endedAt: Date.now(), nowItem: null, startedAt: null, pausedAt: null });
+    commit();
+  },
+};
+
+const api = REMOTE ? remoteApi : demoApi;
+
+// ------------------------------------------------------------- actions ---
+export async function createParty(name, mode) {
+  const nm = cleanName(name);
+  if (!nm) throw new ActionError('Give the party a name');
+  return api.create(nm, mode);
+}
+export const joinParty = (id) => api.join(id);
+export const leaveParty = (id) => api.leave(id);
+export const endParty = (id) => api.end(id);
+
+// Live parties for the list page, refreshed while it's open.
+export function useLiveParties() {
+  const [data, setData] = useState({ list: null, mine: null });
+  useEffect(() => {
+    let alive = true;
+    const load = async () => {
+      try {
+        const [list, mine] = await Promise.all([api.live(), api.mine()]);
+        if (alive) setData({ list, mine });
+      } catch (e) {
+        console.warn('[party]', e);
+        if (alive) setData((d) => ({ ...d, list: d.list || [], failed: true }));
+      }
+    };
+    load();
+    const timer = setInterval(load, 20000);
+    return () => { alive = false; clearInterval(timer); };
+  }, [state.uid]);
+  return data;
+}
+
+// One party room: its data, kept live, plus the check-in heartbeat.
+class Room {
+  constructor(id) {
+    this.id = id;
+    this.data = undefined; // undefined = loading, null = no such party
+    this.error = null;
+    this.fns = new Set();
+    this.loading = null;
+    this.removed = false;
+  }
+  emit() { this.fns.forEach((fn) => fn()); }
+  get me() { return memberOf(this.data); }
+
+  load() {
+    if (this.loading) { this.again = true; return this.loading; }
+    this.loading = (async () => {
+      try {
+        const wasMember = !!this.me;
+        const d = await api.room(this.id);
+        if (this.stopped) return;
+        this.data = d;
+        this.error = null;
+        // Removed by the leader, or away too long.
+        if (wasMember && d && !memberOf(d) && !this.left && !d.party.endedAt) this.removed = d.party.kicked.includes(state.uid) ? 'kicked' : 'away';
+      } catch (e) {
+        if (this.data === undefined) this.error = e;
+        console.warn('[party]', e);
+      } finally {
+        this.loading = null;
+      }
+      this.emit();
+      if (this.again) { this.again = false; this.load(); }
+    })();
+    return this.loading;
+  }
+
+  start() {
+    this.load().then(() => { if (this.me) this.ping(); });
+    if (REMOTE) this.listen();
+    else this.unsub = subscribe(() => { if (!this.loading) this.load(); });
+    this.timer = setInterval(() => this.beat(), PING_MS);
+    this.onVisible = () => { if (document.visibilityState === 'visible') this.beat(); };
+    document.addEventListener('visibilitychange', this.onVisible);
+  }
+  stop() {
+    this.stopped = true;
+    clearInterval(this.timer);
+    document.removeEventListener('visibilitychange', this.onVisible);
+    if (this.channel) R.sb.removeChannel(this.channel);
+    if (this.unsub) this.unsub();
+    this.fns.clear();
+  }
+
+  beat() { return this.me ? this.ping() : this.load(); }
+  async ping() {
+    try { await api.ping(this.id); } catch (e) { /* not in the party any more; the reload shows it */ }
+    await this.load();
+  }
+
+  // Live updates from the database, applied as they come.
+  listen() {
+    const id = this.id;
+    const ch = R.sb.channel(`party-${id}-${Math.random().toString(36).slice(2, 8)}`);
+    const on = (table, event, filter) => ch.on('postgres_changes', { event, schema: 'public', table, ...(filter ? { filter } : {}) }, (p) => this.change(table, event, p));
+    on('parties', 'UPDATE', `id=eq.${id}`);
+    on('party_members', 'INSERT', `party_id=eq.${id}`);
+    on('party_members', 'UPDATE', `party_id=eq.${id}`);
+    on('party_members', 'DELETE'); // deletes can't be filtered; checked below
+    on('party_items', 'INSERT', `party_id=eq.${id}`);
+    on('party_items', 'UPDATE', `party_id=eq.${id}`);
+    on('party_items', 'DELETE');
+    ch.subscribe((status) => { if (status === 'SUBSCRIBED' && this.data) this.load(); });
+    this.channel = ch;
+  }
+  change(table, event, p) {
+    const d = this.data;
+    if (!d) return;
+    if (table === 'parties') {
+      if (p.new?.id !== this.id) return;
+      d.party = toParty(p.new);
+    } else if (table === 'party_members') {
+      if (event === 'DELETE') {
+        if (p.old?.party_id !== this.id) return;
+        if (p.old.user_id === state.uid) { this.load(); return; }
+        d.members = d.members.filter((m) => m.userId !== p.old.user_id);
+      } else {
+        const m = toMember(p.new);
+        d.members = [...d.members.filter((x) => x.userId !== m.userId), m];
+        if (!getUser(m.userId)) ensureProfiles([m.userId]).then((got) => got && this.emit()).catch(() => {});
+      }
+    } else if (table === 'party_items') {
+      if (event === 'DELETE') {
+        if (!d.items.some((i) => i.id === p.old?.id)) return;
+        d.items = d.items.filter((i) => i.id !== p.old.id);
+      } else {
+        const it = toItem(p.new);
+        d.items = [...d.items.filter((x) => x.id !== it.id), it].sort(bySeq);
+        const done = d.items.filter((i) => i.playedAt).sort((a, b) => b.playedAt - a.playedAt);
+        if (done.length > KEEP_PLAYED) { const drop = new Set(done.slice(KEEP_PLAYED).map((i) => i.id)); d.items = d.items.filter((i) => !drop.has(i.id)); }
+      }
+    }
+    this.data = { ...d };
+    this.emit();
+  }
+
+  async act(fn) {
+    const r = await fn();
+    await this.load();
+    return r;
+  }
+  join() { this.removed = false; this.left = false; return this.act(() => api.join(this.id)); }
+  leave() { this.left = true; return this.act(() => api.leave(this.id)); }
+  add(item) { return this.act(() => api.add(this.id, item)); }
+  remove(itemId) { return this.act(() => api.remove(this.id, itemId)); }
+  advance(from) { return this.act(() => api.advance(this.id, from)); }
+  kick(userId) { return this.act(() => api.kick(this.id, userId)); }
+  setHost(userId) { return this.act(() => api.setHost(this.id, userId)); }
+  update(name, mode) { return this.act(() => api.update(this.id, cleanName(name), mode)); }
+  end() { return this.act(() => api.end(this.id)); }
+  setDuration(itemId, secs) {
+    const it = this.data?.items.find((i) => i.id === itemId);
+    if (!it || it.duration || !(secs >= 1)) return;
+    it.duration = Math.round(Math.min(secs, 86400)); // shown right away; the database keeps the first one reported
+    api.setDuration(this.id, itemId, it.duration).catch(() => {});
+  }
+  // Play / pause / seek. Shown right away, then confirmed by the database.
+  async control(action, pos = null) {
+    const p = this.data?.party;
+    if (!p) return;
+    const now = serverNow();
+    const at = Math.max(0, pos ?? playhead(p, now).pos);
+    const next = { ...p };
+    if (action === 'pause') next.pausedAt = at;
+    else if (action === 'play') { next.pausedAt = null; next.startedAt = now - at * 1000; }
+    else if (p.pausedAt != null) next.pausedAt = at;
+    else next.startedAt = now - at * 1000;
+    this.data = { ...this.data, party: next };
+    this.emit();
+    try { await api.control(this.id, action, pos); } catch (e) { this.load(); throw e; }
+  }
+}
+
+export function usePartyRoom(id) {
+  const [room] = useState(() => new Room(id));
+  const [, force] = useReducer((x) => x + 1, 0);
+  useEffect(() => {
+    room.fns.add(force);
+    room.start();
+    return () => room.stop();
+  }, []);
+  return room;
+}
+
+// ------------------------------------------------------------- finding ---
+// Search YouTube or the web (needs a search key on the server; without one
+// the page offers to search in a new tab instead).
+export async function searchFor(kind, text) {
+  const qText = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 100);
+  if (!qText) return { ok: true, results: [] };
+  if (!REMOTE) return { ok: false, reason: 'not_configured' };
+  const { data, error } = await R.sb.functions.invoke('party-search', { body: { kind, q: qText } });
+  if (error) {
+    let msg = null;
+    try { msg = (await error.context.json()).error; } catch { /* not JSON */ }
+    throw new ActionError(msg || 'Search isn’t working right now — try again later');
+  }
+  if (!data?.ok) return { ok: false, reason: data?.reason || 'not_configured' };
+  return { ok: true, results: (data.results || []).map((r) => ({ ...r, thumb: safeThumb(r.thumb) })).filter((r) => classify(r.url)) };
+}
+
+// Title, picture and length for a pasted link.
+export async function linkInfo(raw) {
+  const c = classify(raw);
+  if (!c) throw new ActionError('That isn’t a link');
+  let title = '', thumb = null, duration = null;
+  if (REMOTE && state.uid) {
+    try {
+      if (c.kind === 'youtube') {
+        const { data } = await R.sb.functions.invoke('party-search', { body: { kind: 'meta', url: c.url } });
+        if (data?.ok) { title = data.title || ''; thumb = safeThumb(data.thumb); duration = data.duration || null; }
+      } else if (c.kind === 'link' || c.kind === 'embed') {
+        const p = await R.linkPreview(c.url);
+        if (p) { title = p.title || ''; thumb = safeThumb(p.image?.src); }
+      }
+    } catch { /* fall back to what the link itself says */ }
+  }
+  if (c.kind === 'youtube' && !thumb) thumb = youtubeThumb(c.id);
+  // A YouTube video without a title is shown as "YouTube video" in each reader's language.
+  if (!title && c.kind !== 'youtube') title = titleFromUrl(c.url);
+  return { url: c.url, kind: c.kind, title: title.slice(0, 200), thumb, duration };
+}
+
+export const youtubeSearchUrl = (text) => 'https://www.youtube.com/results?search_query=' + encodeURIComponent(text || '');
+export const webSearchUrl = (text) => 'https://duckduckgo.com/?q=' + encodeURIComponent(text || '');

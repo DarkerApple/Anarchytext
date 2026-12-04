@@ -1,0 +1,357 @@
+// The Watch Party stage: plays what the party is on, kept in step with
+// everyone else. YouTube and plain video/audio files follow the shared
+// playhead; other sites' players and plain links can't be steered, so the
+// leader (or whoever picked it) moves things along with "Next".
+import { html, raw, t, useState, useEffect, useRef } from '../lib.js';
+import { Icon } from '../icons.js';
+import { cx } from './common.js';
+import { playhead, nowPlaying, canControl, youtubeId, embedSrc, siteName, itemTitle } from '../party.js';
+import { toast, errorToast } from '../ui.js';
+
+export function fmtTime(sec) {
+  if (!(sec >= 0) || !isFinite(sec)) return '0:00';
+  sec = Math.floor(sec);
+  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+  return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s).padStart(2, '0');
+}
+
+// Sound settings stay on this device.
+const AUDIO_KEY = 'anarchytext-party-audio';
+function loadAudio() {
+  try { const a = JSON.parse(localStorage.getItem(AUDIO_KEY) || '{}'); return { muted: !!a.muted, volume: a.volume >= 0 && a.volume <= 100 ? a.volume : 100 }; } catch { return { muted: false, volume: 100 }; }
+}
+function saveAudio(a) { try { localStorage.setItem(AUDIO_KEY, JSON.stringify(a)); } catch { /* private mode */ } }
+
+let ytLoading = null;
+function loadYouTube() {
+  if (window.YT && window.YT.Player) return Promise.resolve(window.YT);
+  if (!ytLoading) {
+    ytLoading = new Promise((resolve, reject) => {
+      const prev = window.onYouTubeIframeAPIReady;
+      window.onYouTubeIframeAPIReady = () => { if (prev) prev(); resolve(window.YT); };
+      const s = document.createElement('script');
+      s.src = 'https://www.youtube.com/iframe_api';
+      s.async = true;
+      s.onerror = () => { ytLoading = null; reject(new Error('blocked')); };
+      document.head.appendChild(s);
+      setTimeout(() => { if (!(window.YT && window.YT.Player)) { ytLoading = null; reject(new Error('timeout')); } }, 15000);
+    });
+  }
+  return ytLoading;
+}
+
+const SYNCED = new Set(['youtube', 'video', 'audio']);
+
+// Keeps a player at the party's playhead: seeks when it drifts more than a
+// couple of seconds, and plays / pauses along with the leader.
+function useSync(drv, live, onAutoMute) {
+  const tickRef = useRef(null);
+  useEffect(() => {
+    const st = { lastSeek: 0, stuck: 0, item: null };
+    const tick = () => {
+      const d = drv.current;
+      const { party, item, audio, failed } = live.current;
+      if (!d || !item || failed || !SYNCED.has(item.kind) || !d.ready()) return;
+      if (st.item !== item.id) { st.item = item.id; st.stuck = 0; st.lastSeek = 0; }
+      const { pos, playing } = playhead(party);
+      const dur = d.duration();
+      const target = dur > 0 ? Math.min(pos, Math.max(0, dur - 0.25)) : pos;
+      const s = d.state();
+      if (s === 'ended') return;
+      const now = performance.now();
+      const drift = Math.abs(d.time() - target);
+      if (playing) {
+        if (drift > 2.5 && s !== 'buffering' && now - st.lastSeek > 3000) { d.seek(target); st.lastSeek = now; }
+        if (s === 'playing' || s === 'buffering') st.stuck = 0;
+        else {
+          d.play();
+          // Browsers won't start sound without a tap first: start muted instead.
+          if (++st.stuck >= 3 && !audio.muted && !d.muted()) { d.mute(); d.play(); onAutoMute(); }
+        }
+      } else {
+        st.stuck = 0;
+        if (s === 'playing' || s === 'buffering') d.pause();
+        if (drift > 0.75 && now - st.lastSeek > 1000) { d.seek(target); st.lastSeek = now; }
+      }
+    };
+    tickRef.current = tick;
+    const timer = setInterval(tick, 1000);
+    return () => clearInterval(timer);
+  }, []);
+  const p = live.current.party;
+  useEffect(() => { tickRef.current && tickRef.current(); }, [p.nowItem, p.startedAt, p.pausedAt]);
+}
+
+function YouTubeView({ item, drv, live, onEnded, onDuration, onFail }) {
+  const host = useRef(null);
+  const player = useRef(null);
+  const ready = useRef(false);
+  const shown = useRef(item.id);
+  const cb = useRef({});
+  cb.current = { item, onEnded, onDuration, onFail };
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let dead = false;
+    loadYouTube().then((YT) => {
+      if (dead || !host.current) return;
+      const el = document.createElement('div');
+      host.current.appendChild(el);
+      const { party, audio } = live.current;
+      player.current = new YT.Player(el, {
+        host: 'https://www.youtube-nocookie.com',
+        videoId: youtubeId(cb.current.item.url),
+        width: '100%', height: '100%',
+        playerVars: { autoplay: 1, controls: 0, disablekb: 1, fs: 0, iv_load_policy: 3, modestbranding: 1, playsinline: 1, rel: 0, start: Math.floor(playhead(party).pos), origin: location.origin },
+        events: {
+          onReady: () => {
+            const p = player.current;
+            ready.current = true;
+            if (audio.muted) p.mute(); else p.unMute();
+            p.setVolume(audio.volume);
+          },
+          onStateChange: (e) => {
+            const p = player.current;
+            if (e.data === 0) cb.current.onEnded(shown.current);
+            if (e.data === 1) {
+              const live_ = p.getVideoData && p.getVideoData().isLive;
+              const dur = p.getDuration();
+              if (!live_ && dur > 0) cb.current.onDuration(shown.current, dur);
+            }
+          },
+          onError: (e) => cb.current.onFail(shown.current, e.data),
+        },
+      });
+      const p = () => player.current;
+      // Right after switching videos the player still answers for the old one.
+      const current = () => { const v = p().getVideoData && p().getVideoData(); return !!v && v.video_id === youtubeId(cb.current.item.url); };
+      drv.current = {
+        ready: () => ready.current && !!p().getPlayerState && current(),
+        time: () => p().getCurrentTime() || 0,
+        state: () => ({ 0: 'ended', 1: 'playing', 2: 'paused', 3: 'buffering' })[p().getPlayerState()] || 'idle',
+        play: () => p().playVideo(),
+        pause: () => p().pauseVideo(),
+        seek: (s) => p().seekTo(s, true),
+        duration: () => (current() ? p().getDuration() || 0 : 0),
+        muted: () => p().isMuted(),
+        mute: () => p().mute(),
+        unmute: () => p().unMute(),
+        volume: (v) => p().setVolume(v),
+      };
+    }).catch(() => { if (!dead) setFailed(true); });
+    return () => {
+      dead = true;
+      drv.current = null;
+      try { player.current && player.current.destroy(); } catch { /* already gone */ }
+    };
+  }, []);
+
+  // Next video: reuse the player so sound settings carry over.
+  useEffect(() => {
+    if (shown.current === item.id) return;
+    shown.current = item.id;
+    if (ready.current && player.current) player.current.loadVideoById({ videoId: youtubeId(item.url), startSeconds: Math.floor(playhead(live.current.party).pos) });
+  }, [item.id]);
+
+  if (failed) return html`<div class="party-cant-wrap"><${CantPlay} item=${item} title="Couldn’t load the YouTube player" body="Something on this device or network is blocking it."/></div>`;
+  return html`<div class="party-yt" ref=${host}></div>`;
+}
+
+function MediaView({ item, drv, live, onEnded, onDuration, onFail, onAutoMute }) {
+  const ref = useRef(null);
+  const audioOnly = item.kind === 'audio';
+  useEffect(() => {
+    const el = ref.current;
+    const { audio } = live.current;
+    el.muted = audio.muted;
+    el.volume = audio.volume / 100;
+    drv.current = {
+      ready: () => el.readyState >= 1,
+      time: () => el.currentTime || 0,
+      state: () => (el.ended ? 'ended' : el.paused ? 'paused' : el.readyState < 3 ? 'buffering' : 'playing'),
+      play: () => {
+        const r = el.play();
+        if (r && r.catch) r.catch((err) => { if (err.name === 'NotAllowedError' && !el.muted) { el.muted = true; el.play().catch(() => {}); onAutoMute(); } });
+      },
+      pause: () => el.pause(),
+      seek: (s) => { el.currentTime = s; },
+      duration: () => (isFinite(el.duration) ? el.duration : 0),
+      muted: () => el.muted,
+      mute: () => { el.muted = true; },
+      unmute: () => { el.muted = false; },
+      volume: (v) => { el.volume = v / 100; },
+    };
+    return () => { drv.current = null; };
+  }, []);
+  const props = {
+    ref, src: item.url, playsinline: true, preload: 'auto', class: audioOnly ? 'party-audio-el' : 'party-video',
+    onEnded: () => onEnded(item.id),
+    onLoadedMetadata: (e) => { const d = e.currentTarget.duration; if (isFinite(d) && d > 0) onDuration(item.id, d); },
+    onError: () => onFail(item.id, 'media'),
+  };
+  if (!audioOnly) return html`<video ...${props}></video>`;
+  return html`<div class="party-audio">
+    ${item.thumb ? html`<img class="party-audio-art" src=${item.thumb} alt="" onError=${(e) => { e.currentTarget.hidden = true; }}/>` : html`<span class="party-audio-icon"><${Icon} name="music" size=${44}/></span>`}
+    <audio ...${props}></audio>
+  </div>`;
+}
+
+function EmbedView({ item }) {
+  const src = embedSrc(item.url);
+  if (!src) return html`<${LinkView} item=${item}/>`;
+  return html`<iframe class="party-embed" src=${src} title=${itemTitle(item)} allow="autoplay; encrypted-media; fullscreen; picture-in-picture; clipboard-write"
+    referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>`;
+}
+
+function LinkView({ item }) {
+  return html`<div class="party-linkcard">
+    ${item.thumb ? html`<img class="party-linkcard-img" src=${item.thumb} alt="" onError=${(e) => { e.currentTarget.hidden = true; }}/>` : html`<span class="party-linkcard-icon"><${Icon} name="globe" size=${40}/></span>`}
+    <div class="party-linkcard-text">
+      <strong>${raw(itemTitle(item))}</strong>
+      <span class="muted small-text">${raw(siteName(item.url))}</span>
+    </div>
+    <a class="btn btn-primary" href=${item.url} target="_blank" rel="noopener noreferrer"><${Icon} name="external" size=${16}/> Open</a>
+    <p class="muted small-text">This site can’t play here, so everyone opens it in their own tab.</p>
+  </div>`;
+}
+
+function CantPlay({ item, title, body, children }) {
+  return html`<div class="party-cant">
+    <${Icon} name="alert" size=${30}/>
+    <strong>${title}</strong>
+    ${body ? html`<span class="small-text">${body}</span>` : null}
+    <a class="btn btn-outline btn-sm" href=${item.url} target="_blank" rel="noopener noreferrer"><${Icon} name="external" size=${15}/> ${item.kind === 'youtube' ? t('Watch on YouTube') : t('Open the link')}</a>
+    ${children}
+  </div>`;
+}
+
+function useTicker(ms, on = true) {
+  const [, set] = useState(0);
+  useEffect(() => { if (!on) return undefined; const id = setInterval(() => set((x) => x + 1), ms); return () => clearInterval(id); }, [ms, on]);
+}
+
+export function PartyStage({ room }) {
+  const data = room.data;
+  const party = data.party;
+  const item = nowPlaying(data);
+  const control = canControl(data);
+  const drv = useRef(null);
+  const stageEl = useRef(null);
+  const [audio, setAudioState] = useState(loadAudio);
+  const [autoMuted, setAutoMuted] = useState(false);
+  const [fail, setFail] = useState(null); // { id, code }
+  const [drag, setDrag] = useState(null);
+  const [localDur, setLocalDur] = useState(null); // { id, secs } from the player
+  const endedFor = useRef(null);
+  const live = useRef({});
+  live.current = { party, item, audio, failed: !!(fail && item && fail.id === item.id) };
+  useSync(drv, live, () => setAutoMuted(true));
+  useTicker(500, !!item);
+
+  // Sound settings follow you from one thing to the next.
+  useEffect(() => {
+    const d = drv.current;
+    if (!d || !d.ready()) return;
+    if (audio.muted) d.mute(); else d.unmute();
+    d.volume(audio.volume);
+  }, [audio.muted, audio.volume]);
+
+  useEffect(() => { setFail(null); setDrag(null); endedFor.current = null; }, [item?.id]);
+
+  // A video that can't play here: whoever runs playback moves on after a moment.
+  useEffect(() => {
+    if (!fail || !item || fail.id !== item.id || !control) return undefined;
+    const id = item.id;
+    const timer = setTimeout(() => {
+      room.advance(id).then(() => toast('Skipped something that couldn’t play here', { icon: 'skip' })).catch(() => {});
+    }, 6000);
+    return () => clearTimeout(timer);
+  }, [fail, item?.id, control]);
+
+  const setAudio = (patch) => { const next = { ...audio, ...patch }; setAudioState(next); saveAudio(next); };
+  const onEnded = (id) => {
+    if (endedFor.current === id) return;
+    endedFor.current = id;
+    room.advance(id).catch(() => {});
+  };
+  const onDuration = (id, secs) => { setLocalDur({ id, secs }); room.setDuration(id, secs); };
+  const onFail = (id, code) => setFail({ id, code });
+
+  const unmute = () => {
+    const d = drv.current;
+    if (d) { d.unmute(); d.volume(audio.volume); d.play(); }
+    setAutoMuted(false);
+    setAudio({ muted: false });
+  };
+  const toggleMute = () => {
+    const d = drv.current;
+    const muted = !(audio.muted || autoMuted);
+    if (d) { if (muted) d.mute(); else { d.unmute(); d.play(); } }
+    setAutoMuted(false);
+    setAudio({ muted });
+  };
+  const run = (p) => p.catch(errorToast);
+  const fullscreen = () => {
+    const el = stageEl.current;
+    if (!el) return;
+    if (document.fullscreenElement || document.webkitFullscreenElement) { (document.exitFullscreen || document.webkitExitFullscreen).call(document); return; }
+    const video = el.querySelector('video');
+    if (el.requestFullscreen) el.requestFullscreen().catch(() => {});
+    else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+    else if (video && video.webkitEnterFullscreen) video.webkitEnterFullscreen();
+  };
+  const canFull = !!(document.fullscreenEnabled || document.webkitFullscreenEnabled);
+
+  if (!item) {
+    return html`<div class="party-stage-wrap"><div class="party-stage idle">
+      <span class="party-idle-icon"><${Icon} name="tv" size=${40}/></span>
+      <strong>Nothing’s playing</strong>
+      <span class="small-text">${party.mode === 'leader' ? t('Waiting for the party leader to add something.') : t('Add something below — it starts right away.')}</span>
+    </div></div>`;
+  }
+
+  const synced = SYNCED.has(item.kind);
+  const head = playhead(party);
+  const dur = item.duration || (localDur && localDur.id === item.id ? localDur.secs : 0);
+  const pos = drag ?? (dur ? Math.min(head.pos, dur) : head.pos);
+  const failed = fail && fail.id === item.id;
+  const muted = audio.muted || autoMuted;
+
+  let view;
+  if (item.kind === 'youtube') view = html`<${YouTubeView} key="yt" item=${item} drv=${drv} live=${live} onEnded=${onEnded} onDuration=${onDuration} onFail=${onFail}/>`;
+  else if (item.kind === 'video' || item.kind === 'audio') view = html`<${MediaView} key=${item.id} item=${item} drv=${drv} live=${live} onEnded=${onEnded} onDuration=${onDuration} onFail=${onFail} onAutoMute=${() => setAutoMuted(true)}/>`;
+  else if (item.kind === 'embed') view = html`<${EmbedView} key=${item.id} item=${item}/>`;
+  else view = html`<${LinkView} key=${item.id} item=${item}/>`;
+
+  return html`<div class="party-stage-wrap">
+    <div class=${cx('party-stage', 'kind-' + item.kind)} ref=${stageEl}>
+      ${view}
+      ${synced ? html`<div class="party-shield" aria-hidden="true" onDblClick=${canFull ? fullscreen : undefined}></div>` : null}
+      ${synced && head.startsIn > 0 && !failed ? html`<div class="party-badge">Starting…</div>` : null}
+      ${synced && party.pausedAt != null && !failed ? html`<div class="party-badge"><${Icon} name="pause" size=${14} filled/> Paused</div>` : null}
+      ${autoMuted && !failed ? html`<button class="party-unmute" onClick=${unmute}><${Icon} name="mute" size=${18}/> Tap to unmute</button>` : null}
+      ${failed ? html`<div class="party-cant-wrap"><${CantPlay} item=${item} title=${item.kind === 'youtube' ? t('This video can’t be played here') : t('This can’t be played here')}
+        body=${control ? t('Skipping it in a few seconds…') : null}>
+        ${control ? html`<button class="btn btn-primary btn-sm" onClick=${() => run(room.advance(item.id))}><${Icon} name="skip" size=${15}/> Skip now</button>` : null}
+      </${CantPlay}></div>` : null}
+    </div>
+    <div class="party-controls">
+      ${synced && control ? html`<button class="icon-btn" aria-label=${head.playing || head.startsIn ? 'Pause' : 'Play'} title=${head.playing || head.startsIn ? 'Pause' : 'Play'}
+        onClick=${() => run(room.control(head.playing || head.startsIn ? 'pause' : 'play'))}>
+        <${Icon} name=${head.playing || head.startsIn ? 'pause' : 'play'} size=${20} filled/></button>` : null}
+      ${synced ? html`<span class="party-time">${fmtTime(pos)}${dur ? ' / ' + fmtTime(dur) : ''}</span>
+        <input class="party-seek" type="range" min="0" max=${Math.max(1, Math.round(dur || pos + 1))} step="1" value=${Math.round(pos)}
+          disabled=${!control || !dur} aria-label="Playback position"
+          style=${{ '--pct': dur ? Math.min(100, (pos / dur) * 100) + '%' : '0%' }}
+          onInput=${(e) => setDrag(Number(e.currentTarget.value))}
+          onChange=${(e) => { const v = Number(e.currentTarget.value); run(room.control('seek', v).finally(() => setDrag(null))); }}/>`
+        : html`<span class="party-note small-text">${item.kind === 'link' ? t('Opens in a new tab') : t('Not synced — everyone controls their own player')}</span>`}
+      ${control ? html`<button class="icon-btn" aria-label="Next" title="Next" onClick=${() => run(room.advance(item.id))}><${Icon} name="skip" size=${20}/></button>` : null}
+      ${synced ? html`<button class="icon-btn" aria-label=${muted ? 'Unmute' : 'Mute'} title=${muted ? 'Unmute' : 'Mute'} onClick=${toggleMute}><${Icon} name=${muted ? 'mute' : 'volume'} size=${20}/></button>
+        <input class="party-volume" type="range" min="0" max="100" step="5" value=${muted ? 0 : audio.volume} aria-label="Volume"
+          style=${{ '--pct': (muted ? 0 : audio.volume) + '%' }}
+          onInput=${(e) => { const v = Number(e.currentTarget.value); const d = drv.current; if (d) { d.volume(v); if (v > 0) d.unmute(); } setAutoMuted(false); setAudio({ volume: v, muted: v === 0 }); }}/>` : null}
+      ${canFull && item.kind !== 'link' ? html`<button class="icon-btn" aria-label="Full screen" title="Full screen" onClick=${fullscreen}><${Icon} name="maximize" size=${19}/></button>` : null}
+    </div>
+  </div>`;
+}
