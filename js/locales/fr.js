@@ -1465,4 +1465,5 @@ export default {
   "YouTube only": "YouTube uniquement",
   "YouTube, other video and music sites, files and links.": "YouTube, autres sites de vidéo et de musique, fichiers et liens.",
   "YouTube, Vimeo, Twitch, Dailymotion, or a direct link to a video file.": "YouTube, Vimeo, Twitch, Dailymotion ou un lien direct vers un fichier vidéo.",
+  "{a} vs {b}": "{a} contre {b}",
 };

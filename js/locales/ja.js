@@ -1514,4 +1514,5 @@ export default {
   "YouTube only": "YouTubeのみ",
   "YouTube, other video and music sites, files and links.": "YouTube、ほかの動画・音楽サイト、ファイルとリンク。",
   "YouTube, Vimeo, Twitch, Dailymotion, or a direct link to a video file.": "YouTube、Vimeo、Twitch、Dailymotion、または動画ファイルへの直接リンク。",
+  "{a} vs {b}": "{a} 対 {b}",
 };

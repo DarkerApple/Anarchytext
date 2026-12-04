@@ -2,7 +2,7 @@
 //  - Links to Anarchytext itself (a thread, post, board or profile)
 //    show that thing, from data we already have.
 //  - Other web pages show their title, text and picture (see linkPreview).
-import { html, raw, t, useState, useEffect } from '../lib.js';
+import { html, raw, t, tx, useState, useEffect } from '../lib.js';
 import { Icon } from '../icons.js';
 import { Avatar, Pic, cx } from './common.js';
 import {
@@ -10,6 +10,8 @@ import {
   linkPreview, useEnsure, prefs,
 } from '../store.js';
 import { tokenize, compact, internalPath } from '../utils.js';
+import { GAMES, isGame, peekGame, playerAt, resultFor } from '../games.js';
+import { peekParty } from '../party.js';
 
 export { internalPath };
 
@@ -35,8 +37,87 @@ function ThreadLink({ slug, no }) {
   </a>`;
 }
 
-function InternalCard({ path }) {
+// Games: the Games page, a game's page, a game (or its invite link), and
+// Watch Parties.
+function useLoad(fn, id) {
+  const [data, setData] = useState(undefined); // undefined: loading, null: not found
+  useEffect(() => {
+    let live = true;
+    setData(undefined);
+    if (id) fn(id).then((d) => { if (live) setData(d || null); });
+    return () => { live = false; };
+  }, [id]);
+  return data;
+}
+
+const who = (u) => (u ? raw('@' + u.handle) : t('Someone'));
+
+function GameCard({ game, id }) {
+  const g = GAMES[game];
+  const room = useLoad(peekGame, id);
+  let title = t(g.name), desc = t(g.blurb), href = id && room !== null ? `games/${game}/${id}` : g.href;
+  if (id && room) {
+    const [p0, p1] = [playerAt(room, 0), playerAt(room, 1)];
+    const host = getUser(room.hostId);
+    href = `games/${game}/${room.id}${room.status === 'waiting' ? '?join=1' : ''}`;
+    if (room.status === 'waiting') { title = host ? tx('{who} wants to play', { who: who(host) }) : t('Someone wants to play'); desc = t('Waiting for a second player'); }
+    else {
+      title = tx('{a} vs {b}', { a: who(p0 && getUser(p0.userId)), b: who(p1 && getUser(p1.userId)) });
+      if (room.status === 'playing') desc = t('In play');
+      else {
+        const res = resultFor(room, null);
+        const w = room.result?.winner != null ? playerAt(room, room.result.winner) : null;
+        desc = res === 'cancelled' ? t('Invite cancelled') : res === 'draw' ? t('It’s a draw') : w ? tx('{name} won', { name: who(getUser(w.userId)) }) : t('Game over');
+      }
+    }
+  }
+  return html`<a class="lcard inner" href=${href}>
+    <span class="lcard-icon plain"><${Icon} name=${g.icon} size=${22}/></span>
+    <span class="lcard-text">
+      <span class="lcard-site">${id ? t(g.name) : t('Games')}</span>
+      <strong class="lcard-title">${title}</strong>
+      <span class="lcard-desc">${desc}</span>
+    </span>
+  </a>`;
+}
+
+function PartyCard({ id }) {
+  const p = useLoad(peekParty, id);
+  const g = GAMES.watch;
+  const host = p && getUser(p.hostId);
+  const [broken, setBroken] = useState(false);
+  const thumb = !broken && p?.now?.thumb;
+  const href = !id || p === null ? g.href : `games/watch/${id}${p && !p.endedAt ? '?join=1' : ''}`;
+  return html`<a class="lcard inner" href=${href}>
+    ${thumb ? html`<span class="lcard-icon thumb"><img src=${thumb} alt="" loading="lazy" decoding="async" onError=${() => setBroken(true)}/></span>` : html`<span class="lcard-icon plain"><${Icon} name="tv" size=${22}/></span>`}
+    <span class="lcard-text">
+      <span class="lcard-site">${t('Watch Party')}${host ? html` · ${raw('@' + host.handle)}` : null}</span>
+      <strong class="lcard-title">${p ? raw(p.name) : t(g.name)}</strong>
+      <span class="lcard-desc">${!p ? t(g.blurb) : p.endedAt ? t('This party has ended')
+        : html`${p.now ? raw(p.now.title) : t('Nothing playing yet')} · ${t('{n} online', { n: p.online })}`}</span>
+    </span>
+  </a>`;
+}
+
+function GamesLink({ path, url }) {
+  const [, , game, c] = path.split('/');
+  let id = null;
+  if (c === 'join') { try { id = new URL(url).searchParams.get('id'); } catch { /* not a URL */ } }
+  else if (c && c !== 'practice') id = c;
+  if (!game) {
+    return html`<a class="lcard inner" href="games">
+      <span class="lcard-icon plain"><${Icon} name="gamepad" size=${22}/></span>
+      <span class="lcard-text"><span class="lcard-site">Anarchytext</span><strong class="lcard-title">${t('Games')}</strong>
+        <span class="lcard-desc">${t('Play and hang out with people here')}</span></span>
+    </a>`;
+  }
+  if (game === 'watch') return html`<${PartyCard} id=${id}/>`;
+  return isGame(game) ? html`<${GameCard} game=${game} id=${id}/>` : null;
+}
+
+function InternalCard({ path, url }) {
   const [, kind, a, b] = path.split('/');
+  if (kind === 'games' || kind === 'party') return html`<${GamesLink} path=${kind === 'party' ? '/games/watch' + (a ? '/' + a : '') : path} url=${url}/>`;
   if (kind === 'b' && a && /^\d+$/.test(b || '')) return html`<${ThreadLink} slug=${a} no=${Number(b)}/>`;
   if (kind === 'b' && a && !b) {
     const board = boardBySlug(a);
@@ -82,7 +163,7 @@ function WebCard({ url, hideImage }) {
 export function LinkCard({ url, hideImage = false }) {
   if (!url) return null;
   const path = internalPath(url);
-  if (path) return path.startsWith('/post/') ? null : html`<${InternalCard} path=${path}/>`;
+  if (path) return path.startsWith('/post/') ? null : html`<${InternalCard} path=${path} url=${url}/>`;
   return html`<${WebCard} url=${url} hideImage=${hideImage}/>`;
 }
 

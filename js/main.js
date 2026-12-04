@@ -61,6 +61,7 @@ function matchRoute(parts) {
     case 'team': return { page: html`<${TeamPage}/>` };
     case 'games':
       if (!b) return { page: html`<${GamesHub}/>`, wide: true };
+      if (c === 'join' && !d && (b === 'watch' || isGame(b))) return { page: html`<${Invite} to=${'games/' + b}/>` };
       if (b === 'watch') {
         if (!c) return { page: html`<${PartyHub}/>` };
         return d ? null : { page: html`<${PartyRoom} id=${c}/>`, wide: true };
@@ -81,6 +82,16 @@ function Redirect({ to }) {
   useEffect(() => {
     const q = route().href.split('?')[1];
     navigate(to + (q ? '?' + q : ''), { replace: true });
+  }, []);
+  return null;
+}
+
+// Invite links (games/chess/join?id=…) are real pages so they preview well
+// when shared; here they go on to the game or party and join it.
+function Invite({ to }) {
+  useEffect(() => {
+    const id = route().query.id;
+    navigate(/^[\w-]{6,64}$/.test(id || '') ? `${to}/${encodeURIComponent(id)}?join=1` : to, { replace: true });
   }, []);
   return null;
 }

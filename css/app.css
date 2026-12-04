@@ -1379,6 +1379,9 @@ a.notif.unread:hover { background: var(--accent-soft); }
 .lcard.web.side { padding: 0; gap: 0; align-items: stretch; }
 .lcard.web.side .lcard-img, .lcard.web.side .lcard-icon.plain { width: 96px; height: auto; min-height: 96px; border-radius: 0; border-right: 1px solid var(--border); }
 .lcard.web.side .lcard-text { padding: 10px 12px; justify-content: center; }
+/* Watch Party: what's playing */
+.lcard-icon.thumb { width: 78px; height: 44px; border-radius: var(--r); overflow: hidden; background: var(--sunken); }
+.lcard-icon.thumb img { width: 100%; height: 100%; object-fit: cover; }
 .composer-link .lcard { pointer-events: none; }
 .rthread .lcard { margin: 4px 0 12px; }
 

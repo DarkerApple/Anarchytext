@@ -1505,4 +1505,5 @@ export default {
   "YouTube only": "Chỉ YouTube",
   "YouTube, other video and music sites, files and links.": "YouTube, các trang video và nhạc khác, tệp và liên kết.",
   "YouTube, Vimeo, Twitch, Dailymotion, or a direct link to a video file.": "YouTube, Vimeo, Twitch, Dailymotion hoặc liên kết trực tiếp tới tệp video.",
+  "{a} vs {b}": "{a} đấu {b}",
 };

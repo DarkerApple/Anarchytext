@@ -13,7 +13,7 @@ import { useTitle } from './util.js';
 import { useLiveParties } from '../party.js';
 import {
   GAMES, ORDER, isGame, suggested, useOverview, useLobby, useGameRoom, createGame, startPractice, playerAt, isOnline,
-  seatName, resultFor, serverNow, CLAIM_MS, PRACTICE_ME,
+  seatName, resultFor, serverNow, CLAIM_MS, PRACTICE_ME, inviteLink,
 } from '../games.js';
 
 const name = (g) => t(GAMES[g].name);
@@ -294,7 +294,7 @@ function RoomView({ room, game, practice }) {
   const now = serverNow();
   const opp = seat != null ? playerAt(d, 1 - seat) : null;
   const oppGone = !practice && d.status === 'playing' && opp && !opp.bot && now - opp.lastSeen > CLAIM_MS;
-  const invite = roomPath(game, d.id) + '?join=1';
+  const invite = inviteLink(game, d.id); // opens the game; joins it if there's a free seat
   const run = async (fn) => { if (busy) return; setBusy(true); try { await fn(); } catch (e) { errorToast(e); } setBusy(false); };
 
   const resign = async () => {
@@ -332,7 +332,7 @@ function RoomView({ room, game, practice }) {
   return html`<div class="game-room">
     <${PageHeader} title=${practice ? t('{game} · practice', { game: name(game) }) : name(game)} backTo=${'games/' + game}
       sub=${html`<span class=${cx('game-status-sub', room.myTurn && 'games-yours')}>${status}</span>`}
-      actions=${html`${!practice ? html`<button class="icon-btn" aria-label="Share" title="Share" onClick=${() => shareLink(d.status === 'waiting' ? invite : roomPath(game, d.id), { title: name(game) })}><${Icon} name="share" size=${20}/></button>` : null}
+      actions=${html`${!practice ? html`<button class="icon-btn" aria-label="Share" title="Share" onClick=${() => shareLink(invite, { title: name(game) })}><${Icon} name="share" size=${20}/></button>` : null}
         ${(seat != null && d.status !== 'done') || !practice ? html`<button class="icon-btn" aria-label="More" title="More" onClick=${menu}><${Icon} name="more" size=${20}/></button>` : null}`}/>
     <div class="game-body">
       ${d.status === 'waiting' ? html`<${WaitingCard} room=${room} game=${game} invite=${invite} busy=${busy} run=${run} cancel=${cancel} route=${route}/>` : null}

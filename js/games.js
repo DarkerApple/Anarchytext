@@ -419,6 +419,21 @@ const practiceApi = localApi(() => practiceRooms, true);
 const api = REMOTE ? remoteApi : demoApi;
 
 // ------------------------------------------------------------- actions ---
+// The link to send someone. It opens a real page (games/chess/join) whose
+// link preview says what it is, then goes on to the game and joins it.
+export const inviteLink = (game, id) => `games/${game}/join?id=${encodeURIComponent(id)}`;
+export const validId = (id) => /^[\w-]{6,64}$/.test(id || '');
+
+// A quick look at a game for a link card (cached for a minute).
+const peeks = new Map();
+export function peekGame(id) {
+  const hit = peeks.get(id);
+  if (hit && Date.now() - hit.at < 60000) return hit.p;
+  const p = (validId(id) ? api.room(id) : Promise.resolve(null)).catch(() => null);
+  peeks.set(id, { p, at: Date.now() });
+  return p;
+}
+
 export async function createGame(game, { listed = true, seat = null } = {}) {
   return api.create(game, listed, seat);
 }

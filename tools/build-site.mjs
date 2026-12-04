@@ -112,6 +112,53 @@ function write(route, html) {
   fs.writeFileSync(file, html);
 }
 
+// The Games pages, and the invite links people send each other
+// (games/chess/join?id=…). A game itself changes every few seconds and
+// lives only a short while, so an invite gets the game's own page and
+// picture, and the app takes it from there.
+const GAME_PAGES = {
+  games: {
+    title: 'Games', image: 'games',
+    description: 'Watch Party, chess, Jump Race, Wall Race and tic-tac-toe — play people here or the computer.',
+  },
+  'games/watch': {
+    title: 'Watch Party', image: 'watch',
+    description: 'Watch YouTube and listen to music together, in sync — take turns picking, or let the party leader choose.',
+    invite: ['Join my Watch Party', 'Watch and listen together, in sync, on Anarchytext. Open the link to join.'],
+  },
+  'games/chess': {
+    title: 'Chess', image: 'chess',
+    description: 'The classic. Checkmate the other king — play people here or the computer.',
+    invite: ['Let’s play Chess', 'You’re invited to a game of chess on Anarchytext. Open the link to take your seat.'],
+  },
+  'games/runner': {
+    title: 'Jump Race', image: 'runner',
+    description: 'Jump and duck on the same course, side by side. Whoever runs farther wins.',
+    invite: ['Let’s race in Jump Race', 'You’re invited to a Jump Race on Anarchytext. Open the link to take your spot on the course.'],
+  },
+  'games/walls': {
+    title: 'Wall Race', image: 'walls',
+    description: 'Get your pawn across first. Walls slow the other one down.',
+    invite: ['Let’s play Wall Race', 'You’re invited to a game of Wall Race on Anarchytext. Open the link to take your seat.'],
+  },
+  'games/tictactoe': {
+    title: 'Tic-tac-toe', image: 'tictactoe',
+    description: 'Three in a row wins.',
+    invite: ['Let’s play tic-tac-toe', 'You’re invited to a game of tic-tac-toe on Anarchytext. Open the link to take your seat.'],
+  },
+};
+
+function writeGames() {
+  for (const [route, g] of Object.entries(GAME_PAGES)) {
+    const image = { src: SITE + '/assets/og/' + g.image + '.jpg', w: 1200, h: 630 };
+    write(route, page({ route, title: `${g.title} · Anarchytext`, description: g.description, image, large: true }));
+    if (g.invite) write(route + '/join', page({ route: route + '/join', title: g.invite[0], description: g.invite[1], image, large: true }));
+  }
+  // The old address of Watch Party.
+  const watch = GAME_PAGES['games/watch'];
+  write('party', page({ route: 'party', title: `${watch.title} · Anarchytext`, description: watch.description, image: { src: SITE + '/assets/og/watch.jpg', w: 1200, h: 630 }, large: true }));
+}
+
 async function main() {
   fs.rmSync(OUT, { recursive: true, force: true });
   copyDir(ROOT, OUT);
@@ -120,13 +167,11 @@ async function main() {
   fs.writeFileSync(path.join(OUT, 'index.html'), home);
   fs.writeFileSync(path.join(OUT, '404.html'), home);
   // Sections get a real page too, so their links preview (and return 200).
-  // (Only top-level sections: a games.html next to a games/ folder would clash on GitHub Pages.)
-  const sections = { threads: 'Threads', explore: 'Explore', games: 'Games', party: 'Watch Party', login: 'Log in', signup: 'Sign up' };
-  const blurbs = {
-    games: 'Watch Party, chess, Jump Race, Wall Race and tic-tac-toe — play people here or the computer.',
-    party: 'Watch YouTube and more together — take turns picking, or let the party leader choose.',
-  };
-  for (const [r, name] of Object.entries(sections)) write(r, page({ route: r, title: `${name} · Anarchytext`, description: blurbs[r] || 'Quick posts and board-style threads — cute, cozy and fully customizable.' }));
+  // (games.html next to a games/ folder is fine on GitHub Pages: /games serves
+  // games.html and /games/chess serves games/chess.html.)
+  const sections = { threads: 'Threads', explore: 'Explore', login: 'Log in', signup: 'Sign up' };
+  for (const [r, name] of Object.entries(sections)) write(r, page({ route: r, title: `${name} · Anarchytext`, description: 'Quick posts and board-style threads — cute, cozy and fully customizable.' }));
+  writeGames();
 
   if (!SUPABASE_URL || !SUPABASE_KEY || !SITE) {
     console.log('No Supabase config or site address: built the app shell only.');

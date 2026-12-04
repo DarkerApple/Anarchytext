@@ -778,6 +778,46 @@ class Room {
   }
 }
 
+// The link to send someone: a real page (games/watch/join) with its own link
+// preview, which goes on to the party and joins it.
+export const partyInvite = (id) => 'games/watch/join?id=' + encodeURIComponent(id);
+
+// A quick look at a party for a link card: its name, how many are on and
+// what's playing (cached for a minute).
+const peeks = new Map();
+export function peekParty(id) {
+  const hit = peeks.get(id);
+  if (hit && Date.now() - hit.at < 60000) return hit.p;
+  const p = loadPeek(id).catch(() => null);
+  peeks.set(id, { p, at: Date.now() });
+  return p;
+}
+async function loadPeek(id) {
+  if (!/^[\w-]{6,64}$/.test(id || '')) return null;
+  const now = serverNow();
+  if (!REMOTE) {
+    const r = await api.room(id);
+    if (!r) return null;
+    const it = nowPlaying(r);
+    return { id, name: r.party.name, hostId: r.party.hostId, endedAt: r.party.endedAt, online: r.members.filter((m) => isOnline(m, now)).length, now: it ? { title: itemTitle(it), thumb: it.thumb, kind: it.kind } : null };
+  }
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
+  const [p, members] = await Promise.all([
+    q(R.sb.from('parties').select('*').eq('id', id).maybeSingle()),
+    q(R.sb.from('party_members').select('user_id,last_seen').eq('party_id', id)),
+  ]);
+  if (!p) return null;
+  const row = p.now_item ? await q(R.sb.from('party_items').select('*').eq('id', p.now_item).maybeSingle()).catch(() => null) : null;
+  const it = row ? toItem(row) : null;
+  await ensureProfiles([p.host_id]).catch(() => {});
+  const party = toParty(p);
+  return {
+    id, name: party.name, hostId: party.hostId, endedAt: party.endedAt,
+    online: members.filter((m) => isOnline(toMember(m), now)).length,
+    now: it ? { title: itemTitle(it), thumb: it.thumb, kind: it.kind } : null,
+  };
+}
+
 export function usePartyRoom(id) {
   const [room] = useState(() => new Room(id));
   const [, force] = useReducer((x) => x + 1, 0);

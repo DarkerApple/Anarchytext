@@ -1514,4 +1514,5 @@ export default {
   "YouTube only": "仅 YouTube",
   "YouTube, other video and music sites, files and links.": "YouTube、其他视频和音乐网站、文件和链接。",
   "YouTube, Vimeo, Twitch, Dailymotion, or a direct link to a video file.": "YouTube、Vimeo、Twitch、Dailymotion，或视频文件的直链。",
+  "{a} vs {b}": "{a} 对 {b}",
 };

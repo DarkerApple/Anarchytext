@@ -1514,4 +1514,5 @@ export default {
   "YouTube only": "Только YouTube",
   "YouTube, other video and music sites, files and links.": "YouTube, другие видео- и музыкальные сайты, файлы и ссылки.",
   "YouTube, Vimeo, Twitch, Dailymotion, or a direct link to a video file.": "YouTube, Vimeo, Twitch, Dailymotion или прямая ссылка на видеофайл.",
+  "{a} vs {b}": "{a} против {b}",
 };

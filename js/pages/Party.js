@@ -13,7 +13,7 @@ import {
   useLiveParties, usePartyRoom, createParty, cleanName, NAME_LIMIT, ONLINE_MS, REMOVE_MS,
   nowPlaying, memberOf, isLeader, canAdd, canKick, upNext, myQueue, played, isOnline, serverNow,
   classify, linkInfo, searchFor, youtubeThumb, siteName, itemTitle, youtubeSearchUrl, webSearchUrl,
-  SETTINGS, DEFAULT_SETTINGS, cleanSettings, queueLimit, pickProblem, canVoteSkip, votesFor, votesNeeded,
+  SETTINGS, DEFAULT_SETTINGS, cleanSettings, queueLimit, pickProblem, canVoteSkip, votesFor, votesNeeded, partyInvite,
 } from '../party.js';
 
 const MODES = [
@@ -271,7 +271,7 @@ export function PartyRoom({ id }) {
   return html`<div class="party-room">
     <${PageHeader} title=${raw(d.party.name)} backTo=${BASE}
       sub=${html`<span class="party-sub"><span>${modeLabel(d.party.mode)}</span><span class="dot">·</span><span class="online-text"><span class="online-dot on"></span>${t('{n} online', { n: online })}</span></span>`}
-      actions=${html`<button class="icon-btn" aria-label="Share" title="Share" onClick=${() => shareLink(partyPath(d.party.id) + '?join=1', { title: d.party.name })}><${Icon} name="share" size=${20}/></button>
+      actions=${html`<button class="icon-btn" aria-label="Share" title="Share" onClick=${() => shareLink(partyInvite(d.party.id), { title: d.party.name })}><${Icon} name="share" size=${20}/></button>
         ${mine || canKick(d) ? html`<button class="icon-btn" aria-label="More" title="More" onClick=${(e) => roomMenu(e.currentTarget, room)}><${Icon} name="more" size=${20}/></button>` : null}`}/>
     <div class="party-body">
       <div class="party-main">
@@ -298,7 +298,7 @@ function roomMenu(anchor, room) {
   if (leader) {
     items.push({ label: 'Party settings', icon: 'settings', onClick: () => openModal(SettingsDialog, { room }, { label: 'Party settings' }) });
   }
-  items.push({ label: 'Copy invite link', icon: 'link', onClick: () => copyText(siteUrl(partyPath(d.party.id) + '?join=1')).then(() => toast('Invite link copied', { icon: 'link' })).catch(errorToast) });
+  items.push({ label: 'Copy invite link', icon: 'link', onClick: () => copyText(siteUrl(partyInvite(d.party.id))).then(() => toast('Invite link copied', { icon: 'link' })).catch(errorToast) });
   if (leader || canKick(d)) {
     items.push({
       label: 'End party', icon: 'x', danger: true,
