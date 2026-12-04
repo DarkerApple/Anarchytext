@@ -1532,4 +1532,5 @@ export default {
   "Write a message": "输入消息",
   "Write a message…": "输入消息…",
   "You’re sending messages too fast. Wait a moment.": "你发消息太快了，请稍等一下。",
+  "Only the person who picked this can move the playhead": "只有选这首的人才能调整播放进度",
 };

@@ -1496,4 +1496,5 @@ export default {
   "Write a message": "Escreva uma mensagem",
   "Write a message…": "Escreva uma mensagem…",
   "You’re sending messages too fast. Wait a moment.": "Você está enviando mensagens rápido demais. Espere um pouco.",
+  "Only the person who picked this can move the playhead": "Só quem escolheu isto pode mudar a posição",
 };

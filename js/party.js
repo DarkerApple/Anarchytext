@@ -52,7 +52,7 @@ export function cleanSettings(v) {
 }
 // SoundCloud and Spotify links are music.
 export const musicSite = (url) => /^https?:\/\/(www\.|m\.)?(soundcloud\.com|open\.spotify\.com)\//i.test(url || '');
-const HEAD_START_MS = 2000;
+const HEAD_START_MS = 800; // a moment for every player to load before a pick starts
 const KEEP_PLAYED = 20;
 
 // ----------------------------------------------------------------- clock ---
@@ -189,6 +189,13 @@ export function canControl(room) {
   const it = nowPlaying(room);
   if (!memberOf(room)) return false;
   return isLeader(room) || (room.party.settings.control !== 'leader' && !!it && it.addedBy === state.uid);
+}
+// Moving the playhead is up to whoever picked what's playing (or the leader,
+// if they've left the party).
+export function canSeek(room) {
+  const it = nowPlaying(room);
+  if (!it || !memberOf(room)) return false;
+  return it.addedBy === state.uid || (isLeader(room) && !memberOf(room, it.addedBy));
 }
 export const queueLimit = (room) => (room.party.mode === 'turns' ? room.party.settings.per_person : QUEUE_LIMIT);
 
@@ -527,7 +534,9 @@ const demoApi = {
     const p = D.member(id);
     if (!p.nowItem) return;
     const it = p.items.find((i) => i.id === p.nowItem);
-    if (p.hostId !== state.uid && (it?.addedBy !== state.uid || cleanSettings(p.settings).control === 'leader')) fail('Only the party leader or whoever picked this can control it');
+    if (action === 'seek') {
+      if (it?.addedBy !== state.uid && !(p.hostId === state.uid && !p.members.some((m) => m.userId === it?.addedBy))) fail('Only the person who picked this can move the playhead');
+    } else if (p.hostId !== state.uid && (it?.addedBy !== state.uid || cleanSettings(p.settings).control === 'leader')) fail('Only the party leader or whoever picked this can control it');
     const now = Date.now();
     let at = pos ?? (p.pausedAt != null ? p.pausedAt : (now - p.startedAt) / 1000);
     at = Math.max(0, Math.min(86400, at));

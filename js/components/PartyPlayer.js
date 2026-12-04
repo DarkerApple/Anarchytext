@@ -5,7 +5,7 @@
 import { html, raw, t, useState, useEffect, useRef } from '../lib.js';
 import { Icon } from '../icons.js';
 import { cx } from './common.js';
-import { playhead, nowPlaying, canControl, youtubeId, embedSrc, siteName, itemTitle } from '../party.js';
+import { playhead, nowPlaying, canControl, canSeek, youtubeId, embedSrc, siteName, itemTitle } from '../party.js';
 import { toast, errorToast } from '../ui.js';
 
 export function fmtTime(sec) {
@@ -42,13 +42,16 @@ function loadYouTube() {
 
 const SYNCED = new Set(['youtube', 'video', 'audio']);
 
-// Keeps a player at the party's playhead: seeks when it drifts more than a
-// couple of seconds, and plays / pauses along with the leader.
+// Keeps a player at the party's playhead. When someone plays, pauses or
+// moves the playhead (or a pick's start time comes), it follows straight
+// away; otherwise it checks twice a second and only corrects real drift, not
+// too often, since every seek makes the player buffer. Returns a function
+// that runs a check now (players call it when their state changes).
 function useSync(drv, live, onAutoMute) {
   const tickRef = useRef(null);
   useEffect(() => {
     const st = { lastSeek: 0, stuck: 0, item: null };
-    const tick = () => {
+    const tick = (force = false) => {
       const d = drv.current;
       const { party, item, audio, failed } = live.current;
       if (!d || !item || failed || !SYNCED.has(item.kind) || !d.ready()) return;
@@ -57,38 +60,50 @@ function useSync(drv, live, onAutoMute) {
       const dur = d.duration();
       const target = dur > 0 ? Math.min(pos, Math.max(0, dur - 0.25)) : pos;
       const s = d.state();
-      if (s === 'ended') return;
+      if (s === 'ended' && !force) return;
       const now = performance.now();
       const drift = Math.abs(d.time() - target);
+      const seek = force ? drift > 0.4
+        : playing ? drift > 1.5 && s !== 'buffering' && now - st.lastSeek > 2500
+          : drift > 0.75 && now - st.lastSeek > 1000;
+      if (seek) { d.seek(target); st.lastSeek = now; }
       if (playing) {
-        if (drift > 2.5 && s !== 'buffering' && now - st.lastSeek > 3000) { d.seek(target); st.lastSeek = now; }
         if (s === 'playing' || s === 'buffering') st.stuck = 0;
         else {
           d.play();
           // Browsers won't start sound without a tap first: start muted instead.
-          if (++st.stuck >= 3 && !audio.muted && !d.muted()) { d.mute(); d.play(); onAutoMute(); }
+          if (++st.stuck >= 6 && !audio.muted && !d.muted()) { d.mute(); d.play(); onAutoMute(); }
         }
       } else {
         st.stuck = 0;
         if (s === 'playing' || s === 'buffering') d.pause();
-        if (drift > 0.75 && now - st.lastSeek > 1000) { d.seek(target); st.lastSeek = now; }
       }
     };
     tickRef.current = tick;
-    const timer = setInterval(tick, 1000);
+    const timer = setInterval(() => tick(), 500);
     return () => clearInterval(timer);
   }, []);
   const p = live.current.party;
-  useEffect(() => { tickRef.current && tickRef.current(); }, [p.nowItem, p.startedAt, p.pausedAt]);
+  useEffect(() => {
+    const tick = tickRef.current;
+    if (!tick) return undefined;
+    tick(true);
+    // Start right on time, not at the next check.
+    const { startsIn } = playhead(p);
+    if (!(startsIn > 0)) return undefined;
+    const timer = setTimeout(() => tick(true), startsIn * 1000 + 20);
+    return () => clearTimeout(timer);
+  }, [p.nowItem, p.startedAt, p.pausedAt]);
+  return (force) => tickRef.current && tickRef.current(force);
 }
 
-function YouTubeView({ item, drv, live, onEnded, onDuration, onFail }) {
+function YouTubeView({ item, drv, live, onEnded, onDuration, onFail, onState }) {
   const host = useRef(null);
   const player = useRef(null);
   const ready = useRef(false);
   const shown = useRef(item.id);
   const cb = useRef({});
-  cb.current = { item, onEnded, onDuration, onFail };
+  cb.current = { item, onEnded, onDuration, onFail, onState };
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
@@ -109,6 +124,7 @@ function YouTubeView({ item, drv, live, onEnded, onDuration, onFail }) {
             ready.current = true;
             if (audio.muted) p.mute(); else p.unMute();
             p.setVolume(audio.volume);
+            cb.current.onState(true);
           },
           onStateChange: (e) => {
             const p = player.current;
@@ -118,6 +134,8 @@ function YouTubeView({ item, drv, live, onEnded, onDuration, onFail }) {
               const dur = p.getDuration();
               if (!live_ && dur > 0) cb.current.onDuration(shown.current, dur);
             }
+            // e.g. it started playing during the head start: pause it now, not at the next check.
+            if (e.data !== 0) cb.current.onState(false);
           },
           onError: (e) => cb.current.onFail(shown.current, e.data),
         },
@@ -157,7 +175,7 @@ function YouTubeView({ item, drv, live, onEnded, onDuration, onFail }) {
   return html`<div class="party-yt" ref=${host}></div>`;
 }
 
-function MediaView({ item, drv, live, onEnded, onDuration, onFail, onAutoMute }) {
+function MediaView({ item, drv, live, onEnded, onDuration, onFail, onAutoMute, onState }) {
   const ref = useRef(null);
   const audioOnly = item.kind === 'audio';
   useEffect(() => {
@@ -186,7 +204,9 @@ function MediaView({ item, drv, live, onEnded, onDuration, onFail, onAutoMute })
   const props = {
     ref, src: item.url, playsinline: true, preload: 'auto', class: audioOnly ? 'party-audio-el' : 'party-video',
     onEnded: () => onEnded(item.id),
-    onLoadedMetadata: (e) => { const d = e.currentTarget.duration; if (isFinite(d) && d > 0) onDuration(item.id, d); },
+    onLoadedMetadata: (e) => { const d = e.currentTarget.duration; if (isFinite(d) && d > 0) onDuration(item.id, d); onState(true); },
+    onCanPlay: () => onState(false),
+    onPlaying: () => onState(false),
     onError: () => onFail(item.id, 'media'),
   };
   if (!audioOnly) return html`<video ...${props}></video>`;
@@ -235,6 +255,7 @@ export function PartyStage({ room }) {
   const party = data.party;
   const item = nowPlaying(data);
   const control = canControl(data);
+  const seekable = canSeek(data);
   const drv = useRef(null);
   const stageEl = useRef(null);
   const [audio, setAudioState] = useState(loadAudio);
@@ -245,8 +266,10 @@ export function PartyStage({ room }) {
   const endedFor = useRef(null);
   const live = useRef({});
   live.current = { party, item, audio, failed: !!(fail && item && fail.id === item.id) };
-  useSync(drv, live, () => setAutoMuted(true));
+  const sync = useSync(drv, live, () => setAutoMuted(true));
   useTicker(500, !!item);
+  // Get the YouTube player ready before the first pick, so it starts sooner.
+  useEffect(() => { loadYouTube().catch(() => {}); }, []);
 
   // Sound settings follow you from one thing to the next.
   useEffect(() => {
@@ -318,8 +341,8 @@ export function PartyStage({ room }) {
   const muted = audio.muted || autoMuted;
 
   let view;
-  if (item.kind === 'youtube') view = html`<${YouTubeView} key="yt" item=${item} drv=${drv} live=${live} onEnded=${onEnded} onDuration=${onDuration} onFail=${onFail}/>`;
-  else if (item.kind === 'video' || item.kind === 'audio') view = html`<${MediaView} key=${item.id} item=${item} drv=${drv} live=${live} onEnded=${onEnded} onDuration=${onDuration} onFail=${onFail} onAutoMute=${() => setAutoMuted(true)}/>`;
+  if (item.kind === 'youtube') view = html`<${YouTubeView} key="yt" item=${item} drv=${drv} live=${live} onEnded=${onEnded} onDuration=${onDuration} onFail=${onFail} onState=${sync}/>`;
+  else if (item.kind === 'video' || item.kind === 'audio') view = html`<${MediaView} key=${item.id} item=${item} drv=${drv} live=${live} onEnded=${onEnded} onDuration=${onDuration} onFail=${onFail} onAutoMute=${() => setAutoMuted(true)} onState=${sync}/>`;
   else if (item.kind === 'embed') view = html`<${EmbedView} key=${item.id} item=${item}/>`;
   else view = html`<${LinkView} key=${item.id} item=${item}/>`;
 
@@ -341,7 +364,7 @@ export function PartyStage({ room }) {
         <${Icon} name=${head.playing || head.startsIn ? 'pause' : 'play'} size=${20} filled/></button>` : null}
       ${synced ? html`<span class="party-time">${fmtTime(pos)}${dur ? ' / ' + fmtTime(dur) : ''}</span>
         <input class="party-seek" type="range" min="0" max=${Math.max(1, Math.round(dur || pos + 1))} step="1" value=${Math.round(pos)}
-          disabled=${!control || !dur} aria-label="Playback position"
+          disabled=${!seekable || !dur} aria-label="Playback position" title=${seekable ? undefined : t('Only the person who picked this can move the playhead')}
           style=${{ '--pct': dur ? Math.min(100, (pos / dur) * 100) + '%' : '0%' }}
           onInput=${(e) => setDrag(Number(e.currentTarget.value))}
           onChange=${(e) => { const v = Number(e.currentTarget.value); run(room.control('seek', v).finally(() => setDrag(null))); }}/>`

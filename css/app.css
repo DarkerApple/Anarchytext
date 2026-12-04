@@ -1708,3 +1708,14 @@ textarea.chat-input { flex: 1; min-width: 0; resize: none; min-height: 40px; max
 .chat-dialog-titles > span { display: flex; align-items: center; gap: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .modal.as-full:has(.chat-dialog) { padding-bottom: 0; }
 .modal.as-full .chat-compose { padding-bottom: calc(10px + var(--safe-b)); }
+
+/* ------------------------------------------------------ keep it in the box */
+/* Cards that stack their contents in a grid: a long name, title or link
+   inside wraps or gets cut off instead of making the card wider. */
+.lang-list, .suspended-banner div, .mod-dialog, .role-list, .team-add,
+.party-start, .party-intro, .party-how, .party-add-body, .party-fallback, .party-dialog, .party-settings, .party-toggles,
+.games-new, .games-how, .game-result, .game-wait, .walls-wrap, .race { grid-template-columns: minmax(0, 1fr); }
+/* Rows of buttons in cards and dialogs go onto two lines when they must. */
+.card .row-gap, .modal .row-gap { flex-wrap: wrap; }
+.party-search { min-width: 0; }
+.chat-meta time { white-space: nowrap; flex-shrink: 0; }

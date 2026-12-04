@@ -1532,4 +1532,5 @@ export default {
   "Write a message": "메시지 쓰기",
   "Write a message…": "메시지 쓰기…",
   "You’re sending messages too fast. Wait a moment.": "메시지를 너무 빨리 보내고 있어요. 잠시 후에 다시 보내 주세요.",
+  "Only the person who picked this can move the playhead": "이 곡을 고른 사람만 재생 위치를 옮길 수 있어요",
 };

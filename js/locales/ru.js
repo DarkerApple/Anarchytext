@@ -1532,4 +1532,5 @@ export default {
   "Write a message": "Напишите сообщение",
   "Write a message…": "Напишите сообщение…",
   "You’re sending messages too fast. Wait a moment.": "Вы отправляете сообщения слишком часто. Подождите немного.",
+  "Only the person who picked this can move the playhead": "Перематывать может только тот, кто это выбрал",
 };

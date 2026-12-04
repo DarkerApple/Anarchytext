@@ -1496,4 +1496,5 @@ export default {
   "Write a message": "Tulis pesan",
   "Write a message…": "Tulis pesan…",
   "You’re sending messages too fast. Wait a moment.": "Kamu mengirim pesan terlalu cepat. Tunggu sebentar.",
+  "Only the person who picked this can move the playhead": "Hanya orang yang memilih ini yang bisa memindahkan posisi putar",
 };

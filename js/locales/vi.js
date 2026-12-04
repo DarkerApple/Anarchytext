@@ -1523,4 +1523,5 @@ export default {
   "Write a message": "Viết tin nhắn",
   "Write a message…": "Viết tin nhắn…",
   "You’re sending messages too fast. Wait a moment.": "Bạn gửi tin nhắn quá nhanh. Hãy đợi một chút.",
+  "Only the person who picked this can move the playhead": "Chỉ người đã chọn mục này mới tua được",
 };

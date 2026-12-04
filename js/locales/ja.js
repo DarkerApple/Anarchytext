@@ -1532,4 +1532,5 @@ export default {
   "Write a message": "メッセージを入力",
   "Write a message…": "メッセージを入力…",
   "You’re sending messages too fast. Wait a moment.": "メッセージの送信が速すぎます。少し待ってください。",
+  "Only the person who picked this can move the playhead": "再生位置を動かせるのは、これを選んだ人だけです",
 };
