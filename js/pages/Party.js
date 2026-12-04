@@ -15,6 +15,8 @@ import {
   classify, linkInfo, searchFor, youtubeThumb, siteName, itemTitle, youtubeSearchUrl, webSearchUrl,
   SETTINGS, DEFAULT_SETTINGS, cleanSettings, queueLimit, pickProblem, canVoteSkip, votesFor, votesNeeded, partyInvite,
 } from '../party.js';
+import { useChat } from '../chat.js';
+import { ChatButton, ChatPanel, useSideChat } from '../components/Chat.js';
 
 const MODES = [
   { value: 'turns', label: 'Take turns', icon: 'users' },
@@ -240,6 +242,9 @@ export function PartyRoom({ id }) {
   const room = usePartyRoom(id);
   const route = useRoute();
   const d = room.data;
+  // Everyone in the party can chat.
+  const chat = useChat('party', id, !!(d && !d.party.endedAt && memberOf(d) && me()));
+  const side = useSideChat();
   useEffect(() => { document.title = (d?.party?.name || t('Watch Party')) + ' · Anarchytext'; }, [d?.party?.name]);
   // An invite link (…?join=1) joins straight away once you're logged in.
   const wantsJoin = !!route.query.join;
@@ -268,10 +273,14 @@ export function PartyRoom({ id }) {
   const mine = memberOf(d);
   const now = serverNow();
   const online = d.members.filter((m) => isOnline(m, now)).length;
+  const chatNote = t('Only people in the party can see this chat.');
+  const canRemove = (m) => m.userId === state.uid || isLeader(room.data);
+  const chatSub = { room, text: () => { const it = room.data && nowPlaying(room.data); return it ? html`<${Icon} name="play" size=${11} filled/> ${raw(itemTitle(it))}` : null; } };
   return html`<div class="party-room">
     <${PageHeader} title=${raw(d.party.name)} backTo=${BASE}
       sub=${html`<span class="party-sub"><span>${modeLabel(d.party.mode)}</span><span class="dot">·</span><span class="online-text"><span class="online-dot on"></span>${t('{n} online', { n: online })}</span></span>`}
-      actions=${html`<button class="icon-btn" aria-label="Share" title="Share" onClick=${() => shareLink(partyInvite(d.party.id), { title: d.party.name })}><${Icon} name="share" size=${20}/></button>
+      actions=${html`${chat && !side ? html`<${ChatButton} chat=${chat} title=${raw(d.party.name)} note=${chatNote} canRemove=${canRemove} sub=${chatSub}/>` : null}
+        <button class="icon-btn" aria-label="Share" title="Share" onClick=${() => shareLink(partyInvite(d.party.id), { title: d.party.name })}><${Icon} name="share" size=${20}/></button>
         ${mine || canKick(d) ? html`<button class="icon-btn" aria-label="More" title="More" onClick=${(e) => roomMenu(e.currentTarget, room)}><${Icon} name="more" size=${20}/></button>` : null}`}/>
     <div class="party-body">
       <div class="party-main">
@@ -280,7 +289,8 @@ export function PartyRoom({ id }) {
         ${mine ? (canAdd(d) ? html`<${AddPanel} room=${room}/>`
           : html`<section class="card pad party-leader-only"><${Icon} name="crown" size=${18}/><span>Only the party leader picks what plays in this party.</span></section>`) : null}
       </div>
-      <div class="party-side">
+      <div class=${cx('party-side', chat && side && 'has-chat')}>
+        ${chat && side ? html`<${ChatPanel} chat=${chat} note=${chatNote} canRemove=${canRemove}/>` : null}
         <${UpNext} room=${room}/>
         ${mine && d.party.mode === 'turns' ? html`<${MyPicks} room=${room}/>` : null}
         <${People} room=${room}/>

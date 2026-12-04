@@ -233,6 +233,7 @@ export function RaceTrack({ seed, startedAt, ghost, active, onCrash, onPos, mySc
     const jump = () => { if (S.me.alive) Runner.press(S.me); };
     const duck = (on) => { S.me.duckHeld = on && S.me.alive; };
     const keys = (e) => {
+      if (e.target.closest?.('input, textarea, select, [contenteditable="true"]')) return; // typing in the chat
       if (e.repeat && e.type === 'keydown' && !/Arrow(Down)|KeyS/.test(e.code)) return;
       if (['Space', 'ArrowUp', 'KeyW'].includes(e.code)) { e.preventDefault(); if (e.type === 'keydown') jump(); }
       else if (['ArrowDown', 'KeyS'].includes(e.code)) { e.preventDefault(); duck(e.type === 'keydown'); }

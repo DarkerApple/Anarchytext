@@ -69,7 +69,7 @@ function matchRoute(parts) {
       if (!isGame(b) || d) return null;
       if (!c) return { page: html`<${GameLobby} game=${b}/>` };
       if (c === 'practice') return { page: html`<${PracticePage} game=${b}/>` };
-      return { page: html`<${GameRoomPage} key=${c} game=${b} id=${c}/>` };
+      return { page: html`<${GameRoomPage} key=${c} game=${b} id=${c}/>`, wide: true }; // room for the chat beside the game
     case 'party': return { page: html`<${Redirect} to=${'games/watch' + (b && !c ? '/' + b : '')}/>` };
     case 'login': return { auth: true, page: html`<${AuthPage} mode="login"/>` };
     case 'signup': return { auth: true, page: html`<${AuthPage} mode="signup"/>` };

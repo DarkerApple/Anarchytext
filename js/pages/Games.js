@@ -11,6 +11,8 @@ import { openMenu, confirmDialog, toast, errorToast, shareLink } from '../ui.js'
 import { copyText, siteUrl } from '../utils.js';
 import { useTitle } from './util.js';
 import { useLiveParties } from '../party.js';
+import { useChat } from '../chat.js';
+import { ChatButton, ChatPanel, useSideChat } from '../components/Chat.js';
 import {
   GAMES, ORDER, isGame, suggested, useOverview, useLobby, useGameRoom, createGame, startPractice, playerAt, isOnline,
   seatName, resultFor, serverNow, CLAIM_MS, PRACTICE_ME, inviteLink,
@@ -283,6 +285,19 @@ function headline(room, practice) {
   return w ? t('{name} won', { name: w.label }) : t('Game over');
 }
 
+// One line on how the game is going, from where you sit.
+function roomStatus(room, game, practice) {
+  const d = room.data;
+  const seat = room.seat;
+  const now = serverNow();
+  if (d.status === 'waiting') return seat != null ? t('Waiting for someone to join') : t('Waiting for a second player');
+  if (d.status === 'done') return headline(room, practice);
+  if (game === 'runner') return now < d.startedAt ? t('Get ready…') : seat != null && d.scores[seat] != null ? t('Waiting for the other runner') : t('Run!');
+  if (room.myTurn) return t('Your turn');
+  if (seat != null) return t('Their turn');
+  return t('In play');
+}
+
 function RoomView({ room, game, practice }) {
   const d = room.data;
   const seat = room.seat;
@@ -318,13 +333,12 @@ function RoomView({ room, game, practice }) {
     openMenu(e.currentTarget, items);
   };
 
-  let status;
-  if (d.status === 'waiting') status = seat != null ? t('Waiting for someone to join') : t('Waiting for a second player');
-  else if (d.status === 'done') status = headline(room, practice);
-  else if (game === 'runner') status = now < d.startedAt ? t('Get ready…') : seat != null && d.scores[seat] != null ? t('Waiting for the other runner') : t('Run!');
-  else if (room.myTurn) status = t('Your turn');
-  else if (seat != null) status = t('Their turn');
-  else status = t('In play');
+  const status = roomStatus(room, game, practice);
+  // The two players can chat once they're both in.
+  const chat = useChat('game', d.id, !practice && seat != null && d.status !== 'waiting' && !!me());
+  const side = useSideChat();
+  const chatNote = t('Only the two players can see this chat.');
+  const mineOnly = (m) => m.userId === state.uid;
 
   const top = seat === 1 ? 0 : 1;
   const bottom = 1 - top;
@@ -332,9 +346,12 @@ function RoomView({ room, game, practice }) {
   return html`<div class="game-room">
     <${PageHeader} title=${practice ? t('{game} · practice', { game: name(game) }) : name(game)} backTo=${'games/' + game}
       sub=${html`<span class=${cx('game-status-sub', room.myTurn && 'games-yours')}>${status}</span>`}
-      actions=${html`${!practice ? html`<button class="icon-btn" aria-label="Share" title="Share" onClick=${() => shareLink(invite, { title: name(game) })}><${Icon} name="share" size=${20}/></button>` : null}
+      actions=${html`${chat && !side ? html`<${ChatButton} chat=${chat} title=${name(game)} note=${chatNote} canRemove=${mineOnly}
+          sub=${{ room, text: () => roomStatus(room, game, practice), hot: () => room.myTurn }}/>` : null}
+        ${!practice ? html`<button class="icon-btn" aria-label="Share" title="Share" onClick=${() => shareLink(invite, { title: name(game) })}><${Icon} name="share" size=${20}/></button>` : null}
         ${(seat != null && d.status !== 'done') || !practice ? html`<button class="icon-btn" aria-label="More" title="More" onClick=${menu}><${Icon} name="more" size=${20}/></button>` : null}`}/>
-    <div class="game-body">
+    <div class=${cx('game-body', chat && side && 'has-chat')}>
+      <div class="game-main">
       ${d.status === 'waiting' ? html`<${WaitingCard} room=${room} game=${game} invite=${invite} busy=${busy} run=${run} cancel=${cancel} route=${route}/>` : null}
 
       ${d.status === 'done' ? html`<section class=${cx('card pad game-result', resultFor(d, seat))}>
@@ -368,6 +385,8 @@ function RoomView({ room, game, practice }) {
 
       ${game === 'chess' && d.moves.length ? html`<section class="card pad"><h2 class="card-title">Moves</h2><${ChessMoves} moves=${d.moves}/></section>` : null}
       ${seat == null && d.status === 'playing' && !practice ? html`<p class="muted small-text center">You’re watching this game.</p>` : null}
+      </div>
+      ${chat && side ? html`<aside class="game-side"><${ChatPanel} chat=${chat} note=${chatNote} canRemove=${mineOnly}/></aside>` : null}
     </div>
   </div>`;
 }

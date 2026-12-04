@@ -100,6 +100,8 @@ const P = {
   walls: html`<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 10h9"/><path d="M12 14h9"/><circle cx="16.5" cy="7" r="1.5"/><circle cx="7.5" cy="17" r="1.5"/>`,
   runner: html`<rect width="7" height="7" x="4" y="4" rx="1.5"/><rect width="5" height="6" x="14.5" y="14" rx="1"/><path d="M2 20.5h20"/><path d="M7.5 13.5v2"/>`,
   equal: html`<path d="M5 9h14"/><path d="M5 15h14"/>`,
+  chat: html`<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>`,
+  send: html`<path d="M3.71 3.05a.5.5 0 0 0-.68.63l2.84 7.62a2 2 0 0 1 0 1.4l-2.84 7.62a.5.5 0 0 0 .68.63l18-8.5a.5.5 0 0 0 0-.9z"/><path d="M6 12h16"/>`,
 };
 
 export function Icon({ name, size = 20, stroke = 2, class: cls = '', filled = false, title }) {
