@@ -212,7 +212,8 @@ function MediaView({ item, drv, live, onEnded, onDuration, onFail, onAutoMute, o
     onPlaying: () => onState(false),
     onError: () => onFail(item.id, 'media'),
   };
-  if (!audioOnly) return html`<video ...${props}></video>`;
+  // Where the browser does it: float the video when you leave the page.
+  if (!audioOnly) return html`<video ...${props} autopictureinpicture></video>`;
   return html`<div class="party-audio">
     ${item.thumb ? html`<img class="party-audio-art" src=${item.thumb} alt="" onError=${(e) => { e.currentTarget.hidden = true; }}/>` : html`<span class="party-audio-icon"><${Icon} name="music" size=${44}/></span>`}
     <audio ...${props}></audio>
@@ -287,6 +288,15 @@ export function PartyStage({ room, mini = false, pip = false, onExpand, onClose,
 
   useEffect(() => { setFail(null); setDrag(null); endedFor.current = null; }, [item?.id]);
 
+  // What's playing, for the lock screen and the phone's media controls
+  // (music and video files; YouTube's player shows its own).
+  useEffect(() => {
+    if (pip || !item || !('mediaSession' in navigator) || typeof MediaMetadata === 'undefined') return;
+    try {
+      navigator.mediaSession.metadata = new MediaMetadata({ title: itemTitle(item), artist: party.name, album: 'Anarchytext', artwork: item.thumb ? [{ src: item.thumb }] : [] });
+    } catch { /* not supported */ }
+  }, [item?.id, party.name]);
+
   // A video that can't play here: whoever runs playback moves on after a moment.
   useEffect(() => {
     if (!fail || !item || fail.id !== item.id || !control) return undefined;
@@ -330,12 +340,16 @@ export function PartyStage({ room, mini = false, pip = false, onExpand, onClose,
     else if (video && video.webkitEnterFullscreen) video.webkitEnterFullscreen();
   };
   const canFull = !pip && !!(document.fullscreenEnabled || document.webkitFullscreenEnabled);
-  // Pop out: the whole player where the browser allows it (Chrome, Edge);
-  // elsewhere, a plain video can still use the browser's own picture-in-picture.
-  const videoPip = !onPopOut && !pip && item?.kind === 'video' && !!document.pictureInPictureEnabled;
+  // Pop out: the whole player where the browser allows it (Chrome, Edge on
+  // computers). Elsewhere, phones included, a plain video file can still use
+  // the browser's own picture-in-picture; YouTube's player can't.
+  const webkitPip = typeof HTMLVideoElement !== 'undefined' && 'webkitSetPresentationMode' in HTMLVideoElement.prototype;
+  const videoPip = !onPopOut && !pip && item?.kind === 'video' && (!!document.pictureInPictureEnabled || webkitPip);
   const popOut = onPopOut || (videoPip ? () => {
     const v = stageEl.current && stageEl.current.querySelector('video');
-    if (v) v.requestPictureInPicture().catch(errorToast);
+    if (!v) return;
+    if (document.pictureInPictureEnabled && v.requestPictureInPicture) v.requestPictureInPicture().catch(errorToast);
+    else if (v.webkitSupportsPresentationMode && v.webkitSupportsPresentationMode('picture-in-picture')) v.webkitSetPresentationMode('picture-in-picture'); // older iPhones
   } : null);
   const popBtn = (cls, size) => (popOut && item && item.kind !== 'link' ? html`<button type="button" class=${cls} aria-label="Pop out" title=${t('Pop out: keep it on top of other tabs and apps')} onClick=${popOut}><${Icon} name="pip" size=${size}/></button>` : null);
 
