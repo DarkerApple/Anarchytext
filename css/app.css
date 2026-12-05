@@ -1019,7 +1019,14 @@ a.notif.unread:hover { background: var(--accent-soft); }
 .ob-row-main .muted { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ob-foot { display: flex; justify-content: space-between; margin-top: 10px; }
 
-.forgot-link { align-self: flex-end; margin: -8px 0 10px; }
+.auth-links { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 14px; margin: -8px 0 10px; }
+.auth-links .forgot-link { margin: 0; }
+.auth-links > :only-child { margin-left: auto; }
+.auth-notice { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; margin: 0 0 12px; border: 1px solid var(--border-strong); border-radius: var(--r); background: var(--sunken); }
+.auth-notice > .icon { flex: none; margin-top: 2px; color: var(--accent); }
+.auth-notice-text { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; font-size: .92rem; }
+.auth-notice-text > span { color: var(--text-2); }
+.auth-notice-text .btn { margin-top: 6px; }
 .auth-form > .mascot { align-self: center; margin-bottom: 8px; }
 .highlight-card { border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-softer); }
 

@@ -180,16 +180,25 @@ export async function refreshRemote() {
 async function initRemote() {
   await R.connect();
   const qs = new URLSearchParams(location.search);
-  const fromLink = qs.has('code') || qs.has('error') || qs.has('error_description');
+  const hs = new URLSearchParams(location.hash.slice(1)); // some links answer in the #part
+  const arg = (k) => qs.get(k) || hs.get(k);
+  const fromLink = qs.has('code') || !!arg('error') || !!arg('error_description') || !!arg('error_code') || hs.has('access_token');
+  if (hs.has('access_token') && hs.has('refresh_token')) await R.adoptSession(hs.get('access_token'), hs.get('refresh_token')).catch(() => {});
   const user = await R.currentUser(); // also finishes email-link sign-ins (?code=…)
   if (fromLink) {
-    const desc = qs.get('error_description');
+    const desc = (arg('error_description') || '').replace(/\+/g, ' ');
+    const expired = arg('error_code') === 'otp_expired' || /expired|invalid|not found/i.test(desc);
     // Drop the one-time sign-in code from the address, keep the page.
     history.replaceState(history.state, '', location.pathname);
-    setTimeout(() => {
-      if (desc) emitError(desc.replace(/\+/g, ' '));
-      else if (!user) emitError('Your email is confirmed. Log in to continue.');
-    }, 600);
+    if (expired && !user) {
+      // The link ran out (or was already used): the log-in page offers a new one.
+      import('./router.js').then((r) => r.navigate('login?expired=1', { replace: true }));
+    } else {
+      setTimeout(() => {
+        if (desc) emitError(desc);
+        else if (!user) emitError('Your email is confirmed. Log in to continue.');
+      }, 600);
+    }
   }
   state.email = user?.email || null;
   await loadRemote(user?.id || null);
@@ -597,6 +606,14 @@ export async function signup({ name, handle, password, avatar, email }) {
   commit();
   persist.flush();
   return state.db.users[id];
+}
+
+// Signed up but not confirmed yet: send the confirmation link again.
+export async function resendConfirmation(email) {
+  const e = (email || '').trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) throw new ActionError('Enter a valid email address');
+  if (!REMOTE) return;
+  await R.resendConfirmation(e);
 }
 
 export async function login(handle, password) {

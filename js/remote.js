@@ -42,7 +42,9 @@ const FRIENDLY = [
   [/duplicate key.*slug/i, 'That address is taken'],
   [/categories_board_name_key/i, 'That category already exists'],
   [/Invalid login credentials/i, 'Wrong email or password'],
-  [/Email not confirmed/i, 'Confirm your email first — check your inbox'],
+  [/Email not confirmed/i, 'Your email isn’t confirmed yet'],
+  [/only request this after|security purposes/i, 'Wait a minute before asking for another email'],
+  [/email rate limit|over_email_send_rate_limit/i, 'Too many emails were sent just now. Try again a bit later.'],
   [/User already registered/i, 'An account with that email already exists'],
   [/Password should be at least/i, 'Password needs 6+ characters'],
   [/rate limit|too many requests/i, 'Too many tries — wait a minute and try again'],
@@ -414,6 +416,25 @@ export async function signUp({ email, password, name, handle, avatar }) {
 
 export async function signIn(email, password) {
   const { data, error } = await sb.auth.signInWithPassword({ email, password });
+  if (error) {
+    const err = new RemoteError(friendly(error));
+    // Signed up but never confirmed (or the link ran out): the page offers a new link.
+    if (error.code === 'email_not_confirmed' || /Email not confirmed/i.test(error.message || '')) err.unconfirmed = true;
+    throw err;
+  }
+  return data.user;
+}
+
+// A new confirmation link for someone who signed up but hasn't confirmed
+// (the first one expired, got lost, or was already used).
+export async function resendConfirmation(email) {
+  const { error } = await sb.auth.resend({ type: 'signup', email, options: { emailRedirectTo: siteUrl() } });
+  if (error) throw new RemoteError(friendly(error));
+}
+
+// Some email links come back with the session in the address (#access_token=…).
+export async function adoptSession(access_token, refresh_token) {
+  const { data, error } = await sb.auth.setSession({ access_token, refresh_token });
   if (error) throw new RemoteError(friendly(error));
   return data.user;
 }

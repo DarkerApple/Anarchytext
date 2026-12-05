@@ -6,7 +6,7 @@ import { Creature, randomAvatar } from '../avatar.js';
 import { useRoute, navigate } from '../router.js';
 import {
   state, me, signup, login, validateHandle, deviceAccounts, sessionAccounts, switchAccount, suggestedUsers, subscriberCount,
-  toggleSubscribe, saveAppearance, REMOTE, sendPasswordReset,
+  toggleSubscribe, saveAppearance, REMOTE, sendPasswordReset, resendConfirmation,
 } from '../store.js';
 import { THEMES, applyAppearance, loadDeviceAppearance } from '../themes.js';
 import { openModal, closeLayer, toast, errorToast } from '../ui.js';
@@ -50,20 +50,32 @@ export function AuthPage({ mode }) {
     </div>
     <div class="auth-panel">
       <a class="auth-brand" href="./" aria-label="Anarchytext"><${Wordmark} size=${40}/></a>
-      ${mode === 'signup' ? html`<${SignupForm} adding=${adding} next=${next}/>` : html`<${LoginForm} adding=${adding} next=${next}/>`}
+      ${mode === 'signup' ? html`<${SignupForm} adding=${adding} next=${next}/>` : html`<${LoginForm} adding=${adding} next=${next} expired=${!!route.query.expired}/>`}
       <a class="link small-text auth-skip" href="./">${u ? 'Back to Anarchytext' : 'Browse as a guest'} →</a>
       <div class="auth-lang"><${LanguageSelect}/></div>
     </div>
   </div>`;
 }
 
-function LoginForm({ adding, next }) {
+function LoginForm({ adding, next, expired }) {
   const [handle, setHandle] = useState('');
   const [password, setPassword] = useState('');
   const [show, setShow] = useState(false);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const [resetSent, setResetSent] = useState(false);
+  // Not confirmed yet (the link expired, got lost, or never came): offer a new link.
+  const [unconfirmed, setUnconfirmed] = useState(false);
+  const [askResend, setAskResend] = useState(false);
+  const [resent, setResent] = useState(null);
+  const [resendErr, setResendErr] = useState(null);
+  const [resending, setResending] = useState(false);
+  const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(handle.trim());
+  const resend = async () => {
+    setResending(true); setResendErr(null);
+    try { await resendConfirmation(handle); setResent(handle.trim()); } catch (err) { setResendErr(err.message); }
+    setResending(false);
+  };
   const signedIn = sessionAccounts();
   const others = deviceAccounts();
   const cur = me();
@@ -74,13 +86,23 @@ function LoginForm({ adding, next }) {
       const u = await login(handle, password);
       toast(t('Welcome back, {name}!', { name: u.name }), { icon: 'sparkle' });
       navigate(next, { replace: true });
-    } catch (err) { setError(err.message); }
+    } catch (err) { setError(err.message); setUnconfirmed(!!err.unconfirmed); }
     setBusy(false);
   };
   const forgot = async () => {
     setError(null);
     try { await sendPasswordReset(handle); setResetSent(true); } catch (err) { setError(err.message); }
   };
+  if (resent) {
+    return html`<div class="auth-form">
+      <${Mascot} size=${80}/>
+      <h1>Check your inbox</h1>
+      <p class="muted">${tx('If {email} is waiting to be confirmed, we sent it a new link. Open it soon (links stop working after a while), then log in.', { email: html`<strong>${raw(resent)}</strong>` })}</p>
+      <button class="btn btn-primary btn-lg btn-block" onClick=${() => { setResent(null); setUnconfirmed(false); setAskResend(false); setError(null); }}>Back to log in</button>
+      <p class="center muted small-text">No email? Check spam, or wait a minute and try again.</p>
+    </div>`;
+  }
+  const showResend = REMOTE && (expired || unconfirmed || askResend);
   if (resetSent) {
     return html`<div class="auth-form">
       <${Mascot} size=${80}/>
@@ -92,6 +114,15 @@ function LoginForm({ adding, next }) {
   return html`<form class="auth-form" onSubmit=${submit}>
     <h1>${adding ? 'Add an account' : 'Welcome back'}</h1>
     <p class="muted">${adding ? 'Log in to another account on this device.' : 'Log in to keep posting.'}</p>
+    ${showResend ? html`<div class="auth-notice" role="status">
+      <${Icon} name="mail" size=${20}/>
+      <div class="auth-notice-text">
+        <strong>${unconfirmed ? t('Your email isn’t confirmed yet') : expired ? t('That link has expired') : t('Need a new confirmation link?')}</strong>
+        <span>${expired && !unconfirmed ? t('It may have run out or been used already. If you already confirmed, just log in. If not, enter your email below to get a new link.') : t('Enter your email below and we’ll send a new link to confirm it.')}</span>
+        <button type="button" class="btn btn-primary btn-sm" onClick=${resend} disabled=${resending || !emailOk}>${resending ? t('Sending…') : t('Send a new confirmation link')}</button>
+        ${resendErr ? html`<span class="field-error" role="alert">${resendErr}</span>` : null}
+      </div>
+    </div>` : null}
     ${signedIn.filter((a) => a.id !== cur?.id).length ? html`<div class="saved-accounts">
       <span class="field-label">Signed in on this device</span>
       ${signedIn.filter((a) => a.id !== cur?.id).map((a) => html`<button type="button" class="saved-account" onClick=${() => { switchAccount(a.id); toast(t('Switched to @{handle}', { handle: a.handle }), { icon: 'userCheck' }); navigate(next, { replace: true }); }}>
@@ -107,7 +138,10 @@ function LoginForm({ adding, next }) {
       <div class="input-suffix"><input class="input" type=${show ? 'text' : 'password'} value=${password} autocomplete="current-password" onInput=${(e) => setPassword(e.currentTarget.value)} required/>
       <button type="button" class="icon-btn sm" onClick=${() => setShow(!show)} aria-label=${show ? 'Hide password' : 'Show password'}><${Icon} name=${show ? 'eyeOff' : 'eye'} size=${18}/></button></div>
     </${Field}>
-    ${REMOTE ? html`<button type="button" class="link-btn small-text forgot-link" onClick=${forgot}>Forgot your password?</button>` : null}
+    ${REMOTE ? html`<div class="auth-links">
+      <button type="button" class="link-btn small-text forgot-link" onClick=${forgot}>Forgot your password?</button>
+      ${showResend ? null : html`<button type="button" class="link-btn small-text" onClick=${() => setAskResend(true)}>Didn’t get a confirmation email?</button>`}
+    </div>` : null}
     <button class="btn btn-primary btn-lg btn-block" disabled=${busy || !handle || !password}>${busy ? 'Logging in…' : 'Log in'}</button>
     <p class="center muted">New here? <a class="link" href=${'signup' + carry(adding, next)}>Create an account</a></p>
     ${REMOTE ? null : html`<p class="center muted small-text">Demo mode: accounts live in this browser only, so there’s no password reset — keep your password somewhere safe.</p>`}
@@ -125,6 +159,12 @@ function SignupForm({ adding, next }) {
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const [sentTo, setSentTo] = useState(null);
+  const [again, setAgain] = useState(0); // when you can ask again
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => { if (again <= now) return undefined; const id = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(id); }, [again, now]);
+  const sendAgain = async () => {
+    try { await resendConfirmation(sentTo); toast('Sent a new link', { icon: 'mail' }); setAgain(Date.now() + 60000); setNow(Date.now()); } catch (err) { errorToast(err); }
+  };
   const suggested = name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9_]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 20);
   const eff = touched ? handle : (suggested.length >= 3 ? suggested : handle);
   const handleErr = eff ? validateHandle(eff) : null;
@@ -147,7 +187,8 @@ function SignupForm({ adding, next }) {
       <h1>Confirm your email</h1>
       <p class="muted">${tx('We sent a link to {email}. Open it to finish creating {handle}, then log in.', { email: html`<strong>${raw(sentTo)}</strong>`, handle: html`<strong>${raw('@' + eff)}</strong>` })}</p>
       <a class="btn btn-primary btn-lg btn-block" href=${'login' + carry(false, next)}>Go to log in</a>
-      <p class="center muted small-text">No email? Check spam, or wait a minute and try again.</p>
+      <button class="btn btn-outline btn-lg btn-block" onClick=${sendAgain} disabled=${again > now}>${again > now ? t('Send it again in {n}s', { n: Math.ceil((again - now) / 1000) }) : t('Send it again')}</button>
+      <p class="center muted small-text">No email? Check spam. The link stops working after a while, so open it soon.</p>
     </div>`;
   }
   return html`<form class="auth-form" onSubmit=${submit}>

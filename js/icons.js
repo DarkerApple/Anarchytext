@@ -101,6 +101,7 @@ const P = {
   runner: html`<rect width="7" height="7" x="4" y="4" rx="1.5"/><rect width="5" height="6" x="14.5" y="14" rx="1"/><path d="M2 20.5h20"/><path d="M7.5 13.5v2"/>`,
   equal: html`<path d="M5 9h14"/><path d="M5 15h14"/>`,
   chat: html`<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>`,
+  mail: html`<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>`,
   send: html`<path d="M3.71 3.05a.5.5 0 0 0-.68.63l2.84 7.62a2 2 0 0 1 0 1.4l-2.84 7.62a.5.5 0 0 0 .68.63l18-8.5a.5.5 0 0 0 0-.9z"/><path d="M6 12h16"/>`,
 };
 
