@@ -2060,4 +2060,12 @@ export default {
   "You’re done! Waiting in the green room…": "你录完啦！在休息室等待…",
   "You’re watching this one. Waiting for the others…": "这一轮你观看。等待其他人…",
   "Your lines": "你的台词",
+  "Recording needs the secure (https) address of the site.": "录音需要使用网站的安全（https）地址。",
+  "This app’s built-in browser can’t use the microphone. Open the page in your browser (Chrome, Safari…).": "这个应用的内置浏览器不能使用麦克风。请在浏览器（Chrome、Safari 等）中打开页面。",
+  "This browser can’t use the microphone. Try Chrome, Safari or Firefox, or use a recording file.": "此浏览器无法使用麦克风。请试试 Chrome、Safari 或 Firefox，或者使用录音文件。",
+  "Use a recording file": "使用录音文件",
+  "Open in your browser": "在浏览器中打开",
+  "Tap the menu (⋮ or …) and choose “Open in browser”.": "点菜单（⋮ 或 …），选择“在浏览器中打开”。",
+  "Pick a sound file": "请选择音频文件",
+  "That recording is too long": "录音太长了",
 };

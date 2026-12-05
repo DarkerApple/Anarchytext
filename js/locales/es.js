@@ -2016,4 +2016,12 @@ export default {
   "You’re done! Waiting in the green room…": "¡Listo! Esperando en el camerino…",
   "You’re watching this one. Waiting for the others…": "Esta vez miras. Esperando a los demás…",
   "Your lines": "Tus frases",
+  "Recording needs the secure (https) address of the site.": "Para grabar hace falta la dirección segura (https) del sitio.",
+  "This app’s built-in browser can’t use the microphone. Open the page in your browser (Chrome, Safari…).": "El navegador integrado de esta app no puede usar el micrófono. Abre la página en tu navegador (Chrome, Safari…).",
+  "This browser can’t use the microphone. Try Chrome, Safari or Firefox, or use a recording file.": "Este navegador no puede usar el micrófono. Prueba Chrome, Safari o Firefox, o usa un archivo de grabación.",
+  "Use a recording file": "Usar un archivo de grabación",
+  "Open in your browser": "Abrir en tu navegador",
+  "Tap the menu (⋮ or …) and choose “Open in browser”.": "Toca el menú (⋮ o …) y elige «Abrir en el navegador».",
+  "Pick a sound file": "Elige un archivo de sonido",
+  "That recording is too long": "Esa grabación es demasiado larga",
 };

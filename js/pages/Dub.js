@@ -10,7 +10,7 @@ import { toast, errorToast } from '../ui.js';
 import { useTitle } from './util.js';
 import { getLang } from '../i18n.js';
 import {
-  openPack, closePack, newPacks, modUrl, gameUrl, record, play, mixdown,
+  openPack, closePack, newPacks, modUrl, gameUrl, record, play, mixdown, micProblem, MIC_PROBLEMS, openInBrowser, takeFromFile,
   loadTr, saveTr, canTranslate, translateLines, packLang, searchUrl,
 } from '../dub.js';
 import { createDubRoom } from '../dubParty.js';
@@ -207,21 +207,33 @@ export function Booth({ lines, index, take, who, solo, text, onTake, go, nextWho
     return () => clearInterval(i);
   }, [rec]);
   const listen = (url) => { audio.current?.pause(); if (!url) return; audio.current = new Audio(url); audio.current.play().catch(() => {}); };
+  const problem = micProblem();
+  const fileInput = useRef();
   const start = async () => {
     audio.current?.pause();
     try { setSecs(0); setRec(await record()); } catch (e) { errorToast(e); }
   };
-  const stop = async () => {
-    const r = rec;
-    setRec(null);
-    const tk = await r.stop();
+  const keep = (tk) => {
     onTake(tk);
     if (index < lines.length - 1) {
       setTimeout(() => go(index + 1), 350);
       if (!solo && nextWho && nextWho !== who) toast(tx('Pass the mic to {name}', { name: nextWho }), { icon: 'mic' });
     } else toast(t('That was the last line. Watch your dub!'), { icon: 'check' });
   };
+  const stop = async () => {
+    const r = rec;
+    setRec(null);
+    keep(await r.stop());
+  };
+  const fromFile = (e) => {
+    const f = e.currentTarget.files?.[0];
+    e.currentTarget.value = '';
+    if (!f) return;
+    try { keep(takeFromFile(f)); } catch (err) { errorToast(err); }
+  };
   return html`<section class="card dub-booth">
+    ${problem ? html`<div class="dub-mic-note"><${Icon} name="alert" size=${16}/><span>${t(MIC_PROBLEMS[problem])}</span>
+      ${problem === 'inapp' ? html`<button class="btn btn-primary btn-sm" onClick=${() => { if (!openInBrowser()) toast(t('Tap the menu (⋮ or …) and choose “Open in browser”.'), { icon: 'external' }); }}><${Icon} name="external" size=${14}/> ${t('Open in your browser')}</button>` : null}</div>` : null}
     <div class="dub-stage">
       ${line.image ? html`<img src=${line.image} alt=""/>` : html`<span class="dub-noimg big"><${Icon} name="mic" size=${40}/></span>`}
       <span class="dub-sub"><strong>${raw(line.who)}</strong> ${raw(text || line.text)}</span>
@@ -234,6 +246,10 @@ export function Booth({ lines, index, take, who, solo, text, onTake, go, nextWho
         ${rec ? html`<button class="btn btn-danger btn-sm dub-rec on" onClick=${stop}><span class="dub-dot"></span> ${t('Stop')} ${raw(secs.toFixed(1) + 's')}</button>`
           : html`<button class="btn btn-primary btn-sm dub-rec" onClick=${start}><span class="dub-dot"></span> ${take ? t('Record again') : t('Record')}</button>`}
         ${take && !rec ? html`<button class="btn btn-outline btn-sm" onClick=${() => listen(take.url)}><${Icon} name="play" size=${14}/> ${t('Yours')}</button>` : null}
+      </span>
+      <span class="dub-file">
+        <button class="btn btn-ghost btn-sm" onClick=${() => fileInput.current?.click()} disabled=${!!rec}><${Icon} name="upload" size=${14}/> ${t('Use a recording file')}</button>
+        <input ref=${fileInput} type="file" accept="audio/*" capture hidden onChange=${fromFile}/>
       </span>
       <span class="row-gap dub-nav">
         <button class="icon-btn" onClick=${() => go(index - 1)} disabled=${index === 0 || !!rec} aria-label=${t('Previous line')} title=${t('Previous line')}><${Icon} name="chevronLeft" size=${18}/></button>

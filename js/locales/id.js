@@ -2003,4 +2003,12 @@ export default {
   "You’re done! Waiting in the green room…": "Selesai! Menunggu di ruang tunggu…",
   "You’re watching this one. Waiting for the others…": "Kali ini kamu menonton. Menunggu yang lain…",
   "Your lines": "Dialogmu",
+  "Recording needs the secure (https) address of the site.": "Merekam butuh alamat aman (https) situs ini.",
+  "This app’s built-in browser can’t use the microphone. Open the page in your browser (Chrome, Safari…).": "Browser bawaan aplikasi ini tidak bisa memakai mikrofon. Buka halaman di browsermu (Chrome, Safari…).",
+  "This browser can’t use the microphone. Try Chrome, Safari or Firefox, or use a recording file.": "Browser ini tidak bisa memakai mikrofon. Coba Chrome, Safari, atau Firefox, atau pakai file rekaman.",
+  "Use a recording file": "Pakai file rekaman",
+  "Open in your browser": "Buka di browser",
+  "Tap the menu (⋮ or …) and choose “Open in browser”.": "Ketuk menu (⋮ atau …) lalu pilih “Buka di browser”.",
+  "Pick a sound file": "Pilih file suara",
+  "That recording is too long": "Rekaman itu terlalu panjang",
 };

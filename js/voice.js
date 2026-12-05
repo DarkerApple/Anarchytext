@@ -115,7 +115,10 @@ class Voice {
     if (this.in(room)) return;
     if (this.joined) this.leave();
     if (!state.uid) fail('Log in first');
-    if (!navigator.mediaDevices?.getUserMedia || !window.RTCPeerConnection) fail('Voice calls don’t work in this browser');
+    if (!navigator.mediaDevices?.getUserMedia || !window.RTCPeerConnection) {
+      const inApp = /KAKAOTALK|Instagram|FBAN|FBAV|FB_IAB|Line\/|NAVER\(inapp|DaumApps|everytimeApp|BAND\//i.test(navigator.userAgent || '');
+      fail(inApp ? 'This app’s built-in browser can’t use the microphone. Open the page in your browser (Chrome, Safari…).' : 'Voice calls don’t work in this browser');
+    }
     Object.assign(this, { room, title, href, status: 'connecting' });
     this.emit();
     try {

@@ -2057,4 +2057,12 @@ export default {
   "You’re done! Waiting in the green room…": "Готово! Ждём в гримёрке…",
   "You’re watching this one. Waiting for the others…": "В этот раз вы смотрите. Ждём остальных…",
   "Your lines": "Ваши реплики",
+  "Recording needs the secure (https) address of the site.": "Для записи нужен защищённый (https) адрес сайта.",
+  "This app’s built-in browser can’t use the microphone. Open the page in your browser (Chrome, Safari…).": "Встроенный браузер этого приложения не может использовать микрофон. Откройте страницу в браузере (Chrome, Safari…).",
+  "This browser can’t use the microphone. Try Chrome, Safari or Firefox, or use a recording file.": "Этот браузер не может использовать микрофон. Попробуйте Chrome, Safari или Firefox либо используйте файл записи.",
+  "Use a recording file": "Использовать файл записи",
+  "Open in your browser": "Открыть в браузере",
+  "Tap the menu (⋮ or …) and choose “Open in browser”.": "Нажмите меню (⋮ или …) и выберите «Открыть в браузере».",
+  "Pick a sound file": "Выберите звуковой файл",
+  "That recording is too long": "Запись слишком длинная",
 };

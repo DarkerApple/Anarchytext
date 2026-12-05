@@ -2060,4 +2060,12 @@ export default {
   "You’re done! Waiting in the green room…": "完了！控え室で待っています…",
   "You’re watching this one. Waiting for the others…": "今回は観覧です。ほかの人を待っています…",
   "Your lines": "自分のセリフ",
+  "Recording needs the secure (https) address of the site.": "録音にはサイトの安全な（https）アドレスが必要です。",
+  "This app’s built-in browser can’t use the microphone. Open the page in your browser (Chrome, Safari…).": "このアプリの内蔵ブラウザではマイクを使えません。ブラウザ（Chrome、Safariなど）でページを開いてください。",
+  "This browser can’t use the microphone. Try Chrome, Safari or Firefox, or use a recording file.": "このブラウザではマイクを使えません。Chrome、Safari、Firefoxを試すか、録音ファイルを使ってください。",
+  "Use a recording file": "録音ファイルを使う",
+  "Open in your browser": "ブラウザで開く",
+  "Tap the menu (⋮ or …) and choose “Open in browser”.": "メニュー（⋮ または …）をタップして「ブラウザで開く」を選んでください。",
+  "Pick a sound file": "音声ファイルを選んでください",
+  "That recording is too long": "録音が長すぎます",
 };

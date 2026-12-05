@@ -2033,4 +2033,12 @@ export default {
   "You’re done! Waiting in the green room…": "Xong rồi! Đang chờ ở phòng chờ…",
   "You’re watching this one. Waiting for the others…": "Lần này bạn xem. Đang chờ những người khác…",
   "Your lines": "Lời của bạn",
+  "Recording needs the secure (https) address of the site.": "Ghi âm cần địa chỉ bảo mật (https) của trang.",
+  "This app’s built-in browser can’t use the microphone. Open the page in your browser (Chrome, Safari…).": "Trình duyệt tích hợp của ứng dụng này không dùng được micro. Hãy mở trang trong trình duyệt (Chrome, Safari…).",
+  "This browser can’t use the microphone. Try Chrome, Safari or Firefox, or use a recording file.": "Trình duyệt này không dùng được micro. Hãy thử Chrome, Safari hoặc Firefox, hoặc dùng tệp ghi âm.",
+  "Use a recording file": "Dùng tệp ghi âm",
+  "Open in your browser": "Mở trong trình duyệt",
+  "Tap the menu (⋮ or …) and choose “Open in browser”.": "Chạm menu (⋮ hoặc …) rồi chọn “Mở trong trình duyệt”.",
+  "Pick a sound file": "Chọn tệp âm thanh",
+  "That recording is too long": "Bản ghi quá dài",
 };

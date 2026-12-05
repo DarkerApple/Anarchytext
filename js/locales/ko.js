@@ -2060,4 +2060,12 @@ export default {
   "You’re done! Waiting in the green room…": "끝났어요! 대기실에서 기다리는 중…",
   "You’re watching this one. Waiting for the others…": "이번엔 구경해요. 다른 사람들을 기다리는 중…",
   "Your lines": "내 대사",
+  "Recording needs the secure (https) address of the site.": "녹음하려면 사이트의 보안(https) 주소가 필요해요.",
+  "This app’s built-in browser can’t use the microphone. Open the page in your browser (Chrome, Safari…).": "이 앱의 내장 브라우저에서는 마이크를 쓸 수 없어요. 브라우저(Chrome, Safari 등)에서 페이지를 열어 주세요.",
+  "This browser can’t use the microphone. Try Chrome, Safari or Firefox, or use a recording file.": "이 브라우저에서는 마이크를 쓸 수 없어요. Chrome, Safari, Firefox를 써 보거나 녹음 파일을 사용하세요.",
+  "Use a recording file": "녹음 파일 사용",
+  "Open in your browser": "브라우저에서 열기",
+  "Tap the menu (⋮ or …) and choose “Open in browser”.": "메뉴(⋮ 또는 …)를 누르고 “브라우저에서 열기”를 고르세요.",
+  "Pick a sound file": "소리 파일을 골라 주세요",
+  "That recording is too long": "녹음이 너무 길어요",
 };

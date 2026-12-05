@@ -152,18 +152,49 @@ export const modUrl = (id) => `https://gamebanana.com/mods/${id}`;
 export const gameUrl = () => `https://gamebanana.com/mods/games/${GAME_ID}`;
 
 // --------------------------------------------------------------- the mic ---
+// Why this browser can't use the microphone (null: it can). In-app browsers
+// (KakaoTalk, Instagram, LINE…) often don't let pages use it at all.
+const IN_APP = /KAKAOTALK|Instagram|FBAN|FBAV|FB_IAB|Line\/|NAVER\(inapp|DaumApps|everytimeApp|Snapchat|Twitter|BAND\//i;
+export const inApp = () => IN_APP.test(navigator.userAgent || '');
+export function micProblem() {
+  if (navigator.mediaDevices?.getUserMedia) return null;
+  if (!window.isSecureContext) return 'insecure';
+  return inApp() ? 'inapp' : 'nomic';
+}
+export const MIC_PROBLEMS = {
+  insecure: 'Recording needs the secure (https) address of the site.',
+  inapp: 'This app’s built-in browser can’t use the microphone. Open the page in your browser (Chrome, Safari…).',
+  nomic: 'This browser can’t use the microphone. Try Chrome, Safari or Firefox, or use a recording file.',
+};
+// Open this page in the phone's real browser (from KakaoTalk, LINE…).
+export function openInBrowser() {
+  const url = location.href;
+  const ua = navigator.userAgent || '';
+  if (/KAKAOTALK/i.test(ua)) { location.href = 'kakaotalk://web/openExternal?url=' + encodeURIComponent(url); return true; }
+  if (/Line\//i.test(ua)) { location.href = url + (url.includes('?') ? '&' : '?') + 'openExternalBrowser=1'; return true; }
+  if (/Android/i.test(ua)) { location.href = 'intent://' + url.replace(/^https?:\/\//, '') + '#Intent;scheme=https;end'; return true; }
+  return false;
+}
+
 // Record one line. Returns { stop(): Promise<{ url, blob, seconds }>, cancel() }.
 export async function record() {
-  if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) throw new Error('Recording doesn’t work in this browser');
+  const problem = micProblem();
+  if (problem) throw new Error(MIC_PROBLEMS[problem]);
   let stream;
   try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); } catch { throw new Error('Allow the microphone to record your lines'); }
-  const type = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg'].find((t) => MediaRecorder.isTypeSupported(t)) || '';
-  const rec = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
+  const end = () => stream.getTracks().forEach((t) => t.stop());
+  const t0 = performance.now();
+  let rec = null;
+  if (window.MediaRecorder) {
+    try {
+      const type = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg'].find((t) => MediaRecorder.isTypeSupported?.(t)) || '';
+      rec = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
+    } catch { rec = null; }
+  }
+  if (!rec) return wavRecorder(stream, end, t0);
   const chunks = [];
   rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
-  const t0 = performance.now();
   rec.start();
-  const end = () => stream.getTracks().forEach((t) => t.stop());
   return {
     stop: () => new Promise((resolve) => {
       rec.onstop = () => { end(); const blob = new Blob(chunks, { type: rec.mimeType || 'audio/webm' }); resolve({ blob, url: URL.createObjectURL(blob), seconds: (performance.now() - t0) / 1000 }); };
@@ -171,6 +202,46 @@ export async function record() {
     }),
     cancel: () => { rec.onstop = end; try { rec.stop(); } catch { end(); } },
   };
+}
+// For browsers with a microphone but no recorder: catch the sound as it
+// comes and make a small .wav (mono, 16 kHz).
+function wavRecorder(stream, end, t0) {
+  const ctx = new (window.AudioContext || window.webkitAudioContext)();
+  ctx.resume?.();
+  const src = ctx.createMediaStreamSource(stream);
+  const node = ctx.createScriptProcessor(4096, 1, 1);
+  const parts = [];
+  node.onaudioprocess = (e) => parts.push(new Float32Array(e.inputBuffer.getChannelData(0)));
+  src.connect(node);
+  node.connect(ctx.destination);
+  let closed = false;
+  const close = () => { if (closed) return; closed = true; try { node.disconnect(); src.disconnect(); } catch { /* gone */ } end(); ctx.close?.().catch(() => {}); };
+  return {
+    stop: async () => {
+      close();
+      const rate = 16000;
+      const all = new Float32Array(parts.reduce((n, p) => n + p.length, 0));
+      let o = 0;
+      for (const p of parts) { all.set(p, o); o += p.length; }
+      const step = ctx.sampleRate / rate;
+      const n = Math.floor(all.length / step);
+      const out = new DataView(new ArrayBuffer(44 + n * 2));
+      const str = (at, x) => { for (let i = 0; i < x.length; i++) out.setUint8(at + i, x.charCodeAt(i)); };
+      str(0, 'RIFF'); out.setUint32(4, 36 + n * 2, true); str(8, 'WAVE'); str(12, 'fmt ');
+      out.setUint32(16, 16, true); out.setUint16(20, 1, true); out.setUint16(22, 1, true); out.setUint32(24, rate, true);
+      out.setUint32(28, rate * 2, true); out.setUint16(32, 2, true); out.setUint16(34, 16, true); str(36, 'data'); out.setUint32(40, n * 2, true);
+      for (let i = 0; i < n; i++) { const v = Math.max(-1, Math.min(1, all[Math.floor(i * step)])); out.setInt16(44 + i * 2, v < 0 ? v * 0x8000 : v * 0x7fff, true); }
+      const blob = new Blob([out], { type: 'audio/wav' });
+      return { blob, url: URL.createObjectURL(blob), seconds: (performance.now() - t0) / 1000 };
+    },
+    cancel: close,
+  };
+}
+// A recording someone picked from their files (or made in their phone's recorder app).
+export function takeFromFile(file) {
+  if (!file || !/^audio\//.test(file.type || 'audio/')) throw new Error('Pick a sound file');
+  if (file.size > 8 * 1024 * 1024) throw new Error('That recording is too long');
+  return { blob: file, url: URL.createObjectURL(file), seconds: 0 };
 }
 
 // ------------------------------------------------------------- playback ---
