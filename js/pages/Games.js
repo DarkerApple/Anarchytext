@@ -1,7 +1,7 @@
 // Games pages: the Games list (Watch Party and the two-player games), each
 // game's page (start a game, open invites, your games, play the computer),
 // and a game room.
-import { html, raw, t, tx, useState, useEffect } from '../lib.js';
+import { html, raw, t, tx, useState, useEffect, useRef } from '../lib.js';
 import { Icon } from '../icons.js';
 import { PageHeader, Empty, Avatar, Segmented, Toggle, Spinner, Time, cx } from '../components/common.js';
 import { TicTacToeBoard, ChessBoard, ChessMoves, WallsBoard, RaceTrack } from '../components/GameBoards.js';
@@ -17,6 +17,7 @@ import { ChatButton, ChatPanel, useSideChat } from '../components/Chat.js';
 import {
   GAMES, ORDER, isGame, suggested, useOverview, useLobby, useGameRoom, createGame, startPractice, playerAt, isOnline,
   seatName, resultFor, serverNow, CLAIM_MS, PRACTICE_ME, inviteLink, CLOCKS, clockLeft, levelOf,
+  createTable, useTable, tableLine, tablePath, tableInviteLink, NEXT_ROUND_MS,
 } from '../games.js';
 import * as Runner from '../games/runner.js';
 
@@ -46,7 +47,7 @@ export function GamesHub() {
   const overview = useOverview();
   const parties = useLiveParties();
   const surfs = useLiveSurfs();
-  const { mine } = useLobby(null);
+  const { mine, myTables } = useLobby(null);
   const picks = suggested(overview);
   const active = (mine || []).filter((g) => g.status !== 'done');
   return html`<div class="games-hub">
@@ -61,9 +62,9 @@ export function GamesHub() {
         <span class="party-back-text"><span class="muted small-text">You’re in a party</span><strong>${raw(parties.mine.name)}</strong></span>
         <span class="btn btn-primary btn-sm">Go back</span>
       </a>` : null}
-      ${active.length ? html`<section class="card">
+      ${active.length || myTables?.length ? html`<section class="card">
         <h2 class="card-title pad-x games-card-head">Your games</h2>
-        <div class="games-rows">${active.map((g) => html`<${MyGameRow} key=${g.id} g=${g} showGame/>`)}</div>
+        <div class="games-rows">${(myTables || []).map((x) => html`<${MyTableRow} key=${x.id} x=${x}/>`)}${active.map((g) => html`<${MyGameRow} key=${g.id} g=${g} showGame/>`)}</div>
       </section>` : null}
     </div>
   </div>`;
@@ -131,10 +132,30 @@ const HOW = {
   tictactoe: 'Take turns putting your mark in an empty square. Three in a row, across, down or corner to corner, wins. X goes first.',
 };
 
+function OpenTableRow({ o, game }) {
+  const u = getUser(o.hostId);
+  return html`<div class="games-row">
+    ${u ? html`<${Avatar} user=${u} size=${36}/>` : html`<span class="games-row-icon"><${Icon} name="user" size=${18}/></span>`}
+    <span class="games-row-main">
+      <strong>${u ? raw('@' + u.handle) : t('Someone')}</strong>
+      <span class="muted small-text">${t(o.people === 1 ? '1 person here' : '{n} people here', { n: o.people })}<span class="dot">·</span>${o.playing ? t('Playing now') : t('Waiting for a player')}${game === 'runner' ? html`<span class="dot">·</span>${t(Runner.LEVEL_NAMES[Runner.levelOf(o.options?.level)])}` : null}${o.clockSecs ? html`<span class="dot">·</span><span class="game-row-clock"><${Icon} name="clock" size=${12}/> ${clockLabel(o.clockSecs)}</span>` : null}</span>
+    </span>
+    <a class="btn btn-primary btn-sm" href=${tablePath(game, o.id) + '?join=1'}>${o.playing ? t('Line up') : t('Join')}</a>
+  </div>`;
+}
+
+function MyTableRow({ x }) {
+  return html`<a class="games-row" href=${tablePath(x.game, x.id)}>
+    <span class="games-row-icon"><${Icon} name=${GAMES[x.game].icon} size=${20}/></span>
+    <span class="games-row-main"><strong>${name(x.game)}</strong><span class="muted small-text">${x.round ? t('Round {n}', { n: x.round }) : t('Waiting for players')}</span></span>
+    <${Icon} name="chevronRight" size=${18}/>
+  </a>`;
+}
+
 export function GameLobby({ game }) {
   useTitle(GAMES[game].name);
   useStore();
-  const { open, mine } = useLobby(game);
+  const { open, mine, tables, myTables } = useLobby(game);
   const u = me();
   const route = useRoute();
   return html`<div class="games-lobby">
@@ -152,13 +173,13 @@ export function GameLobby({ game }) {
       <section class="card">
         <h2 class="card-title pad-x games-card-head">Open games</h2>
         ${open === null ? html`<div class="center pad"><${Spinner}/></div>`
-          : open.length ? html`<div class="games-rows">${open.map((o) => html`<${OpenRow} key=${o.id} o=${o} game=${game}/>`)}</div>`
+          : open.length || tables?.length ? html`<div class="games-rows">${(tables || []).map((o) => html`<${OpenTableRow} key=${o.id} o=${o} game=${game}/>`)}${open.map((o) => html`<${OpenRow} key=${o.id} o=${o} game=${game}/>`)}</div>`
           : html`<p class="muted small-text pad-x pad-b">Nobody’s waiting right now. Start a game and send someone the link.</p>`}
       </section>
 
-      ${mine && mine.length ? html`<section class="card">
+      ${(mine && mine.length) || (myTables && myTables.length) ? html`<section class="card">
         <h2 class="card-title pad-x games-card-head">Your games</h2>
-        <div class="games-rows">${mine.map((g) => html`<${MyGameRow} key=${g.id} g=${g}/>`)}</div>
+        <div class="games-rows">${(myTables || []).map((x) => html`<${MyTableRow} key=${x.id} x=${x}/>`)}${(mine || []).map((g) => html`<${MyGameRow} key=${g.id} g=${g}/>`)}</div>
       </section>` : null}
 
       <section class="card pad games-how">
@@ -190,6 +211,7 @@ function NewGame({ game }) {
   const [seat, setSeat] = useState('r');
   const [listed, setListed] = useState(true);
   const [level, setLevel] = useState('normal');
+  const [rotation, setRotation] = useState('winner');
   const [busy, setBusy] = useState(false);
   const opts = seatOptions(game);
   const race = game === 'runner';
@@ -197,16 +219,14 @@ function NewGame({ game }) {
     if (busy) return;
     setBusy(true);
     try {
-      const id = await createGame(game, { listed, seat: seat === 'r' ? null : Number(seat), clock: clock && clock !== 'off' ? Number(clock) : null, level: race ? level : null });
-      navigate(roomPath(game, id));
+      // A table: the same people can play round after round, and more can line up.
+      const id = await createTable(game, { listed, clock: clock && clock !== 'off' ? Number(clock) : null, level: race ? level : null, rotation });
+      navigate(tablePath(game, id));
     } catch (e) { errorToast(e); setBusy(false); }
   };
   return html`<section class="card pad games-new">
     <h2 class="card-title"><${Icon} name=${GAMES[game].icon} size=${20}/> New game</h2>
-    ${opts ? html`<div class="field">
-      <span class="field-label">${game === 'chess' ? t('Your color') : t('Who goes first')}</span>
-      <${Segmented} options=${game === 'chess' ? opts : [opts[0], { value: '0', label: 'Me' }, { value: '1', label: 'Them' }]} value=${seat} onChange=${setSeat} label=${game === 'chess' ? 'Your color' : 'Who goes first'}/>
-    </div>` : null}
+    ${opts ? html`<p class="field-hint">${t(game === 'chess' ? 'Colors are picked at random each round.' : 'Who goes first is picked at random each round.')}</p>` : null}
     ${clocks ? html`<div class="field">
       <span class="field-label">Clock</span>
       <${Segmented} options=${clocks.options.map((c) => ({ value: c ? String(c) : 'off', label: clockLabel(c) }))} value=${clock || 'off'} onChange=${setClock} label="Clock"/>
@@ -217,6 +237,11 @@ function NewGame({ game }) {
       <${Segmented} options=${LEVEL_OPTIONS} value=${level} onChange=${setLevel} label="Difficulty"/>
       <span class="field-hint">${t(LEVEL_HINTS[level])}</span>
     </div>` : null}
+    <div class="field">
+      <span class="field-label">After each round</span>
+      <${Segmented} options=${[{ value: 'winner', label: 'Winner stays' }, { value: 'turns', label: 'Take turns' }]} value=${rotation} onChange=${setRotation} label="After each round"/>
+      <span class="field-hint">${t(rotation === 'winner' ? 'The winner plays the next person in line; the loser goes to the back.' : 'Both players go to the back of the line, so everyone gets a go.')} ${t('Anyone with the link can line up to play.')}</span>
+    </div>
     <${Toggle} checked=${listed} onChange=${setListed} label="Show it in Open games" desc="Off: only people you send the link to can join."/>
     <div class="row-gap">
       <button class="btn btn-primary" onClick=${start} disabled=${busy}><${Icon} name="plus" size=${16}/> Start a game</button>
@@ -256,6 +281,8 @@ export function GameRoomPage({ game, id }) {
     } else if (d.status !== 'waiting' || room.seat != null) setQuery({ join: null });
   }, [d?.status, state.uid, room.seat]);
   useEffect(() => { if (d && d.game !== game) navigate(roomPath(d.game, d.id), { replace: true }); }, [d?.game]);
+  // A match at a table: show it at its table.
+  useEffect(() => { if (d && d.tableId) navigate(tablePath(d.game, d.tableId), { replace: true }); }, [d?.tableId]);
 
   if (d === undefined) {
     return html`<div><${PageHeader} title=${name(game)} backTo=${'games/' + game}/>
@@ -349,7 +376,7 @@ function roomStatus(room, game, practice) {
   return t('In play');
 }
 
-function RoomView({ room, game, practice }) {
+function RoomView({ room, game, practice, table }) {
   const d = room.data;
   const seat = room.seat;
   const route = useRoute();
@@ -387,7 +414,7 @@ function RoomView({ room, game, practice }) {
 
   const status = roomStatus(room, game, practice);
   // The two players can chat once they're both in.
-  const chat = useChat('game', d.id, !practice && seat != null && d.status !== 'waiting' && !!me());
+  const chat = useChat('game', d.id, !table && !practice && seat != null && d.status !== 'waiting' && !!me());
   const side = useSideChat();
   const chatNote = t('Only the two players can see this chat.');
   const mineOnly = (m) => m.userId === state.uid;
@@ -395,21 +422,13 @@ function RoomView({ room, game, practice }) {
   const top = seat === 1 ? 0 : 1;
   const bottom = 1 - top;
   const oppWho = who(room, opp, practice);
-  return html`<div class="game-room">
-    <${PageHeader} title=${practice ? t('{game} · practice', { game: name(game) }) : name(game)} backTo=${'games/' + game}
-      sub=${html`<span class=${cx('game-status-sub', room.myTurn && 'games-yours')}>${status}</span>`}
-      actions=${html`${chat && !side ? html`<${ChatButton} chat=${chat} title=${name(game)} note=${chatNote} canRemove=${mineOnly}
-          sub=${{ room, text: () => roomStatus(room, game, practice), hot: () => room.myTurn }}/>` : null}
-        ${!practice ? html`<button class="icon-btn" aria-label="Share" title="Share" onClick=${() => shareLink(invite, { title: name(game) })}><${Icon} name="share" size=${20}/></button>` : null}
-        ${(seat != null && d.status !== 'done') || !practice ? html`<button class="icon-btn" aria-label="More" title="More" onClick=${menu}><${Icon} name="more" size=${20}/></button>` : null}`}/>
-    <div class=${cx('game-body', chat && side && 'has-chat')}>
-      <div class="game-main">
-      ${d.status === 'waiting' ? html`<${WaitingCard} room=${room} game=${game} invite=${invite} busy=${busy} run=${run} cancel=${cancel} route=${route}/>` : null}
+  const main = html`<div class="game-main">
+      ${d.status === 'waiting' && !table ? html`<${WaitingCard} room=${room} game=${game} invite=${invite} busy=${busy} run=${run} cancel=${cancel} route=${route}/>` : null}
 
       ${d.status === 'done' ? html`<section class=${cx('card pad game-result', resultFor(d, seat))}>
         <strong class="game-result-title">${headline(room, practice)}</strong>
         <span class="muted small-text">${t(REASONS[d.result?.reason] || 'Game over')}${game === 'runner' && d.scores[0] != null && d.scores[1] != null ? html`<span class="dot">·</span>${seat != null ? t('You {a}, them {b}', { a: pct(d, d.scores[seat]), b: pct(d, d.scores[1 - seat]) }) : `${pct(d, d.scores[0])} – ${pct(d, d.scores[1])}`}` : null}</span>
-        ${seat != null && d.result?.reason !== 'cancelled' ? html`<div class="row-gap">
+        ${table ? html`<${TableNext} table=${table} room=${room}/>` : seat != null && d.result?.reason !== 'cancelled' ? html`<div class="row-gap">
           <button class="btn btn-primary" onClick=${again} disabled=${busy}><${Icon} name="refresh" size=${16}/> ${d.nextRoom && !practice ? t('Join the rematch') : t('Play again')}</button>
           <a class="btn btn-outline" href=${'games/' + game}>${t('More {game}', { game: name(game) })}</a>
         </div>` : html`<div class="row-gap"><a class="btn btn-outline" href=${'games/' + game}>${t('Play {game}', { game: name(game) })}</a></div>`}
@@ -437,7 +456,18 @@ function RoomView({ room, game, practice }) {
 
       ${game === 'chess' && d.moves.length ? html`<section class="card pad"><h2 class="card-title">Moves</h2><${ChessMoves} moves=${d.moves}/></section>` : null}
       ${seat == null && d.status === 'playing' && !practice ? html`<p class="muted small-text center">You’re watching this game.</p>` : null}
-      </div>
+      </div>`;
+  // At a table, the table's page has the header and the people around it.
+  if (table) return main;
+  return html`<div class="game-room">
+    <${PageHeader} title=${practice ? t('{game} · practice', { game: name(game) }) : name(game)} backTo=${'games/' + game}
+      sub=${html`<span class=${cx('game-status-sub', room.myTurn && 'games-yours')}>${status}</span>`}
+      actions=${html`${chat && !side ? html`<${ChatButton} chat=${chat} title=${name(game)} note=${chatNote} canRemove=${mineOnly}
+          sub=${{ room, text: () => roomStatus(room, game, practice), hot: () => room.myTurn }}/>` : null}
+        ${!practice ? html`<button class="icon-btn" aria-label="Share" title="Share" onClick=${() => shareLink(invite, { title: name(game) })}><${Icon} name="share" size=${20}/></button>` : null}
+        ${(seat != null && d.status !== 'done') || !practice ? html`<button class="icon-btn" aria-label="More" title="More" onClick=${menu}><${Icon} name="more" size=${20}/></button>` : null}`}/>
+    <div class=${cx('game-body', chat && side && 'has-chat')}>
+      ${main}
       ${chat && side ? html`<aside class="game-side"><${ChatPanel} chat=${chat} note=${chatNote} canRemove=${mineOnly}/></aside>` : null}
     </div>
   </div>`;
@@ -445,7 +475,7 @@ function RoomView({ room, game, practice }) {
 
 // A game inside another page (a Watch Party): the board, the two players and
 // what's happening, with a button to open the full game page.
-export function MiniGame({ id, game, onClose, onSwitch }) {
+export function MiniGame({ id, game, onClose, onSwitch, table, bare }) {
   useStore();
   const room = useGameRoom(id);
   const d = room.data;
@@ -471,13 +501,13 @@ export function MiniGame({ id, game, onClose, onSwitch }) {
     const nid = await room.rematch();
     if (nid === d.id) await room.load(); else onSwitch && onSwitch(nid);
   });
-  return html`<div class="mini-game">
-    <div class="mini-game-head">
+  return html`<div class=${cx('mini-game', bare && 'bare')}>
+    ${bare ? html`<div class=${cx('small-text', room.myTurn ? 'games-yours' : 'muted')}>${roomStatus(room, g, false)}</div>` : html`<div class="mini-game-head">
       <span class="mini-game-title"><${Icon} name=${GAMES[g].icon} size=${18}/><strong>${name(g)}</strong>
         <span class=${cx('small-text', room.myTurn ? 'games-yours' : 'muted')}>${roomStatus(room, g, false)}</span></span>
       <a class="icon-btn" href=${roomPath(g, d.id)} aria-label="Open the full game" title="Open the full game"><${Icon} name="maximize" size=${17}/></a>
       ${close}
-    </div>
+    </div>`}
     ${d.status === 'waiting' ? (seat != null
       ? html`<div class="mini-game-note"><span class="muted small-text">${t('Waiting for someone from the party to join…')}</span>
           <button class="btn btn-ghost btn-sm" onClick=${() => run(async () => { await room.leave(); onClose(); })} disabled=${busy}><${Icon} name="x" size=${15}/> Cancel</button></div>`
@@ -485,7 +515,7 @@ export function MiniGame({ id, game, onClose, onSwitch }) {
           <button class="btn btn-primary btn-sm" onClick=${() => run(() => room.join())} disabled=${busy}><${Icon} name="play" size=${15} filled/> Join game</button></div>` : null) : null}
     ${d.status === 'done' ? html`<div class=${cx('mini-game-note game-result', resultFor(d, seat))}>
       <span><strong>${headline(room, false)}</strong> <span class="muted small-text">${t(REASONS[d.result?.reason] || 'Game over')}</span></span>
-      ${seat != null && d.result?.reason !== 'cancelled' ? html`<button class="btn btn-primary btn-sm" onClick=${again} disabled=${busy}><${Icon} name="refresh" size=${15}/> ${d.nextRoom ? t('Join the rematch') : t('Play again')}</button>` : null}
+      ${table ? html`<${TableNext} table=${table} room=${room} compact/>` : seat != null && d.result?.reason !== 'cancelled' ? html`<button class="btn btn-primary btn-sm" onClick=${again} disabled=${busy}><${Icon} name="refresh" size=${15}/> ${d.nextRoom ? t('Join the rematch') : t('Play again')}</button>` : null}
     </div>` : null}
     ${g !== 'runner' || d.status !== 'waiting' ? html`<${PlayerChip} room=${room} seat=${top}/>` : null}
     <div class="game-board">${board(room, g, false)}</div>
@@ -529,8 +559,14 @@ function board(room, game, practice) {
   if (game === 'runner') {
     if (d.status === 'waiting') return html`<div class="race race-idle"><${Icon} name="runner" size=${36}/><span class="muted small-text">The race starts with a countdown once both runners are here.</span></div>`;
     if (seat == null) {
+      if (d.status === 'playing') {
+        // Watching: both runners (in the demo, demo people's runs are worked out here too).
+        const runners = d.players.map((p) => ({ label: who(room, p, practice)?.label,
+          ghost: room.local ? (p.bot || getUser(p.userId)?.demo ? { salt: p.seat + 1 } : null) : () => room.peers[p.seat] }));
+        return html`<${RaceTrack} seed=${d.seed} startedAt=${d.startedAt} level=${levelOf(d)} runners=${runners} watch/>`;
+      }
       return html`<div class="race race-idle"><${Icon} name="runner" size=${36}/>
-        <span class="muted small-text">${d.status === 'playing' ? t('Race in progress') : `${d.scores[0] != null ? pct(d, d.scores[0]) : '–'} – ${d.scores[1] != null ? pct(d, d.scores[1]) : '–'}`}</span></div>`;
+        <span class="muted small-text">${`${d.scores[0] != null ? pct(d, d.scores[0]) : '–'} – ${d.scores[1] != null ? pct(d, d.scores[1]) : '–'}`}</span></div>`;
     }
     const opp = playerAt(d, 1 - seat);
     const label = who(room, opp, practice)?.label;
@@ -551,3 +587,196 @@ function board(room, game, practice) {
 }
 
 export { isGame };
+
+// -------------------------------------------------------------- tables ---
+// A table: the same people play round after round, and more can line up.
+// Two play; the rest wait their turn and watch.
+export function TablePage({ game, id }) {
+  useStore();
+  const table = useTable(id);
+  const d = table.data;
+  const route = useRoute();
+  useEffect(() => { document.title = t(GAMES[game].name) + ' · Anarchytext'; }, [game]);
+  // Invite links (…?join=1) sit you down once you're logged in.
+  const [tried, setTried] = useState(false);
+  useEffect(() => {
+    if (!route.query.join || !d || tried) return;
+    if (!d.endedAt && !table.me && me()) {
+      setTried(true);
+      table.join().catch(errorToast).finally(() => setQuery({ join: null }));
+    } else if (table.me || d.endedAt) setQuery({ join: null });
+  }, [!!d, state.uid, !!table.me]);
+  useEffect(() => { if (d && d.game !== game) navigate(tablePath(d.game, d.id), { replace: true }); }, [d?.game]);
+
+  if (d === undefined) {
+    return html`<div><${PageHeader} title=${name(game)} backTo=${'games/' + game}/>
+      ${table.error ? html`<${Empty} mood="sad" title="Can’t load this game" body="Check your connection and try again."/>` : html`<div class="center pad"><${Spinner}/></div>`}</div>`;
+  }
+  if (d === null || d.endedAt) {
+    return html`<div><${PageHeader} title=${name(game)} backTo=${'games/' + game}/>
+      <${Empty} mood="sleepy" title=${d ? 'This table has closed' : 'This game doesn’t exist'} body=${d ? 'Everyone got up. Start a new one?' : 'The link might be wrong.'}
+        action=${html`<a class="btn btn-primary" href=${'games/' + game}>${t('Play {game}', { game: name(game) })}</a>`}/></div>`;
+  }
+  return html`<${TableView} table=${table} game=${d.game}/>`;
+}
+
+function TableView({ table, game }) {
+  const d = table.data;
+  const invite = tableInviteLink(game, d.id);
+  // Everyone at the table can chat: the players and the people waiting.
+  const chat = useChat('table', d.id, !!table.me && !!me());
+  const side = useSideChat();
+  const chatNote = t('Only people at the table can see this chat.');
+  const canRemove = (m) => m.userId === state.uid || d.hostId === state.uid;
+  const chatBox = { chat, side, note: chatNote, canRemove };
+  const leave = async () => {
+    if (!(await confirmDialog({ title: 'Leave the table?', body: 'If you’re playing, you resign this round.', confirm: 'Leave', danger: true }))) return;
+    try { await table.leave(); navigate('games/' + game); } catch (e) { errorToast(e); }
+  };
+  const menu = (e) => openMenu(e.currentTarget, [
+    { label: 'Copy invite link', icon: 'link', onClick: async () => { if (await copyText(siteUrl(invite))) toast('Link copied', { icon: 'link' }); } },
+    ...(table.me ? [{ label: 'Leave the table', icon: 'logout', danger: true, onClick: leave }] : []),
+  ]);
+  return html`<div class="game-room table-room">
+    <${PageHeader} title=${name(game)} backTo=${'games/' + game}
+      sub=${html`<span class="game-status-sub">${d.roomId ? t('Round {n}', { n: d.round }) : t('Waiting for players')}<span class="dot">·</span>${t(d.rotation === 'turns' ? 'Taking turns' : 'Winner stays')}</span>`}
+      actions=${html`${chat && !side ? html`<${ChatButton} chat=${chat} title=${name(game)} note=${chatNote} canRemove=${canRemove}/>` : null}
+        <button class="icon-btn" aria-label="Share" title="Share" onClick=${() => shareLink(invite, { title: name(game) })}><${Icon} name="share" size=${20}/></button>
+        <button class="icon-btn" aria-label="More" title="More" onClick=${menu}><${Icon} name="more" size=${20}/></button>`}/>
+    ${d.roomId ? html`<${TableRound} key=${d.roomId} table=${table} roomId=${d.roomId} game=${game} invite=${invite} chatBox=${chatBox}/>`
+      : html`<${TableLayout} table=${table} room=${null} game=${game} chatBox=${chatBox}><${TableWaiting} table=${table} invite=${invite}/></${TableLayout}>`}
+  </div>`;
+}
+
+function TableRound({ table, roomId, game, invite, chatBox }) {
+  const room = useGameRoom(roomId);
+  return html`<${TableLayout} table=${table} room=${room} game=${game} chatBox=${chatBox}>
+    ${room.data ? html`<${RoomView} room=${room} game=${game} table=${table}/>` : html`<div class="center pad"><${Spinner}/></div>`}
+  </${TableLayout}>`;
+}
+
+function TableLayout({ table, room, game, chatBox, children }) {
+  const c = chatBox || {};
+  return html`<div class="table-body">
+    <div class="table-main">
+      ${!table.me ? html`<${TableJoin} table=${table}/>` : null}
+      ${children}
+    </div>
+    <aside class="table-side">
+      <${TableSide} table=${table} room=${room?.data ? room : null}/>
+      ${c.chat && c.side ? html`<${ChatPanel} chat=${c.chat} note=${c.note} canRemove=${c.canRemove}/>` : null}
+    </aside>
+  </div>`;
+}
+
+function TableJoin({ table }) {
+  const route = useRoute();
+  const [busy, setBusy] = useState(false);
+  const join = async () => { setBusy(true); try { await table.join(); } catch (e) { errorToast(e); } setBusy(false); };
+  return html`<section class="card pad table-join">
+    <span><strong>${t('Want to play?')}</strong> <span class="muted small-text">${t('Get in line. You’ll play when it’s your turn, and watch until then.')}</span></span>
+    ${me() ? html`<button class="btn btn-primary" onClick=${join} disabled=${busy}><${Icon} name="plus" size=${16}/> ${t('Get in line')}</button>`
+      : html`<a class="btn btn-primary" href=${loginHref(route.path.replace(/^\//, '') + '?join=1')}>Log in to join</a>`}
+  </section>`;
+}
+
+function TableWaiting({ table, invite }) {
+  const link = siteUrl(invite);
+  return html`<section class="card pad game-wait">
+    <strong>${t('Waiting for one more person')}</strong>
+    <div class="game-invite">
+      <input class="input" readOnly value=${link} aria-label="Invite link" onFocus=${(e) => e.currentTarget.select()}/>
+      <button class="btn btn-primary" onClick=${async () => { if (await copyText(link)) toast('Link copied', { icon: 'link' }); }}><${Icon} name="copy" size=${16}/> Copy</button>
+    </div>
+    <span class="muted small-text">${table.data.listed ? t('It’s also listed under Open games.') : null} ${t('The first round starts as soon as two people are here.')}</span>
+  </section>`;
+}
+
+// Who's playing, who's next, and how everyone's doing.
+function TableSide({ table, room }) {
+  const d = table.data;
+  const line = tableLine(d, room?.data || null);
+  const row = (m, extra) => {
+    const u = getUser(m.userId);
+    const you = m.userId === state.uid;
+    return html`<li class="table-person" key=${m.userId}>
+      ${u ? html`<${Avatar} user=${u} size=${28}/>` : html`<span class="games-row-icon"><${Icon} name="user" size=${16}/></span>`}
+      <span class="table-person-text"><strong>${u ? raw(u.name) : t('Someone')}${you ? html` <span class="muted">${t('(you)')}</span>` : null}</strong>
+        <span class="muted small-text">${t(m.wins === 1 ? '1 win' : '{n} wins', { n: m.wins })}<span class="dot">·</span>${t(m.played === 1 ? '1 game' : '{n} games', { n: m.played })}</span></span>
+      ${extra || null}
+    </li>`;
+  };
+  return html`<section class="card table-line">
+    <h2 class="card-title pad-x">${t('At the table')} <span class="muted small-text">${d.members.length}</span></h2>
+    ${line.playing.length ? html`<div class="table-group"><span class="field-label pad-x">${t('Playing now')}</span><ul>${line.playing.map((m) => row(m, html`<span class="table-badge"><${Icon} name="play" size=${11} filled/></span>`))}</ul></div>` : null}
+    <div class="table-group"><span class="field-label pad-x">${t('Up next')}</span>
+      ${line.waiting.length ? html`<ul>${line.waiting.map((m, i) => row(m, html`<span class="table-num">${i + 1}</span>`))}</ul>` : html`<p class="muted small-text pad-x">${t('Nobody’s waiting.')}</p>`}
+    </div>
+    ${line.away.length ? html`<div class="table-group away"><span class="field-label pad-x">${t('Away')}</span><ul>${line.away.map((m) => row(m))}</ul></div>` : null}
+    <p class="muted small-text pad-x pad-b">${t(d.rotation === 'turns' ? 'After each round, both players go to the back of the line.' : 'After each round, the winner stays and the loser goes to the back of the line.')}</p>
+  </section>`;
+}
+
+// After a round: who plays next, and when (the next round starts by itself).
+function TableNext({ table, room, compact }) {
+  const d = room.data;
+  const [, tick] = useState(0);
+  useEffect(() => { const i = setInterval(() => tick((x) => x + 1), 500); return () => clearInterval(i); }, []);
+  const left = Math.max(0, NEXT_ROUND_MS - (serverNow() - (d.endedAt || 0)));
+  const asked = useRef(0);
+  // Whoever's at the table starts it (the first to ask does; asking twice does nothing).
+  useEffect(() => {
+    if (!table.me || left > 0 || Date.now() - asked.current < 2000) return;
+    asked.current = Date.now();
+    table.next().catch(() => {});
+  });
+  const t0 = table.data;
+  if (!t0) return null;
+  // Who plays next, worked out from the result (the line may not have caught up yet).
+  const players = d.players.map((p) => p.userId);
+  const waiting = tableLine(t0, null).waiting.filter((m) => !players.includes(m.userId));
+  const at = (seat) => t0.members.find((m) => m.userId === d.players.find((p) => p.seat === seat)?.userId);
+  const w = d.result?.winner != null ? at(d.result.winner) : null;
+  const l = d.result?.winner != null ? at(1 - d.result.winner) : null;
+  const next = (w && t0.rotation === 'winner' ? [w, waiting[0] || l] : [...waiting, w || at(0), l || at(1)]).filter(Boolean).slice(0, 2);
+  const label = (m) => { const u = getUser(m.userId); return m.userId === state.uid ? t('You') : u ? '@' + u.handle : t('Someone'); };
+  return html`<div class=${cx('table-next', compact && 'compact')}>
+    ${next.length < 2 ? html`<span class="muted small-text">${t('Waiting for someone to play next…')}</span>` : html`
+      <span class="small-text"><strong>${left > 0 ? t('Next round in {n}s', { n: Math.ceil(left / 1000) }) : t('Starting the next round…')}</strong></span>
+      <span class="small-text muted">${t('Up next: {a} vs {b}', { a: label(next[0]), b: label(next[1]) })}</span>`}
+  </div>`;
+}
+
+// A table inside another page (a Watch Party): the match on now, and the line.
+export function MiniTable({ id, game, onClose }) {
+  useStore();
+  const table = useTable(id);
+  const d = table.data;
+  const [tried, setTried] = useState(false);
+  // Opening an invite gets you in line.
+  useEffect(() => {
+    if (!d || d.endedAt || table.me || !me() || tried) return;
+    setTried(true);
+    table.join().catch(errorToast);
+  }, [!!d, !!table.me]);
+  const close = html`<button class="icon-btn" aria-label="Close the game" title="Close the game" onClick=${onClose}><${Icon} name="x" size=${18}/></button>`;
+  if (d === undefined) return html`<div class="mini-game"><div class="mini-game-head"><span class="mini-game-title"><strong>${name(game)}</strong></span>${close}</div><div class="center pad"><${Spinner}/></div></div>`;
+  if (d === null || d.endedAt) return html`<div class="mini-game"><div class="mini-game-head"><span class="mini-game-title"><strong>${name(game)}</strong></span>${close}</div>
+    <p class="muted small-text">${d ? t('This table has closed.') : t('This game doesn’t exist any more.')}</p></div>`;
+  const line = tableLine(d, null);
+  const leave = async () => { try { await table.leave(); onClose(); } catch (e) { errorToast(e); } };
+  return html`<div class="mini-game">
+    <div class="mini-game-head">
+      <span class="mini-game-title"><${Icon} name=${GAMES[d.game].icon} size=${18}/><strong>${name(d.game)}</strong>
+        <span class="small-text muted">${d.roomId ? t('Round {n}', { n: d.round }) : t('Waiting for players')}</span></span>
+      <a class="icon-btn" href=${tablePath(d.game, d.id)} aria-label="Open the full game" title="Open the full game"><${Icon} name="maximize" size=${17}/></a>
+      ${close}
+    </div>
+    ${d.roomId ? html`<${MiniGame} key=${d.roomId} id=${d.roomId} game=${d.game} table=${table} bare/>`
+      : html`<div class="mini-game-note"><span class="muted small-text">${t('Waiting for one more person…')}</span></div>`}
+    <div class="mini-table-line small-text">
+      <span class="muted">${t('In line: {n}', { n: line.waiting.length })}${line.waiting.length ? ' · ' + line.waiting.slice(0, 3).map((m) => (m.userId === state.uid ? t('You') : '@' + (getUser(m.userId)?.handle || '?'))).join(', ') : ''}</span>
+      ${table.me ? html`<button class="btn btn-ghost btn-sm" onClick=${leave}><${Icon} name="logout" size=${14}/> ${t('Leave')}</button>` : null}
+    </div>
+  </div>`;
+}

@@ -15,6 +15,7 @@ const KINDS = {
   game: { table: 'game_messages', col: 'room_id', send: 'send_game_message', arg: 'p_room' },
   party: { table: 'party_messages', col: 'party_id', send: 'send_party_message', arg: 'p_party' },
   surf: { table: 'surf_messages', col: 'room_id', send: 'send_surf_message', arg: 'p_room' },
+  table: { table: 'table_messages', col: 'table_id', send: 'send_table_message', arg: 'p_table' },
 };
 
 const toMsg = (r) => ({ id: r.id, userId: r.user_id, body: r.body, createdAt: Date.parse(r.created_at) });
@@ -75,6 +76,7 @@ function demoSeed(key) {
 }
 // Who's in the room besides you, and still a demo person.
 function demoOthers(kind, id) {
+  if (kind === 'table') return (state.db.tables?.[id]?.members || []).map((m) => m.userId).filter((u) => u !== state.uid && getUser(u)?.demo);
   if (kind === 'game') {
     const g = state.db.games?.[id];
     return (g?.players || []).map((p) => p.userId).filter((u) => u !== state.uid && getUser(u)?.demo);
@@ -85,6 +87,7 @@ function demoOthers(kind, id) {
 function demoMember(kind, id) {
   if (!state.uid) return false;
   if (kind === 'game') return !!state.db.games?.[id]?.players.some((p) => p.userId === state.uid);
+  if (kind === 'table') { const t = state.db.tables?.[id]; return !!t && !t.endedAt && t.members.some((m) => m.userId === state.uid); }
   const p = kind === 'surf' ? state.db.surfs?.[id] : state.db.parties?.[id];
   return !!p && !p.endedAt && p.members.some((m) => m.userId === state.uid);
 }
@@ -95,7 +98,7 @@ const demoApi = {
     const u = me();
     if (!u) fail('Log in first');
     if (isBanned(u)) fail('You can’t do that while you’re banned');
-    if (!demoMember(kind, id)) fail(kind === 'game' ? 'Only the players can chat in this game' : kind === 'surf' ? 'Join the room first' : 'Join the party first');
+    if (!demoMember(kind, id)) fail(kind === 'game' ? 'Only the players can chat in this game' : kind === 'surf' ? 'Join the room first' : kind === 'table' ? 'Sit down at the table first' : 'Join the party first');
     const list = demoSeed(kind + ':' + id);
     const recent = list.filter((m) => m.userId === u.id && Date.now() - m.createdAt < 10000).length;
     if (recent >= 8) fail('You’re sending messages too fast. Wait a moment.');
@@ -104,7 +107,7 @@ const demoApi = {
     commit();
     // Someone answers, sometimes.
     const others = demoOthers(kind, id);
-    if (others.length && (kind === 'game' || Math.random() < 0.6)) {
+    if (others.length && (kind === 'game' || kind === 'table' || Math.random() < 0.6)) {
       const who = others[Math.floor(Math.random() * others.length)];
       setTimeout(() => {
         list.push({ id: localId('m'), userId: who, body: pickReply(body), createdAt: Date.now() });

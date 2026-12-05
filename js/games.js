@@ -88,10 +88,10 @@ export function seeded(seed) {
   };
 }
 // How the computer's run on a course goes: its score and when it crashes.
-export function botRun(seed, level) {
+export function botRun(seed, level, salt = 0) {
   const c = Runner.course(seed, level);
   const r = Runner.runner();
-  const rand = seeded(seed);
+  const rand = seeded(salt ? (seed ^ Math.imul(salt, 0x9e3779b1)) | 0 : seed);
   while (r.alive && !r.done && r.t < 600) { Runner.bot(c, r, rand); Runner.step(c, r); }
   return { score: Runner.score(r), time: r.t };
 }
@@ -120,6 +120,7 @@ const toRoom = (r, players) => ({
   moves: Array.isArray(r.moves) ? r.moves : [], scores: r.scores || {}, drawOffer: r.draw_offer ?? null, result: r.result || null,
   nextRoom: r.next_room || null, createdAt: ts(r.created_at), startedAt: ts(r.started_at), updatedAt: ts(r.updated_at), endedAt: ts(r.ended_at),
   clockSecs: r.clock_secs ?? null, clocks: [r.clock0 ?? null, r.clock1 ?? null], turnAt: ts(r.turn_at), options: r.options || {},
+  tableId: r.table_id || null,
   players: players.sort((a, b) => a.seat - b.seat),
 });
 
@@ -133,7 +134,7 @@ const UUID = /^[0-9a-f-]{36}$/i;
 
 const remoteApi = {
   async overview() {
-    const rows = await q(R.sb.rpc('games_overview'));
+    const rows = await q(R.sb.rpc('games_overview2'));
     return Object.fromEntries(rows.map((r) => [r.game, { waiting: r.waiting, playing: r.playing, today: r.today }]));
   },
   async open(game) {
@@ -270,21 +271,28 @@ function localApi(store, practice) {
         changed = true;
       }
     }
-    const opp = opponent(g);
-    const botSide = opp && (opp.bot || getUser(opp.userId)?.demo);
-    if (g.status === 'playing' && botSide) {
+    // The computer, and demo people, play their own seats (at a table, two demo people can play each other).
+    const bots = g.players.filter((p) => p.bot || (!practice && getUser(p.userId)?.demo));
+    const human = g.players.some((p) => !bots.includes(p));
+    if (g.status === 'playing' && bots.length) {
       if (g.game === 'runner') {
-        if (!g.botRun) g.botRun = botRun(g.seed, levelOf(g));
-        if (g.scores[opp.seat] == null && now >= g.startedAt + g.botRun.time * 1000) {
-          g.scores = { ...g.scores, [opp.seat]: g.botRun.score };
-          settleRace(g);
-          changed = true;
+        g.botRuns = g.botRuns || {};
+        for (const p of bots) {
+          if (g.scores[p.seat] != null) continue;
+          const run = g.botRuns[p.seat] || (g.botRuns[p.seat] = botRun(g.seed, levelOf(g), human ? 0 : p.seat + 1));
+          if (now >= g.startedAt + run.time * 1000) {
+            g.scores = { ...g.scores, [p.seat]: run.score };
+            settleRace(g);
+            changed = true;
+          }
         }
       } else {
         const r = replay(g.game, g.moves);
-        if (!r.outcome && g.moves.length % 2 === opp.seat && now - g.updatedAt > (g.game === 'chess' ? 700 : 500)) {
+        const side = g.moves.length % 2;
+        const mover = g.players.find((p) => p.seat === side);
+        if (!r.outcome && mover && bots.includes(mover) && now - g.updatedAt > (g.game === 'chess' ? 700 : 500)) {
           const m = botMove(g.game, r.s);
-          if (m != null && spendClock(g, opp.seat, now)) {
+          if (m != null && spendClock(g, side, now)) {
             g.moves = [...g.moves, m];
             g.updatedAt = now;
             g.drawOffer = null;
@@ -293,8 +301,8 @@ function localApi(store, practice) {
             changed = true;
           }
         }
-        // The computer takes a draw when it's behind on material, and turns it down otherwise.
-        if (g.game === 'chess' && g.drawOffer != null && g.drawOffer !== opp.seat) {
+        // The computer turns down draw offers.
+        if (g.game === 'chess' && g.drawOffer != null && bots.some((p) => p.seat === 1 - g.drawOffer)) {
           g.drawOffer = null;
           changed = true;
         }
@@ -339,6 +347,18 @@ function localApi(store, practice) {
         .sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 30).map(view);
     },
     async room(id) { const g = store()[id]; return g ? view(g) : null; },
+    // A match at a table: a game that starts straight away, between a and b.
+    startMatch(t, a, b) {
+      const now = Date.now();
+      const s = Math.random() < 0.5 ? 0 : 1;
+      const id = localId('game');
+      const g = blank(id, t.game, a, s, now, false, t.clockSecs ?? null, t.options);
+      g.tableId = t.id;
+      g.players.push({ userId: b, seat: 1 - s, joinedAt: now, lastSeen: now });
+      start(g, now);
+      store()[id] = g;
+      return id;
+    },
     async create(game, listed, seat, clock = null, level = null) {
       active();
       if (!isGame(game)) fail('Unknown game');
@@ -474,13 +494,13 @@ const api = REMOTE ? remoteApi : demoApi;
 export const inviteLink = (game, id) => `games/${game}/join?id=${encodeURIComponent(id)}`;
 
 // A game invite inside a chat message is just its invite link; chats show it as a card.
-const INVITE_RE = /(?:https?:\/\/([^\s/]+))?\/?\bgames\/([a-z]+)\/join\?id=([A-Za-z0-9_-]{4,64})/;
+const INVITE_RE = /(?:https?:\/\/([^\s/]+))?\/?\bgames\/([a-z]+)\/join\?(id|table)=([A-Za-z0-9_-]{4,64})/;
 export function inviteIn(text) {
   const m = INVITE_RE.exec(String(text || ''));
   if (!m || !isGame(m[2])) return null;
   // Only links to this site (another site's link is just a link).
   if (m[1] && m[1] !== location.host && !/(^|\.)anarchytext\.com$/i.test(m[1])) return null;
-  return { game: m[2], id: m[3], rest: String(text).replace(m[0], '').trim() };
+  return { game: m[2], id: m[4], table: m[3] === 'table', rest: String(text).replace(m[0], '').trim() };
 }
 // The games you can play with a Watch Party.
 export const PARTY_GAMES = ['tictactoe', 'chess', 'walls', 'runner'];
@@ -518,16 +538,19 @@ export function useOverview() {
 
 // A game's page: open invites from others, and your own games.
 export function useLobby(game) {
-  const [data, setData] = useState({ open: null, mine: null });
+  const [data, setData] = useState({ open: null, mine: null, tables: null, myTables: null });
   useEffect(() => {
     let alive = true;
     const load = async () => {
       try {
-        const [open, mine] = await Promise.all([api.open(game), api.mine()]);
-        if (alive) setData({ open, mine: mine.filter((g) => !game || g.game === game) });
+        const [open, mine, tables, myTabs] = await Promise.all([api.open(game), api.mine(), tableApi.open(game).catch(() => []), tableApi.mine().catch(() => [])]);
+        const mineTables = myTabs.filter((x) => !game || x.game === game);
+        const myIds = new Set(mineTables.map((x) => x.id));
+        // Matches at tables show as their table, not one by one.
+        if (alive) setData({ open, mine: mine.filter((g) => (!game || g.game === game) && !g.tableId), tables: tables.filter((x) => !myIds.has(x.id)), myTables: mineTables });
       } catch (e) {
         console.warn('[games]', e);
-        if (alive) setData((d) => ({ open: d.open || [], mine: d.mine || [], failed: true }));
+        if (alive) setData((d) => ({ open: d.open || [], mine: d.mine || [], tables: d.tables || [], myTables: d.myTables || [], failed: true }));
       }
     };
     load();
@@ -549,6 +572,7 @@ class Room {
     this.fns = new Set();
     this.reported = new Set();
     this.peer = null; // the other player in Jump Race: { d, y, m, g, rot, alive, done, score, at }
+    this.peers = {}; // both players, by seat (for people watching)
   }
   get local() { return this.practice || !REMOTE; }
   get meId() { return this.practice ? PRACTICE_ME : state.uid; }
@@ -656,9 +680,11 @@ class Room {
     if (this.race || this.local || this.stopped || this.data?.game !== 'runner') return this.race;
     const ch = R.sb.channel(`race-${this.id}`, { config: { broadcast: { self: false } } });
     ch.on('broadcast', { event: 'pos' }, ({ payload }) => {
-      if (!payload || typeof payload.d !== 'number' || payload.seat === this.seat) return;
+      if (!payload || typeof payload.d !== 'number' || (payload.seat !== 0 && payload.seat !== 1) || payload.seat === this.seat) return;
       const mode = Runner.MODES.includes(payload.m) ? payload.m : 'cube';
-      this.peer = { d: payload.d, y: Number(payload.y) || 0, m: mode, g: payload.g === -1 ? -1 : 1, rot: Number(payload.rot) || 0, alive: payload.alive !== false, done: !!payload.done, score: Number(payload.score) || 0, at: Date.now() };
+      const p = { d: payload.d, y: Number(payload.y) || 0, m: mode, g: payload.g === -1 ? -1 : 1, rot: Number(payload.rot) || 0, alive: payload.alive !== false, done: !!payload.done, score: Number(payload.score) || 0, at: Date.now() };
+      this.peers[payload.seat] = p; // watchers see both players
+      if (this.seat != null) this.peer = p;
     });
     ch.subscribe();
     this.race = ch;
@@ -738,4 +764,302 @@ export function useGameRoom(id, { practice = false } = {}) {
     return () => room.stop();
   }, []);
   return room;
+}
+
+// --------------------------------------------------------------- tables ---
+// A table keeps a group together round after round. The two at the front of
+// the line play a match (an ordinary game room); everyone else waits and
+// watches. When a match ends the line moves (the winner stays on, or
+// everyone takes turns) and, after a moment, the next match starts.
+export const NEXT_ROUND_MS = 6000; // how long a result stays up before the next round
+export const MAX_AT_TABLE = 16;
+export const tablePath = (game, id) => `games/${game}/table/${id}`;
+export const tableInviteLink = (game, id) => `games/${game}/join?table=${encodeURIComponent(id)}`;
+
+const toTableMember = (m) => ({ userId: m.user_id, joinedAt: ts(m.joined_at), queuedAt: ts(m.queued_at), lastSeen: ts(m.last_seen), wins: m.wins || 0, played: m.played || 0 });
+const toTable = (t, members) => ({
+  id: t.id, game: t.game, hostId: t.host_id, listed: t.listed, clockSecs: t.clock_secs ?? null, options: t.options || {}, rotation: t.rotation || 'winner',
+  roomId: t.room_id || null, round: t.round || 0, createdAt: ts(t.created_at), updatedAt: ts(t.updated_at), endedAt: ts(t.ended_at),
+  members: members.map(toTableMember),
+});
+
+// The line, for showing it: who's playing now, who's next (in order), who's away.
+export function tableLine(t, room, now = serverNow()) {
+  const playing = room && room.status !== 'done' && room.tableId === t.id ? room.players.map((p) => p.userId) : [];
+  const order = [...t.members].sort((a, b) => a.queuedAt - b.queuedAt || a.joinedAt - b.joinedAt);
+  const here = (m) => now - m.lastSeen < ONLINE_MS;
+  return {
+    playing: playing.map((id) => order.find((m) => m.userId === id)).filter(Boolean),
+    waiting: order.filter((m) => !playing.includes(m.userId) && here(m)),
+    away: order.filter((m) => !playing.includes(m.userId) && !here(m)),
+  };
+}
+
+const remoteTables = {
+  create: (game, o) => rpc('table_create', { p_game: game, p_listed: o.listed !== false, p_clock: o.clock ?? null, p_level: game === 'runner' ? (o.level || 'normal') : null, p_rotation: o.rotation || 'winner' }),
+  async get(id) {
+    if (!UUID.test(id)) return null;
+    const [t, ms] = await Promise.all([
+      q(R.sb.from('game_tables').select('*').eq('id', id).maybeSingle()),
+      q(R.sb.from('game_table_members').select('*').eq('table_id', id)),
+    ]);
+    if (!t) return null;
+    await ensureProfiles([t.host_id, ...ms.map((m) => m.user_id)]).catch(() => {});
+    return toTable(t, ms);
+  },
+  async join(id) { const t0 = Date.now(); syncClock(await rpc('table_join', { p_table: id }), t0); },
+  leave: (id) => rpc('table_leave', { p_table: id }),
+  async ping(id) { const t0 = Date.now(); syncClock(await q(R.sb.rpc('table_ping', { p_table: id })), t0); },
+  next: (id) => rpc('table_next', { p_table: id }),
+  async open(game) {
+    const rows = await q(R.sb.rpc('open_tables', { p_game: game || null }));
+    await ensureProfiles(rows.map((r) => r.host_id)).catch(() => {});
+    return rows.map((r) => ({ id: r.id, game: r.game, hostId: r.host_id, people: r.people, playing: r.playing, clockSecs: r.clock_secs ?? null, options: r.options || {}, rotation: r.rotation, createdAt: ts(r.created_at) }));
+  },
+  async mine() {
+    if (!state.uid) return [];
+    const rows = await q(R.sb.rpc('my_tables'));
+    return rows.map((r) => ({ id: r.id, game: r.game, hostId: r.host_id, updatedAt: ts(r.updated_at), round: r.round || 0 }));
+  },
+};
+
+// Demo: tables kept in this browser. Two demo people sit down after you, so
+// there's a line; demo people play their own matches (you can watch them).
+function demoTables() {
+  if (!state.db.tables) state.db.tables = {};
+  return state.db.tables;
+}
+const DEMO_SITTERS = [2500, 7000]; // when demo people sit down at your table (ms after it opens)
+const localTables = {
+  async create(game, o) {
+    const u = me();
+    if (!u) fail('Log in first');
+    if (isBanned(u)) fail('You can’t do that while you’re banned');
+    if (!isGame(game)) fail('Unknown game');
+    if (o.clock != null && !CLOCKS[game]?.options.includes(o.clock)) fail('Pick a time for the clock');
+    const now = Date.now();
+    const id = localId('table');
+    demoTables()[id] = {
+      id, game, hostId: u.id, listed: o.listed !== false, clockSecs: o.clock ?? null, options: game === 'runner' ? { level: Runner.levelOf(o.level) } : {},
+      rotation: o.rotation === 'turns' ? 'turns' : 'winner', roomId: null, round: 0, createdAt: now, updatedAt: now, endedAt: null, settled: null,
+      members: [{ userId: u.id, joinedAt: now, queuedAt: now, lastSeen: now, wins: 0, played: 0 }],
+    };
+    commit();
+    return id;
+  },
+  async get(id) {
+    const t = demoTables()[id];
+    return t ? { ...t, options: { ...t.options }, members: t.members.map((m) => ({ ...m })) } : null;
+  },
+  async join(id) {
+    const u = me();
+    if (!u) fail('Log in first');
+    if (isBanned(u)) fail('You can’t do that while you’re banned');
+    const t = demoTables()[id] || fail('That game doesn’t exist');
+    if (t.endedAt) fail('This game is over');
+    const now = Date.now();
+    const m = t.members.find((x) => x.userId === u.id);
+    if (m) m.lastSeen = now;
+    else {
+      if (t.members.length >= MAX_AT_TABLE) fail('This table is full');
+      t.members.push({ userId: u.id, joinedAt: now, queuedAt: now, lastSeen: now, wins: 0, played: 0 });
+    }
+    t.updatedAt = now;
+    tableAdvance(t);
+    commit();
+  },
+  async leave(id) {
+    const t = demoTables()[id];
+    if (!t || !state.uid) return;
+    const g = t.roomId && demoGames()[t.roomId];
+    if (g && g.status === 'playing' && g.players.some((p) => p.userId === state.uid)) await demoApi.leave(t.roomId);
+    tableSettle(t);
+    t.members = t.members.filter((m) => m.userId !== state.uid);
+    if (!t.members.some((m) => !getUser(m.userId)?.demo)) t.endedAt = Date.now(); // only demo people left
+    else if (t.hostId === state.uid) t.hostId = [...t.members].sort((a, b) => a.joinedAt - b.joinedAt)[0].userId;
+    t.updatedAt = Date.now();
+    commit();
+  },
+  async ping(id) {
+    const t = demoTables()[id];
+    const m = t && t.members.find((x) => x.userId === state.uid);
+    if (m) { m.lastSeen = Date.now(); tableAdvance(t); commit(); }
+  },
+  async next(id) {
+    const t = demoTables()[id];
+    if (!t) return null;
+    tableAdvance(t);
+    commit();
+    return t.roomId;
+  },
+  async open(game) {
+    return Object.values(demoTables()).filter((t) => !t.endedAt && t.listed && (!game || t.game === game) && !t.members.some((m) => m.userId === state.uid))
+      .sort((a, b) => b.updatedAt - a.updatedAt)
+      .map((t) => ({ id: t.id, game: t.game, hostId: t.hostId, people: t.members.length, playing: !!(t.roomId && demoGames()[t.roomId]?.status === 'playing'), clockSecs: t.clockSecs, options: t.options, rotation: t.rotation, createdAt: t.createdAt }));
+  },
+  async mine() {
+    return Object.values(demoTables()).filter((t) => !t.endedAt && t.members.some((m) => m.userId === state.uid))
+      .sort((a, b) => b.updatedAt - a.updatedAt).map((t) => ({ id: t.id, game: t.game, hostId: t.hostId, updatedAt: t.updatedAt, round: t.round }));
+  },
+  // Demo people sit down and stay; the line moves when a match ends.
+  tick(id) {
+    const t = demoTables()[id];
+    if (!t || t.endedAt) return;
+    const now = Date.now();
+    let changed = false;
+    const demoIn = t.members.filter((m) => getUser(m.userId)?.demo);
+    if (t.hostId === state.uid && demoIn.length < DEMO_SITTERS.length && now - t.createdAt > DEMO_SITTERS[demoIn.length]) {
+      const used = new Set(t.members.map((m) => m.userId));
+      const who = DEMO_PEOPLE.find((u) => getUser(u) && !used.has(u));
+      if (who) { t.members.push({ userId: who, joinedAt: now, queuedAt: now, lastSeen: now, wins: 0, played: 0 }); changed = true; }
+    }
+    for (const m of t.members) if (getUser(m.userId)?.demo) m.lastSeen = now;
+    const g = t.roomId && demoGames()[t.roomId];
+    if (g) demoApi.tick(g.id);
+    if (tableSettle(t)) changed = true;
+    if (tableAdvance(t)) changed = true;
+    if (changed) commit();
+  },
+};
+// A match at the table just ended: count it, and move the line (as the database does).
+function tableSettle(t) {
+  const g = t.roomId && demoGames()[t.roomId];
+  if (!g || g.status !== 'done' || t.settled === g.id) return false;
+  t.settled = g.id;
+  const at = (seat) => g.players.find((p) => p.seat === seat)?.userId;
+  const mem = (uid) => t.members.find((m) => m.userId === uid);
+  for (const p of g.players) { const m = mem(p.userId); if (m) m.played++; }
+  const w = g.result?.winner != null ? at(g.result.winner) : null;
+  const l = g.result?.winner != null ? at(1 - g.result.winner) : null;
+  if (w && mem(w)) mem(w).wins++;
+  const now = Date.now();
+  if (w && t.rotation === 'winner') { if (mem(l)) mem(l).queuedAt = now; }
+  else { const a = mem(w || at(0)), b = mem(l || at(1)); if (a) a.queuedAt = now; if (b) b.queuedAt = now + 1; }
+  t.updatedAt = now;
+  return true;
+}
+// Starts the next match when the table is ready (as the database does).
+function tableAdvance(t) {
+  if (t.endedAt) return false;
+  tableSettle(t);
+  const now = Date.now();
+  const g = t.roomId && demoGames()[t.roomId];
+  if (g && (g.status !== 'done' || now - g.endedAt < 5000)) return false;
+  const line = [...t.members].filter((m) => now - m.lastSeen < ONLINE_MS).sort((a, b) => a.queuedAt - b.queuedAt || a.joinedAt - b.joinedAt);
+  if (line.length < 2) return false;
+  t.roomId = demoApi.startMatch(t, line[0].userId, line[1].userId);
+  t.round++;
+  t.updatedAt = now;
+  return true;
+}
+const tableApi = REMOTE ? remoteTables : localTables;
+
+export async function createTable(game, { listed = true, clock = null, level = null, rotation = 'winner' } = {}) {
+  return tableApi.create(game, { listed, clock, level, rotation });
+}
+export const openTables = (game) => tableApi.open(game).catch((e) => { console.warn('[games]', e); return []; });
+export const myTables = () => tableApi.mine().catch(() => []);
+
+// One table, kept live.
+class Table {
+  constructor(id) {
+    this.id = id;
+    this.data = undefined; // undefined = loading, null = no such table
+    this.error = null;
+    this.fns = new Set();
+  }
+  get me() { return this.data?.members.find((m) => m.userId === state.uid) || null; }
+  emit() { this.fns.forEach((fn) => fn()); }
+  load() {
+    if (this.loading) { this.again = true; return this.loading; }
+    this.loading = (async () => {
+      try {
+        const d = await tableApi.get(this.id);
+        if (this.stopped) return;
+        this.data = d;
+        this.error = null;
+      } catch (e) {
+        if (this.data === undefined) this.error = e;
+        console.warn('[games]', e);
+      } finally { this.loading = null; }
+      this.emit();
+      if (this.again) { this.again = false; this.load(); }
+    })();
+    return this.loading;
+  }
+  start() {
+    this.load().then(() => { if (this.me) this.ping(); });
+    if (!REMOTE) {
+      this.ticker = setInterval(() => { localTables.tick(this.id); }, 700);
+      this.unsub = subscribe(() => { if (!this.loading) this.load(); });
+    } else this.listen();
+    this.timer = setInterval(() => (this.me ? this.ping() : this.load()), PING_MS);
+    this.onVisible = () => { if (document.visibilityState === 'visible') (this.me ? this.ping() : this.load()); };
+    document.addEventListener('visibilitychange', this.onVisible);
+  }
+  stop() {
+    this.stopped = true;
+    clearInterval(this.timer);
+    clearInterval(this.ticker);
+    document.removeEventListener('visibilitychange', this.onVisible);
+    if (this.channel) R.sb.removeChannel(this.channel);
+    if (this.unsub) this.unsub();
+    this.fns.clear();
+  }
+  async ping() {
+    try { await tableApi.ping(this.id); } catch { /* the reload shows what's up */ }
+    if (REMOTE) await this.load();
+  }
+  // Live: the table itself, and people sitting down, getting up and checking in.
+  listen() {
+    const id = this.id;
+    const ch = R.sb.channel(`table-${id}-${Math.random().toString(36).slice(2, 8)}`);
+    ch.on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'game_tables', filter: `id=eq.${id}` }, (p) => {
+      if (!this.data || !p.new) return;
+      this.data = { ...toTable(p.new, []), members: this.data.members };
+      this.emit();
+    });
+    const member = (p) => {
+      if (!this.data) return;
+      if (p.eventType === 'DELETE') {
+        if (p.old?.table_id !== id) return;
+        this.data = { ...this.data, members: this.data.members.filter((m) => m.userId !== p.old.user_id) };
+      } else {
+        const m = toTableMember(p.new);
+        if (!getUser(m.userId)) ensureProfiles([m.userId]).then(() => this.emit()).catch(() => {});
+        this.data = { ...this.data, members: [...this.data.members.filter((x) => x.userId !== m.userId), m] };
+      }
+      this.emit();
+    };
+    ch.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'game_table_members', filter: `table_id=eq.${id}` }, member);
+    ch.on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'game_table_members', filter: `table_id=eq.${id}` }, member);
+    ch.on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'game_table_members' }, member);
+    ch.subscribe((status) => { if (status === 'SUBSCRIBED' && this.data) this.load(); });
+    this.channel = ch;
+  }
+  async act(fn) { const r = await fn(); await this.load(); return r; }
+  join() { return this.act(() => tableApi.join(this.id)); }
+  leave() { return this.act(() => tableApi.leave(this.id)); }
+  next() { return this.act(() => tableApi.next(this.id)); }
+}
+
+export function useTable(id) {
+  const [table] = useState(() => new Table(id));
+  const [, force] = useReducer((x) => x + 1, 0);
+  useEffect(() => {
+    table.fns.add(force);
+    table.start();
+    return () => table.stop();
+  }, []);
+  return table;
+}
+
+// A quick look at a table for a link card (cached for a minute).
+const tablePeeks = new Map();
+export function peekTable(id) {
+  const hit = tablePeeks.get(id);
+  if (hit && Date.now() - hit.at < 60000) return hit.p;
+  const p = (validId(id) ? tableApi.get(id) : Promise.resolve(null)).catch(() => null);
+  tablePeeks.set(id, { p, at: Date.now() });
+  return p;
 }

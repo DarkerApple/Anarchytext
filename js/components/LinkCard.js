@@ -10,7 +10,7 @@ import {
   linkPreview, useEnsure, prefs,
 } from '../store.js';
 import { tokenize, compact, internalPath } from '../utils.js';
-import { GAMES, isGame, peekGame, playerAt, resultFor } from '../games.js';
+import { GAMES, isGame, peekGame, peekTable, playerAt, resultFor, tablePath } from '../games.js';
 import { peekParty } from '../party.js';
 import { peekSurf, pageLabel } from '../surf.js';
 
@@ -116,11 +116,31 @@ function SurfCard({ id }) {
   </a>`;
 }
 
+// A game table: who's there and how far they've got.
+function TableCard({ game, id }) {
+  const g = GAMES[game];
+  const tb = useLoad(peekTable, id);
+  const host = tb && getUser(tb.hostId);
+  const open = tb && !tb.endedAt;
+  return html`<a class="lcard inner" href=${open ? tablePath(game, id) + '?join=1' : g.href}>
+    <span class="lcard-icon plain"><${Icon} name=${g.icon} size=${22}/></span>
+    <span class="lcard-text">
+      <span class="lcard-site">${t(g.name)}</span>
+      <strong class="lcard-title">${tb ? (host ? tx('{who} wants to play', { who: who(host) }) : t('Someone wants to play')) : t(g.name)}</strong>
+      <span class="lcard-desc">${!tb ? t(g.blurb) : !open ? t('This table has closed')
+        : html`${t(tb.members.length === 1 ? '1 person here' : '{n} people here', { n: tb.members.length })}${tb.round ? html` · ${t('Round {n}', { n: tb.round })}` : ''}`}</span>
+    </span>
+  </a>`;
+}
+
 function GamesLink({ path, url }) {
-  const [, , game, c] = path.split('/');
+  const [, , game, c, d] = path.split('/');
   let id = null;
-  if (c === 'join') { try { id = new URL(url).searchParams.get('id'); } catch { /* not a URL */ } }
+  let table = null;
+  if (c === 'join') { try { const q = new URL(url).searchParams; id = q.get('id'); table = q.get('table'); } catch { /* not a URL */ } }
+  else if (c === 'table') table = d || null;
   else if (c && c !== 'practice') id = c;
+  if (table && isGame(game)) return html`<${TableCard} game=${game} id=${table}/>`;
   if (!game) {
     return html`<a class="lcard inner" href="games">
       <span class="lcard-icon plain"><${Icon} name="gamepad" size=${22}/></span>

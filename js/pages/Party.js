@@ -18,8 +18,8 @@ import {
 import { useChat } from '../chat.js';
 import { ChatButton, ChatPanel, useSideChat } from '../components/Chat.js';
 import { dockParty, undockParty, setDockSlot } from '../partyDock.js';
-import { GAMES, PARTY_GAMES, inviteIn, inviteLink, createGame } from '../games.js';
-import { MiniGame } from './Games.js';
+import { GAMES, PARTY_GAMES, inviteIn, createTable, tableInviteLink } from '../games.js';
+import { MiniGame, MiniTable } from './Games.js';
 
 const MODES = [
   { value: 'turns', label: 'Take turns', icon: 'users' },
@@ -244,7 +244,7 @@ function SettingsDialog({ room, layerId }) {
 // an invite in the chat), join one someone started, and play it right here.
 const GAME_KEY = 'anarchytext.partyGame.';
 function loadPartyGame(id) {
-  try { const v = JSON.parse(sessionStorage.getItem(GAME_KEY + id) || 'null'); return v && GAMES[v.game] && typeof v.id === 'string' ? v : null; } catch { return null; }
+  try { const v = JSON.parse(sessionStorage.getItem(GAME_KEY + id) || 'null'); return v && GAMES[v.game] && typeof v.id === 'string' ? { game: v.game, id: v.id, table: !!v.table } : null; } catch { return null; }
 }
 function savePartyGame(id, g) {
   try { if (g) sessionStorage.setItem(GAME_KEY + id, JSON.stringify(g)); else sessionStorage.removeItem(GAME_KEY + id); } catch { /* private window */ }
@@ -271,7 +271,8 @@ function PartyGames({ chat, active, games, onClose }) {
       ${active ? null : html`<span class="muted small-text">${t('Play something with the party while you watch.')}</span>`}
     </div>
     <div class="pad party-games-body">
-      ${active ? html`<${MiniGame} key=${active.id} id=${active.id} game=${active.game} onClose=${onClose} onSwitch=${(nid) => games.open(active.game, nid)}/>` : html`
+      ${active ? (active.table ? html`<${MiniTable} key=${active.id} id=${active.id} game=${active.game} onClose=${onClose}/>`
+        : html`<${MiniGame} key=${active.id} id=${active.id} game=${active.game} onClose=${onClose} onSwitch=${(nid) => games.open(active.game, nid)}/>`) : html`
         <div class="party-games-pick">
           ${PARTY_GAMES.map((g) => html`<button type="button" class="party-game-btn" onClick=${() => start(g)} disabled=${!!busy}>
             ${busy === g ? html`<span class="spinner small"></span>` : html`<${Icon} name=${GAMES[g].icon} size=${22}/>`}<span>${t(GAMES[g].name)}</span></button>`)}
@@ -282,7 +283,7 @@ function PartyGames({ chat, active, games, onClose }) {
           ${invites.map(({ m, inv }) => { const u = getUser(m.userId); const mineInv = m.userId === state.uid; return html`<div class="party-invite" key=${inv.id}>
             <span class="party-invite-icon"><${Icon} name=${GAMES[inv.game].icon} size=${18}/></span>
             <span class="party-invite-text"><strong>${t(GAMES[inv.game].name)}</strong><span class="muted small-text">${mineInv ? t('Your invite') : u ? raw('@' + u.handle) : t('Someone')}</span></span>
-            <button class="btn btn-outline btn-sm" onClick=${() => games.open(inv.game, inv.id)}>${mineInv ? t('Open') : t('Join')}</button>
+            <button class="btn btn-outline btn-sm" onClick=${() => games.open(inv.game, inv.id, inv.table)}>${mineInv ? t('Open') : t('Join')}</button>
           </div>`; })}
         </div>` : null}`}
     </div>
@@ -306,13 +307,13 @@ export function PartyRoom({ id }) {
     if (g) setTimeout(() => document.querySelector('.party-games')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 60);
   };
   const partyGames = {
-    open: (game, gid) => openGame({ game, id: gid }),
-    // Start a game, invite everyone in the chat, and open it here.
+    open: (game, gid, table) => openGame({ game, id: gid, table: !!table }),
+    // Start a table (everyone in the party can line up), invite everyone in the chat, and open it here.
     start: async (game) => {
       try {
-        const gid = await createGame(game, { listed: false, level: game === 'runner' ? 'normal' : null });
-        openGame({ game, id: gid });
-        await chat.send(siteUrl(inviteLink(game, gid)));
+        const tid = await createTable(game, { listed: false, level: game === 'runner' ? 'normal' : null });
+        openGame({ game, id: tid, table: true });
+        await chat.send(siteUrl(tableInviteLink(game, tid)));
       } catch (e) { errorToast(e); }
     },
   };

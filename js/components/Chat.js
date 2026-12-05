@@ -51,7 +51,7 @@ export function ChatButton({ chat, title, sub, note, canRemove, games }) {
 // The chat page (a full-screen layer on phones, a window on bigger screens).
 function ChatDialog({ chat, title, sub, note, canRemove, games, layerId }) {
   // Opening a game from here: close the chat first, so the game is in view.
-  const g = games && { ...games, open: (game, id) => { closeLayer(layerId); games.open(game, id); }, start: (game) => { closeLayer(layerId); games.start(game); } };
+  const g = games && { ...games, open: (game, id, table) => { closeLayer(layerId); games.open(game, id, table); }, start: (game) => { closeLayer(layerId); games.start(game); } };
   useWatch(chat, sub?.room);
   const ref = useRef();
   // Phones: keep the message box above the on-screen keyboard.
@@ -158,7 +158,7 @@ function Group({ g, canRemove, manage, games }) {
 // A game invite in the chat: tap to join (right here, in a Watch Party).
 function GameInvite({ inv, mine, user, games }) {
   const g = GAMES[inv.game];
-  const open = () => (games && games.open ? games.open(inv.game, inv.id) : navigate(`games/${inv.game}/join?id=${encodeURIComponent(inv.id)}`));
+  const open = () => (games && games.open ? games.open(inv.game, inv.id, inv.table) : navigate(`games/${inv.game}/join?${inv.table ? 'table' : 'id'}=${encodeURIComponent(inv.id)}`));
   return html`<div class="chat-invite">
     <span class="chat-invite-icon"><${Icon} name=${g.icon} size=${20}/></span>
     <span class="chat-invite-text">

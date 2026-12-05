@@ -192,14 +192,30 @@ const H = Runner.HEIGHT + 30;       // world units shown, top to bottom (30 belo
 const MODE_COLORS = { cube: null, ship: '#f06292', ball: '#ff9f43', ufo: '#a06cff', wave: '#26b0d0' };
 const MODE_NAMES = { cube: 'Cube', ship: 'Ship', ball: 'Ball', ufo: 'UFO', wave: 'Wave' };
 
-export function RaceTrack({ seed, startedAt, level, ghost, active, onCrash, onPos, myScore, label }) {
+// `runners`: the others on the course, each { label, ghost }, where ghost is
+// 'bot' (the computer), { salt } (a computer run with its own slips), or a
+// function returning their last reported position. `watch`: you're not
+// racing, just watching (the camera follows whoever's ahead). When your own
+// run ends, the camera follows someone still going.
+export function RaceTrack({ seed, startedAt, level, ghost, label, runners: given, active, watch, onCrash, onPos, myScore }) {
+  const runners = given || (ghost ? [{ label, ghost }] : []);
   const canvas = useRef(null);
-  const [view, setView] = useState({ phase: 'wait', count: 0, me: 0, them: null, themOut: false, mode: 'cube', out: false, done: false });
+  const [view, setView] = useState({ phase: 'wait', count: 0, me: 0, others: [], mode: 'cube', out: false, done: false, follow: null });
   const st = useRef(null);
-  if (!st.current || st.current.seed !== seed || st.current.startedAt !== startedAt || st.current.level !== level) {
+  const key = `${seed}|${startedAt}|${level}|${runners.length}|${watch ? 1 : 0}`;
+  if (!st.current || st.current.key !== key) {
     const c = Runner.course(seed, level);
-    st.current = { seed, startedAt, level, c, roofs: roofsOf(c), me: Runner.runner(), bot: Runner.runner(), rand: seeded(seed), reported: false, sent: 0, trail: [], ghostTrail: [], burst: null, gy: null, modeAt: 0 };
+    st.current = {
+      key, c, roofs: roofsOf(c), hasMe: !watch, me: Runner.runner(), reported: false, sent: 0, trail: [], burst: null, modeAt: 0, follow: null,
+      bots: runners.map((rn) => {
+        const salt = rn.ghost === 'bot' ? 0 : rn.ghost && typeof rn.ghost === 'object' ? rn.ghost.salt || 0 : null;
+        return salt == null ? null : { r: Runner.runner(), rand: seeded(salt ? (seed ^ Math.imul(salt, 0x9e3779b1)) | 0 : seed) };
+      }),
+      gys: runners.map(() => null),
+    };
   }
+  const live = useRef({});
+  live.current = { runners, onCrash, onPos };
 
   useEffect(() => {
     const S = st.current;
@@ -218,39 +234,53 @@ export function RaceTrack({ seed, startedAt, level, ghost, active, onCrash, onPo
     let lastMode = 'cube';
     const frame = () => {
       raf = requestAnimationFrame(frame);
+      const { runners: rs, onCrash: crash, onPos: pos } = live.current;
       const now = serverNow();
       const t = (now - startedAt) / 1000;
       if (t > 0) {
-        Runner.runTo(S.c, S.me, t);
-        if (ghost === 'bot') Runner.runTo(S.c, S.bot, t, (r) => Runner.bot(S.c, r, S.rand));
+        if (S.hasMe) Runner.runTo(S.c, S.me, t);
+        S.bots.forEach((b) => { if (b) Runner.runTo(S.c, b.r, t, (r) => Runner.bot(S.c, r, b.rand)); });
       }
       const me = S.me;
       if (active && (!me.alive || me.done) && !S.reported) {
         S.reported = true;
         if (!me.alive) S.burst = { x: me.x, y: me.y, at: performance.now() };
-        onCrash && onCrash(Runner.score(me), me.done);
+        crash && crash(Runner.score(me), me.done);
       }
       if (me.mode !== lastMode) { lastMode = me.mode; S.modeAt = performance.now(); }
-      if (active && onPos && now - S.sent > 100 && t > 0) {
+      if (active && pos && now - S.sent > 100 && t > 0) {
         S.sent = now;
-        onPos({ d: Math.round(me.x), y: Math.round(me.y), m: me.mode, g: me.g, rot: Math.round(me.rot), alive: me.alive, done: me.done, score: Runner.score(me) });
+        pos({ d: Math.round(me.x), y: Math.round(me.y), m: me.mode, g: me.g, rot: Math.round(me.rot), alive: me.alive, done: me.done, score: Runner.score(me) });
       }
-      let them = null;
-      if (ghost === 'bot') them = { d: S.bot.x, y: S.bot.y, m: S.bot.mode, g: S.bot.g, rot: S.bot.rot, alive: S.bot.alive, done: S.bot.done };
-      else if (typeof ghost === 'function') {
-        const p = ghost();
-        if (p) {
-          // Positions come a few times a second: carry on at course speed in between.
-          const ahead = p.alive && !p.done && t > 0 ? S.c.speedAt(p.d) * Math.min(0.4, (Date.now() - p.at) / 1000) : 0;
-          S.gy = S.gy == null ? p.y : S.gy + (p.y - S.gy) * 0.3;
-          them = { ...p, d: Math.min(S.c.length, p.d + ahead), y: S.gy };
+      // Where everyone else is.
+      const others = rs.map((rn, i) => {
+        const b = S.bots[i];
+        if (b) {
+          const r = b.r;
+          const a = r.px != null && r.alive && !r.done ? Math.max(0, Math.min(1, (t - r.t) / Runner.STEP)) : 1;
+          return { label: rn.label, d: r.px != null ? r.px + (r.x - r.px) * a : r.x, y: r.py != null ? r.py + (r.y - r.py) * a : r.y, m: r.mode, g: r.g, rot: r.rot, alive: r.alive, done: r.done };
         }
+        const p = typeof rn.ghost === 'function' ? rn.ghost() : null;
+        if (!p) return null;
+        // Positions come a few times a second: carry on at course speed in between.
+        const ahead = p.alive && !p.done && t > 0 ? S.c.speedAt(p.d) * Math.min(0.4, (Date.now() - p.at) / 1000) : 0;
+        S.gys[i] = S.gys[i] == null ? p.y : S.gys[i] + (p.y - S.gys[i]) * 0.3;
+        return { ...p, label: rn.label, d: Math.min(S.c.length, p.d + ahead), y: S.gys[i] };
+      });
+      // Watching, or your run is over: follow someone still going (else whoever got farthest).
+      let follow = null;
+      if (t > 0 && (!S.hasMe || !me.alive || me.done)) {
+        let best = -1;
+        others.forEach((o, i) => { if (o && o.alive && !o.done && o.d > best) { best = o.d; follow = i; } });
+        if (follow == null && !S.hasMe) others.forEach((o, i) => { if (o && o.d > best) { best = o.d; follow = i; } });
       }
-      draw(ctx, el, C, S, them, t);
+      S.follow = follow;
+      draw(ctx, el, C, S, others, t, follow);
       if (now - lastView > 120) {
         lastView = now;
-        setView({ phase: t < 0 ? 'wait' : 'run', count: Math.ceil(-t), me: Math.floor(Runner.progress(S.c, me.x) * 100), them: them ? Math.floor(Runner.progress(S.c, them.d) * 100) : null,
-          themOut: them ? !them.alive || them.done : false, mode: me.mode, out: !me.alive, done: me.done });
+        setView({ phase: t < 0 ? 'wait' : 'run', count: Math.ceil(-t), me: Math.floor(Runner.progress(S.c, me.x) * 100),
+          others: others.map((o) => (o ? { label: o.label, pct: Math.floor(Runner.progress(S.c, o.d) * 100), out: !o.alive, done: o.done } : null)),
+          mode: me.mode, out: !me.alive, done: me.done, follow: follow != null ? others[follow]?.label : null });
       }
     };
     raf = requestAnimationFrame(frame);
@@ -268,21 +298,24 @@ export function RaceTrack({ seed, startedAt, level, ghost, active, onCrash, onPo
     const blur = () => press(false);
     window.addEventListener('blur', blur);
     return () => { cancelAnimationFrame(raf); window.removeEventListener('keydown', keys); window.removeEventListener('keyup', keys); window.removeEventListener('blur', blur); };
-  }, [seed, startedAt, level, active]);
+  }, [key, active]);
 
   const S = st.current;
   const down = (e) => { if (!active) return; e.preventDefault(); e.currentTarget.setPointerCapture?.(e.pointerId); S.press && S.press(true); };
   const up = (e) => { if (!active) return; e.preventDefault(); S.press && S.press(false); };
   const lv = Runner.levelOf(level);
+  const who = (o, fallback) => (o ? html`<span class=${cx((o.out || o.done) && 'muted')}><strong>${o.label || fallback}</strong> ${o.pct}%${o.done ? html` <span class="race-tag">${t('Finished!')}</span>` : ''}</span>` : html`<span></span>`);
   return html`<div class="race">
     <div class="race-score">
-      <span><strong>${t('You')}</strong> ${view.me}%${view.done ? html` <span class="race-tag">${t('Finished!')}</span>` : view.out ? html` <span class="race-tag out">${t('Crashed')}</span>` : null}</span>
+      ${S.hasMe ? html`<span><strong>${t('You')}</strong> ${view.me}%${view.done ? html` <span class="race-tag">${t('Finished!')}</span>` : view.out ? html` <span class="race-tag out">${t('Crashed')}</span>` : null}</span>`
+        : who(view.others[0], t('Them'))}
       <span class="race-level">${t(Runner.LEVEL_NAMES[lv])}</span>
-      ${view.them != null ? html`<span class=${cx(view.themOut && 'muted')}><strong>${label || t('Them')}</strong> ${view.them}%</span>` : html`<span></span>`}
+      ${who(S.hasMe ? view.others[0] : view.others[1], t('Them'))}
     </div>
     <div class="race-stage" onPointerDown=${down} onPointerUp=${up} onPointerCancel=${up} onContextMenu=${(e) => e.preventDefault()}>
       <canvas ref=${canvas} class="race-canvas"></canvas>
       ${view.phase === 'wait' && view.count > 0 ? html`<div class="race-count">${view.count}</div>` : null}
+      ${view.follow ? html`<div class="race-watching"><${Icon} name="eye" size=${14}/> ${t('Watching {name}', { name: view.follow })}</div>` : null}
     </div>
     ${active ? html`<button type="button" class="btn btn-primary race-btn" onPointerDown=${down} onPointerUp=${up} onPointerCancel=${up} onPointerLeave=${up} onContextMenu=${(e) => e.preventDefault()}>
         <${Icon} name="chevronUp" size=${18}/> ${t(view.mode === 'ship' || view.mode === 'wave' ? 'Hold to go up' : view.mode === 'ball' ? 'Tap to flip' : view.mode === 'ufo' ? 'Tap to flap' : 'Tap or hold to jump')}</button>
@@ -307,7 +340,7 @@ function roofsOf(c) {
   return out;
 }
 
-function draw(ctx, el, C, S, them, time) {
+function draw(ctx, el, C, S, others, time, follow) {
   const w = el.clientWidth || 600;
   const dpr = window.devicePixelRatio || 1;
   const scale = w / Runner.VIEW;
@@ -321,7 +354,9 @@ function draw(ctx, el, C, S, them, time) {
   const a = me.px != null && me.alive && !me.done ? Math.max(0, Math.min(1, (time - me.t) / Runner.STEP)) : 1;
   const mx = me.px != null ? me.px + (me.x - me.px) * a : me.x;
   const my = me.py != null ? me.py + (me.y - me.py) * a : me.y;
-  const x0 = mx - Runner.RUNNER_X;
+  // The camera: on you, or on whoever you're watching.
+  const cam = follow != null && others[follow] ? others[follow].d : S.hasMe ? mx : 0;
+  const x0 = cam - Runner.RUNNER_X;
   const GROUND = Runner.HEIGHT; // screen y of the floor
   const Y = (y) => GROUND - y;
   const U = Runner.U;
@@ -332,7 +367,7 @@ function draw(ctx, el, C, S, them, time) {
   ctx.fillRect(0, GROUND, Runner.VIEW, H - GROUND);
   ctx.fillStyle = C.line;
   ctx.fillRect(0, GROUND, Runner.VIEW, 2);
-  for (let x = -((mx * 0.5) % 60); x < Runner.VIEW; x += 60) ctx.fillRect(x, GROUND + 12, 18, 2);
+  for (let x = -((cam * 0.5) % 60); x < Runner.VIEW; x += 60) ctx.fillRect(x, GROUND + 12, 18, 2);
   for (const [from0, to0] of S.roofs) {
     if (!vis(from0, to0 - from0)) continue;
     const from = Math.max(0, from0 - x0), to = Math.min(Runner.VIEW, to0 - x0);
@@ -346,8 +381,10 @@ function draw(ctx, el, C, S, them, time) {
     const fx = c.length - x0;
     for (let yy = 0; yy < GROUND; yy += 15) for (let k = 0; k < 2; k++) { ctx.fillStyle = (yy / 15 + k) % 2 ? C.ink : C.bg; ctx.fillRect(fx + k * 8, yy, 8, 15); }
   }
-  // The course.
-  for (let k = Math.max(0, me.i - 2); k < c.obs.length; k++) {
+  // The course (from the first thing that's still on screen).
+  if (S.drawI == null || (c.obs[S.drawI] && c.obs[S.drawI].x > x0)) S.drawI = 0;
+  while (S.drawI < c.obs.length - 1 && c.obs[S.drawI].x + (c.obs[S.drawI].w || U) < x0 - 2 * U) S.drawI++;
+  for (let k = S.drawI; k < c.obs.length; k++) {
     const o = c.obs[k];
     if (o.x > x0 + Runner.VIEW + U) break;
     if (!vis(o.x, o.w || U)) continue;
@@ -400,17 +437,24 @@ function draw(ctx, el, C, S, them, time) {
       ctx.fillText(o.s > 1.3 ? '›››' : o.s > 1 ? '››' : o.s < 1 ? '‹' : '›', x, Y(Runner.CEIL / 2) + 8);
     }
   }
-  // The other player, as an outline.
-  if (them && time > 0) {
-    const gx = them.d - x0;
-    if (gx > -40 && gx < Runner.VIEW + 40) {
-      ctx.globalAlpha = them.alive ? 0.85 : 0.35;
-      player(ctx, them.m || 'cube', gx, Y(them.y), them.rot || 0, them.g || 1, { stroke: C.faint, fill: null });
-      ctx.globalAlpha = 1;
+  // The others, as outlines (the one you're watching, filled in, with their name).
+  if (time > 0) others.forEach((o, i) => {
+    if (!o) return;
+    const gx = o.d - x0;
+    if (gx < -40 || gx > Runner.VIEW + 40) return;
+    const watched = i === follow;
+    ctx.globalAlpha = o.alive || o.done ? (watched ? 1 : 0.85) : 0.35;
+    player(ctx, o.m || 'cube', gx, Y(o.y), o.rot || 0, o.g || 1, watched ? { stroke: C.ink, fill: C.soft } : { stroke: C.faint, fill: null });
+    if (watched && o.label) {
+      ctx.fillStyle = C.soft;
+      ctx.font = '700 12px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(o.label, gx + Runner.SIZE / 2, Y(o.y) - Runner.SIZE - 8);
     }
-  }
+    ctx.globalAlpha = 1;
+  });
   // You.
-  if (me.alive || time <= 0 || me.done) {
+  if (S.hasMe && (me.alive || time <= 0 || me.done)) {
     if (me.mode === 'wave') {
       S.trail.push([mx, my]);
       if (S.trail.length > 80) S.trail.shift();
@@ -422,9 +466,9 @@ function draw(ctx, el, C, S, them, time) {
       ctx.stroke();
     } else S.trail.length = 0;
     const rot = me.prot != null && me.alive ? me.prot + (me.rot - me.prot) * a : me.rot;
-    player(ctx, me.mode, Runner.RUNNER_X, Y(my), rot, me.g, { stroke: C.ink, fill: C.me });
-  } else if (S.burst) {
-    // Crashed: a little burst of squares.
+    player(ctx, me.mode, mx - x0, Y(my), rot, me.g, { stroke: C.ink, fill: C.me });
+  } else if (S.hasMe && S.burst) {
+    // Crashed: a little burst of squares, where it happened.
     const age = (performance.now() - S.burst.at) / 1000;
     if (age < 0.8) {
       ctx.fillStyle = C.me;
@@ -433,14 +477,14 @@ function draw(ctx, el, C, S, them, time) {
         const ang = (i / 10) * Math.PI * 2;
         const d = 10 + age * 160;
         const s2 = 7 * (1 - age);
-        ctx.fillRect(Runner.RUNNER_X + 15 + Math.cos(ang) * d - s2 / 2, Y(S.burst.y) - 15 + Math.sin(ang) * d - s2 / 2, s2, s2);
+        ctx.fillRect(S.burst.x - x0 + 15 + Math.cos(ang) * d - s2 / 2, Y(S.burst.y) - 15 + Math.sin(ang) * d - s2 / 2, s2, s2);
       }
       ctx.globalAlpha = 1;
     }
   }
   // A new mode: say which, for a moment.
   const since = (performance.now() - S.modeAt) / 1000;
-  if (S.modeAt && since < 0.9 && me.alive) {
+  if (S.hasMe && S.modeAt && since < 0.9 && me.alive) {
     ctx.globalAlpha = 1 - since / 0.9;
     ctx.fillStyle = MODE_COLORS[me.mode] || C.me;
     ctx.font = '800 20px system-ui, sans-serif';
@@ -448,12 +492,14 @@ function draw(ctx, el, C, S, them, time) {
     ctx.fillText(t(MODE_NAMES[me.mode]), Runner.VIEW / 2, 46);
     ctx.globalAlpha = 1;
   }
-  // How far along: you, and them.
+  // How far along: you, and the others.
   ctx.fillStyle = C.line;
   ctx.fillRect(12, 10, Runner.VIEW - 24, 4);
-  ctx.fillStyle = C.me;
-  ctx.fillRect(12, 10, (Runner.VIEW - 24) * Runner.progress(c, mx), 4);
-  if (them) { ctx.fillStyle = C.faint; ctx.fillRect(12 + (Runner.VIEW - 24) * Runner.progress(c, them.d) - 2, 7, 4, 10); }
+  if (S.hasMe) {
+    ctx.fillStyle = C.me;
+    ctx.fillRect(12, 10, (Runner.VIEW - 24) * Runner.progress(c, mx), 4);
+  }
+  others.forEach((o, i) => { if (o) { ctx.fillStyle = i === follow ? C.soft : C.faint; ctx.fillRect(12 + (Runner.VIEW - 24) * Runner.progress(c, o.d) - 2, 7, 4, 10); } });
 }
 
 // The player's shape for each mode. (x, yBottom) is the bottom-left of its box.

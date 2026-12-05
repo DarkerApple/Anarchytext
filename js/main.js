@@ -22,7 +22,7 @@ import { ExplorePage, NotificationsPage, BookmarksPage } from './pages/Explore.j
 import { SettingsPage } from './pages/Settings.js';
 import { AuthPage } from './pages/Auth.js';
 import { PartyHub, PartyRoom } from './pages/Party.js';
-import { GamesHub, GameLobby, GameRoomPage, PracticePage, isGame } from './pages/Games.js';
+import { GamesHub, GameLobby, GameRoomPage, PracticePage, TablePage, isGame } from './pages/Games.js';
 import { SurfHub, SurfRoom } from './pages/Surf.js';
 import { PartyDock } from './components/PartyDock.js';
 
@@ -73,6 +73,7 @@ function matchRoute(parts) {
         if (!c) return { page: html`<${PartyHub}/>` };
         return d ? null : { page: html`<${PartyRoom} id=${c}/>`, wide: true };
       }
+      if (isGame(b) && c === 'table') return d ? { page: html`<${TablePage} key=${d} game=${b} id=${d}/>`, wide: true } : null;
       if (!isGame(b) || d) return null;
       if (!c) return { page: html`<${GameLobby} game=${b}/>` };
       if (c === 'practice') return { page: html`<${PracticePage} game=${b}/>` };
@@ -97,8 +98,9 @@ function Redirect({ to }) {
 // when shared; here they go on to the game or party and join it.
 function Invite({ to }) {
   useEffect(() => {
-    const id = route().query.id;
-    navigate(/^[\w-]{6,64}$/.test(id || '') ? `${to}/${encodeURIComponent(id)}?join=1` : to, { replace: true });
+    const { id, table } = route().query;
+    const ok = (v) => /^[\w-]{6,64}$/.test(v || '');
+    navigate(ok(table) ? `${to}/table/${encodeURIComponent(table)}?join=1` : ok(id) ? `${to}/${encodeURIComponent(id)}?join=1` : to, { replace: true });
   }, []);
   return null;
 }
