@@ -472,6 +472,18 @@ const api = REMOTE ? remoteApi : demoApi;
 // The link to send someone. It opens a real page (games/chess/join) whose
 // link preview says what it is, then goes on to the game and joins it.
 export const inviteLink = (game, id) => `games/${game}/join?id=${encodeURIComponent(id)}`;
+
+// A game invite inside a chat message is just its invite link; chats show it as a card.
+const INVITE_RE = /(?:https?:\/\/([^\s/]+))?\/?\bgames\/([a-z]+)\/join\?id=([A-Za-z0-9_-]{4,64})/;
+export function inviteIn(text) {
+  const m = INVITE_RE.exec(String(text || ''));
+  if (!m || !isGame(m[2])) return null;
+  // Only links to this site (another site's link is just a link).
+  if (m[1] && m[1] !== location.host && !/(^|\.)anarchytext\.com$/i.test(m[1])) return null;
+  return { game: m[2], id: m[3], rest: String(text).replace(m[0], '').trim() };
+}
+// The games you can play with a Watch Party.
+export const PARTY_GAMES = ['tictactoe', 'chess', 'walls', 'runner'];
 export const validId = (id) => /^[\w-]{6,64}$/.test(id || '');
 
 // A quick look at a game for a link card (cached for a minute).

@@ -6,6 +6,8 @@ import { Avatar, Spinner, RichText, Time, cx } from './common.js';
 import { getUser, state, isHiddenFor } from '../store.js';
 import { openModal, closeLayer, openMenu, errorToast, confirmDialog } from '../ui.js';
 import { CHAT_LIMIT } from '../chat.js';
+import { GAMES, PARTY_GAMES, inviteIn } from '../games.js';
+import { navigate } from '../router.js';
 
 const GROUP_MS = 5 * 60 * 1000;
 
@@ -35,17 +37,21 @@ function useWatch(...things) {
 }
 
 // The header button that opens the chat page, with how many messages you haven't seen.
-export function ChatButton({ chat, title, sub, note, canRemove }) {
+// `games` (a Watch Party): { start(game) } to invite people to a game from the
+// message box, and { open(game, id) } to open an invite where you are.
+export function ChatButton({ chat, title, sub, note, canRemove, games }) {
   if (!chat) return null;
   const n = chat.unread;
-  const open = () => openModal(ChatDialog, { chat, title, sub, note, canRemove }, { full: true, size: 'sm', label: t('Chat') });
+  const open = () => openModal(ChatDialog, { chat, title, sub, note, canRemove, games }, { full: true, size: 'sm', label: t('Chat') });
   return html`<button class="icon-btn chat-btn" aria-label=${n ? t('Chat ({n} new)', { n }) : t('Chat')} title="Chat" onClick=${open}>
     <${Icon} name="chat" size=${20}/>${n ? html`<span class="chat-badge">${n > 9 ? '9+' : n}</span>` : null}
   </button>`;
 }
 
 // The chat page (a full-screen layer on phones, a window on bigger screens).
-function ChatDialog({ chat, title, sub, note, canRemove, layerId }) {
+function ChatDialog({ chat, title, sub, note, canRemove, games, layerId }) {
+  // Opening a game from here: close the chat first, so the game is in view.
+  const g = games && { ...games, open: (game, id) => { closeLayer(layerId); games.open(game, id); }, start: (game) => { closeLayer(layerId); games.start(game); } };
   useWatch(chat, sub?.room);
   const ref = useRef();
   // Phones: keep the message box above the on-screen keyboard.
@@ -68,21 +74,21 @@ function ChatDialog({ chat, title, sub, note, canRemove, layerId }) {
         ${status ? html`<span class=${cx('small-text', sub.hot?.() ? 'games-yours' : 'muted')}>${status}</span>` : null}
       </span>
     </header>
-    <${ChatBody} chat=${chat} note=${note} canRemove=${canRemove} autoFocus/>
+    <${ChatBody} chat=${chat} note=${note} canRemove=${canRemove} games=${g} autoFocus/>
   </div>`;
 }
 
 // The panel beside a game or party.
-export function ChatPanel({ chat, note, canRemove }) {
+export function ChatPanel({ chat, note, canRemove, games }) {
   useWatch(chat);
   if (!chat) return null;
   return html`<section class="card chat-panel">
     <h2 class="card-title pad-x chat-panel-head"><${Icon} name="chat" size=${18}/> Chat</h2>
-    <${ChatBody} chat=${chat} note=${note} canRemove=${canRemove}/>
+    <${ChatBody} chat=${chat} note=${note} canRemove=${canRemove} games=${games}/>
   </section>`;
 }
 
-function ChatBody({ chat, note, canRemove, autoFocus }) {
+function ChatBody({ chat, note, canRemove, games, autoFocus }) {
   useWatch(chat);
   const listRef = useRef();
   const stick = useRef(true); // keep scrolled to the newest message
@@ -126,29 +132,44 @@ function ChatBody({ chat, note, canRemove, autoFocus }) {
             <strong>No messages yet</strong>
             <span class="muted small-text">${note}</span>
           </div>`
-            : groups.map((g) => html`<${Group} key=${g.msgs[0].id} g=${g} canRemove=${canRemove} manage=${manage}/>`)}
+            : groups.map((g) => html`<${Group} key=${g.msgs[0].id} g=${g} canRemove=${canRemove} manage=${manage} games=${games}/>`)}
     </div>
     ${list.length ? html`<p class="chat-note muted">${note}</p>` : null}
-    <${Composer} chat=${chat} autoFocus=${autoFocus}/>
+    <${Composer} chat=${chat} autoFocus=${autoFocus} games=${games}/>
   </div>`;
 }
 
-function Group({ g, canRemove, manage }) {
+function Group({ g, canRemove, manage, games }) {
   const mine = g.userId === state.uid;
   const u = getUser(g.userId);
   return html`<div class=${cx('chat-group', mine && 'mine')}>
     ${mine ? null : html`<span class="chat-av">${u ? html`<${Avatar} user=${u} size=${30}/>` : html`<span class="chat-av-blank"><${Icon} name="user" size=${16}/></span>`}</span>`}
     <div class="chat-group-body">
       <div class="chat-meta">${mine ? null : html`<strong>${u ? raw(u.name) : t('Someone')}</strong>`}<${Time} ts=${g.msgs[0].createdAt}/></div>
-      ${g.msgs.map((m) => html`<div key=${m.id} class=${cx('chat-msg', m.pending && 'pending')}>
-        <${RichText} text=${m.body} class="chat-text"/>
+      ${g.msgs.map((m) => { const inv = inviteIn(m.body); return html`<div key=${m.id} class=${cx('chat-msg', m.pending && 'pending', inv && 'has-invite')}>
+        ${inv ? html`${inv.rest ? html`<${RichText} text=${inv.rest} class="chat-text"/>` : null}<${GameInvite} inv=${inv} mine=${mine} user=${u} games=${games}/>`
+          : html`<${RichText} text=${m.body} class="chat-text"/>`}
         ${!m.pending && canRemove?.(m) ? html`<button class="chat-more" aria-label="More" title="More" onClick=${(e) => manage(e, m)}><${Icon} name="more" size=${16}/></button>` : null}
-      </div>`)}
+      </div>`; })}
     </div>
   </div>`;
 }
 
-function Composer({ chat, autoFocus }) {
+// A game invite in the chat: tap to join (right here, in a Watch Party).
+function GameInvite({ inv, mine, user, games }) {
+  const g = GAMES[inv.game];
+  const open = () => (games && games.open ? games.open(inv.game, inv.id) : navigate(`games/${inv.game}/join?id=${encodeURIComponent(inv.id)}`));
+  return html`<div class="chat-invite">
+    <span class="chat-invite-icon"><${Icon} name=${g.icon} size=${20}/></span>
+    <span class="chat-invite-text">
+      <strong>${mine ? t('You invited everyone to {game}', { game: t(g.name) }) : t('{name} wants to play {game}', { name: user ? user.name : t('Someone'), game: t(g.name) })}</strong>
+      <span class="small-text muted">${mine ? t('It starts when someone joins.') : t('Tap Join to play.')}</span>
+    </span>
+    <button type="button" class="btn btn-primary btn-sm" onClick=${open}>${mine ? t('Open') : t('Join')}</button>
+  </div>`;
+}
+
+function Composer({ chat, autoFocus, games }) {
   const [text, setText] = useState('');
   const ref = useRef();
   const grow = () => {
@@ -171,7 +192,9 @@ function Composer({ chat, autoFocus }) {
     // Enter sends; Shift+Enter is a new line. (Not while an input method is composing, e.g. Korean or Japanese.)
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); send(); }
   };
+  const pickGame = (e) => openMenu(e.currentTarget, PARTY_GAMES.map((id) => ({ label: t('Play {game}', { game: t(GAMES[id].name) }), icon: GAMES[id].icon, onClick: () => games.start(id) })), { title: t('Invite everyone to a game'), align: 'left' });
   return html`<form class="chat-compose" onSubmit=${(e) => { e.preventDefault(); send(); }}>
+    ${games && games.start ? html`<button type="button" class="icon-btn chat-game-btn" aria-label="Invite everyone to a game" title="Invite everyone to a game" onClick=${pickGame}><${Icon} name="gamepad" size=${20}/></button>` : null}
     <textarea ref=${ref} class="input chat-input" rows="1" value=${text} placeholder="Write a message…" aria-label="Write a message"
       maxLength=${CHAT_LIMIT * 2} onInput=${(e) => setText(e.currentTarget.value)} onKeyDown=${onKey}></textarea>
     ${len > CHAT_LIMIT - 100 ? html`<span class=${cx('chat-count', len > CHAT_LIMIT && 'over')}>${CHAT_LIMIT - len}</span>` : null}

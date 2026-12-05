@@ -1845,3 +1845,31 @@ input, textarea, select, [contenteditable], [contenteditable] * { -webkit-user-s
 .player-clock.low { color: var(--danger); }
 .player-clock.ticking.low { background: var(--danger); color: #fff; }
 .game-row-clock { display: inline-flex; align-items: center; gap: 3px; }
+
+/* ------------------------------------------------- games in a Watch Party */
+.chat-msg.has-invite { flex-wrap: wrap; }
+.chat-invite { display: flex; align-items: center; gap: 10px; min-width: 0; max-width: 300px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 16px; background: var(--surface); }
+.chat-msg.pending .chat-invite { opacity: .6; }
+.chat-invite-icon { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 50%; background: var(--accent-softer, var(--sunken)); color: var(--accent); }
+.chat-invite-text { display: flex; flex-direction: column; min-width: 0; flex: 1; font-size: .9rem; line-height: 1.3; overflow-wrap: anywhere; }
+.chat-invite .btn { flex: none; }
+.chat-game-btn { flex: none; align-self: flex-end; height: 40px; width: 40px; }
+.party-games-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 12px; padding-top: 14px; }
+.party-games-head .card-title { padding: 0; margin: 0; display: inline-flex; align-items: center; gap: 8px; }
+.party-games-body { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); }
+.party-games-pick { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+@media (max-width: 520px) { .party-games-pick { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.party-game-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 76px; padding: 10px 6px; border: 1px solid var(--border); border-radius: var(--r); background: var(--surface); color: var(--text); font: inherit; font-size: .88rem; font-weight: 700; text-align: center; cursor: pointer; overflow-wrap: anywhere; }
+.party-game-btn:hover { border-color: var(--border-strong); background: var(--hover); }
+.party-game-btn > .icon { color: var(--accent); }
+.party-invites { display: grid; gap: 6px; }
+.party-invite { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--r); min-width: 0; }
+.party-invite-icon { flex: none; display: inline-flex; color: var(--accent); }
+.party-invite-text { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.3; overflow-wrap: anywhere; }
+.mini-game { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); }
+.mini-game-head { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.mini-game-title { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.mini-game-title > .icon { color: var(--accent); }
+.mini-game-note { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; border-radius: var(--r); background: var(--sunken); min-width: 0; overflow-wrap: anywhere; }
+.mini-game .game-board { min-width: 0; }
+.mini-game .game-board > * { max-width: 100%; }

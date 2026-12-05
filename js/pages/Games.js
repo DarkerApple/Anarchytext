@@ -443,6 +443,57 @@ function RoomView({ room, game, practice }) {
   </div>`;
 }
 
+// A game inside another page (a Watch Party): the board, the two players and
+// what's happening, with a button to open the full game page.
+export function MiniGame({ id, game, onClose, onSwitch }) {
+  useStore();
+  const room = useGameRoom(id);
+  const d = room.data;
+  const [busy, setBusy] = useState(false);
+  const [, tick] = useState(0);
+  const fast = !!(d && d.clockSecs && d.status === 'playing');
+  useEffect(() => { const i = setInterval(() => tick((x) => x + 1), fast ? 100 : 1000); return () => clearInterval(i); }, [fast]);
+  const run = async (fn) => { if (busy) return; setBusy(true); try { await fn(); } catch (e) { errorToast(e); } setBusy(false); };
+  const close = html`<button class="icon-btn" aria-label="Close the game" title="Close the game" onClick=${onClose}><${Icon} name="x" size=${18}/></button>`;
+  if (d === undefined) return html`<div class="mini-game"><div class="mini-game-head"><span class="mini-game-title"><strong>${name(game)}</strong></span>${close}</div>
+    ${room.error ? html`<p class="muted small-text">Can’t load this game.</p>` : html`<div class="center pad"><${Spinner}/></div>`}</div>`;
+  if (d === null) return html`<div class="mini-game"><div class="mini-game-head"><span class="mini-game-title"><strong>${name(game)}</strong></span>${close}</div>
+    <p class="muted small-text">This game doesn’t exist any more.</p></div>`;
+  const g = d.game;
+  const seat = room.seat;
+  const top = seat === 1 ? 0 : 1;
+  const bottom = 1 - top;
+  const resign = async () => {
+    if (!(await confirmDialog({ title: g === 'runner' ? 'Give up the race?' : 'Resign this game?', body: 'The other player wins.', confirm: g === 'runner' ? 'Give up' : 'Resign', danger: true }))) return;
+    run(() => room.leave());
+  };
+  const again = () => run(async () => {
+    const nid = await room.rematch();
+    if (nid === d.id) await room.load(); else onSwitch && onSwitch(nid);
+  });
+  return html`<div class="mini-game">
+    <div class="mini-game-head">
+      <span class="mini-game-title"><${Icon} name=${GAMES[g].icon} size=${18}/><strong>${name(g)}</strong>
+        <span class=${cx('small-text', room.myTurn ? 'games-yours' : 'muted')}>${roomStatus(room, g, false)}</span></span>
+      <a class="icon-btn" href=${roomPath(g, d.id)} aria-label="Open the full game" title="Open the full game"><${Icon} name="maximize" size=${17}/></a>
+      ${close}
+    </div>
+    ${d.status === 'waiting' ? (seat != null
+      ? html`<div class="mini-game-note"><span class="muted small-text">${t('Waiting for someone from the party to join…')}</span>
+          <button class="btn btn-ghost btn-sm" onClick=${() => run(async () => { await room.leave(); onClose(); })} disabled=${busy}><${Icon} name="x" size=${15}/> Cancel</button></div>`
+      : me() ? html`<div class="mini-game-note"><span class="small-text">${t('{who} wants to play', { who: '@' + (getUser(d.hostId)?.handle || '?') })}</span>
+          <button class="btn btn-primary btn-sm" onClick=${() => run(() => room.join())} disabled=${busy}><${Icon} name="play" size=${15} filled/> Join game</button></div>` : null) : null}
+    ${d.status === 'done' ? html`<div class=${cx('mini-game-note game-result', resultFor(d, seat))}>
+      <span><strong>${headline(room, false)}</strong> <span class="muted small-text">${t(REASONS[d.result?.reason] || 'Game over')}</span></span>
+      ${seat != null && d.result?.reason !== 'cancelled' ? html`<button class="btn btn-primary btn-sm" onClick=${again} disabled=${busy}><${Icon} name="refresh" size=${15}/> ${d.nextRoom ? t('Join the rematch') : t('Play again')}</button>` : null}
+    </div>` : null}
+    ${g !== 'runner' || d.status !== 'waiting' ? html`<${PlayerChip} room=${room} seat=${top}/>` : null}
+    <div class="game-board">${board(room, g, false)}</div>
+    ${g !== 'runner' || d.status !== 'waiting' ? html`<${PlayerChip} room=${room} seat=${bottom}/>` : null}
+    ${d.status === 'playing' && seat != null ? html`<div class="row-gap"><button class="btn btn-ghost btn-sm" onClick=${resign} disabled=${busy}><${Icon} name="flag" size=${15}/> ${g === 'runner' ? t('Give up') : t('Resign')}</button></div>` : null}
+  </div>`;
+}
+
 function WaitingCard({ room, game, invite, busy, run, cancel, route }) {
   const d = room.data;
   const host = getUser(d.hostId);

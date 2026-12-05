@@ -18,6 +18,8 @@ import {
 import { useChat } from '../chat.js';
 import { ChatButton, ChatPanel, useSideChat } from '../components/Chat.js';
 import { dockParty, undockParty, setDockSlot } from '../partyDock.js';
+import { GAMES, PARTY_GAMES, inviteIn, inviteLink, createGame } from '../games.js';
+import { MiniGame } from './Games.js';
 
 const MODES = [
   { value: 'turns', label: 'Take turns', icon: 'users' },
@@ -237,6 +239,56 @@ function SettingsDialog({ room, layerId }) {
   </form>`;
 }
 
+// ------------------------------------------------------------ games ---
+// Play something with the party while you watch: start a game (everyone gets
+// an invite in the chat), join one someone started, and play it right here.
+const GAME_KEY = 'anarchytext.partyGame.';
+function loadPartyGame(id) {
+  try { const v = JSON.parse(sessionStorage.getItem(GAME_KEY + id) || 'null'); return v && GAMES[v.game] && typeof v.id === 'string' ? v : null; } catch { return null; }
+}
+function savePartyGame(id, g) {
+  try { if (g) sessionStorage.setItem(GAME_KEY + id, JSON.stringify(g)); else sessionStorage.removeItem(GAME_KEY + id); } catch { /* private window */ }
+}
+const INVITE_FRESH_MS = 30 * 60 * 1000;
+
+function PartyGames({ chat, active, games, onClose }) {
+  const [busy, setBusy] = useState(null);
+  // Invites from the chat in the last half hour, newest first.
+  const now = Date.now();
+  const seen = new Set();
+  const invites = (chat.list || []).slice().reverse()
+    .map((m) => ({ m, inv: inviteIn(m.body) }))
+    .filter(({ m, inv }) => inv && !m.pending && now - m.createdAt < INVITE_FRESH_MS && !seen.has(inv.id) && seen.add(inv.id))
+    .slice(0, 4);
+  const start = async (game) => {
+    if (busy) return;
+    setBusy(game);
+    try { await games.start(game); } finally { setBusy(null); }
+  };
+  return html`<section class="card party-games">
+    <div class="party-games-head pad-x">
+      <h2 class="card-title"><${Icon} name="gamepad" size=${19}/> Games</h2>
+      ${active ? null : html`<span class="muted small-text">${t('Play something with the party while you watch.')}</span>`}
+    </div>
+    <div class="pad party-games-body">
+      ${active ? html`<${MiniGame} key=${active.id} id=${active.id} game=${active.game} onClose=${onClose} onSwitch=${(nid) => games.open(active.game, nid)}/>` : html`
+        <div class="party-games-pick">
+          ${PARTY_GAMES.map((g) => html`<button type="button" class="party-game-btn" onClick=${() => start(g)} disabled=${!!busy}>
+            ${busy === g ? html`<span class="spinner small"></span>` : html`<${Icon} name=${GAMES[g].icon} size=${22}/>`}<span>${t(GAMES[g].name)}</span></button>`)}
+        </div>
+        <p class="field-hint">${t('Everyone in the party gets an invite in the chat.')}</p>
+        ${invites.length ? html`<div class="party-invites">
+          <span class="field-label">${t('Invites from the party')}</span>
+          ${invites.map(({ m, inv }) => { const u = getUser(m.userId); const mineInv = m.userId === state.uid; return html`<div class="party-invite" key=${inv.id}>
+            <span class="party-invite-icon"><${Icon} name=${GAMES[inv.game].icon} size=${18}/></span>
+            <span class="party-invite-text"><strong>${t(GAMES[inv.game].name)}</strong><span class="muted small-text">${mineInv ? t('Your invite') : u ? raw('@' + u.handle) : t('Someone')}</span></span>
+            <button class="btn btn-outline btn-sm" onClick=${() => games.open(inv.game, inv.id)}>${mineInv ? t('Open') : t('Join')}</button>
+          </div>`; })}
+        </div>` : null}`}
+    </div>
+  </section>`;
+}
+
 // ------------------------------------------------------------- the room ---
 export function PartyRoom({ id }) {
   useStore();
@@ -246,6 +298,24 @@ export function PartyRoom({ id }) {
   // Everyone in the party can chat.
   const chat = useChat('party', id, !!(d && !d.party.endedAt && memberOf(d) && me()));
   const side = useSideChat();
+  // A game being played right here, in the party's Games card.
+  const [activeGame, setActiveGame] = useState(() => loadPartyGame(id));
+  const openGame = (g) => {
+    setActiveGame(g);
+    savePartyGame(id, g);
+    if (g) setTimeout(() => document.querySelector('.party-games')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 60);
+  };
+  const partyGames = {
+    open: (game, gid) => openGame({ game, id: gid }),
+    // Start a game, invite everyone in the chat, and open it here.
+    start: async (game) => {
+      try {
+        const gid = await createGame(game, { listed: false, level: game === 'runner' ? 'normal' : null });
+        openGame({ game, id: gid });
+        await chat.send(siteUrl(inviteLink(game, gid)));
+      } catch (e) { errorToast(e); }
+    },
+  };
   // While you're in the party, its player keeps going as you look around the site.
   const inParty = !!(d && !d.party.endedAt && memberOf(d));
   useEffect(() => { if (inParty) dockParty(id); }, [inParty, id]);
@@ -280,21 +350,23 @@ export function PartyRoom({ id }) {
   const chatNote = t('Only people in the party can see this chat.');
   const canRemove = (m) => m.userId === state.uid || isLeader(room.data);
   const chatSub = { room, text: () => { const it = room.data && nowPlaying(room.data); return it ? html`<${Icon} name="play" size=${11} filled/> ${raw(itemTitle(it))}` : null; } };
+  const games = chat ? partyGames : null;
   return html`<div class="party-room">
     <${PageHeader} title=${raw(d.party.name)} backTo=${BASE}
       sub=${html`<span class="party-sub"><span>${modeLabel(d.party.mode)}</span><span class="dot">·</span><span class="online-text"><span class="online-dot on"></span>${t('{n} online', { n: online })}</span></span>`}
-      actions=${html`${chat && !side ? html`<${ChatButton} chat=${chat} title=${raw(d.party.name)} note=${chatNote} canRemove=${canRemove} sub=${chatSub}/>` : null}
+      actions=${html`${chat && !side ? html`<${ChatButton} chat=${chat} title=${raw(d.party.name)} note=${chatNote} canRemove=${canRemove} sub=${chatSub} games=${games}/>` : null}
         <button class="icon-btn" aria-label="Share" title="Share" onClick=${() => shareLink(partyInvite(d.party.id), { title: d.party.name })}><${Icon} name="share" size=${20}/></button>
         ${mine || canKick(d) ? html`<button class="icon-btn" aria-label="More" title="More" onClick=${(e) => roomMenu(e.currentTarget, room)}><${Icon} name="more" size=${20}/></button>` : null}`}/>
     <div class="party-body">
       <div class="party-main">
         ${mine ? html`<${StageSlot}/>` : html`<${JoinCard} room=${room}/>`}
         <${NowPlaying} room=${room}/>
+        ${chat ? html`<${PartyGames} chat=${chat} active=${activeGame} games=${partyGames} onClose=${() => openGame(null)}/>` : null}
         ${mine ? (canAdd(d) ? html`<${AddPanel} room=${room}/>`
           : html`<section class="card pad party-leader-only"><${Icon} name="crown" size=${18}/><span>Only the party leader picks what plays in this party.</span></section>`) : null}
       </div>
       <div class=${cx('party-side', chat && side && 'has-chat')}>
-        ${chat && side ? html`<${ChatPanel} chat=${chat} note=${chatNote} canRemove=${canRemove}/>` : null}
+        ${chat && side ? html`<${ChatPanel} chat=${chat} note=${chatNote} canRemove=${canRemove} games=${games}/>` : null}
         <${UpNext} room=${room}/>
         ${mine && d.party.mode === 'turns' ? html`<${MyPicks} room=${room}/>` : null}
         <${People} room=${room}/>
