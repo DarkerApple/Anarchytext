@@ -1632,4 +1632,7 @@ export default {
   "You can’t remove yourself. Leave the room instead.": "Нельзя удалить себя. Просто выйдите из комнаты.",
   "You’re not in this room": "Вы не в этой комнате",
   "Slow down a little": "Помедленнее",
+  "Back to the party": "Вернуться на вечеринку",
+  "Close the player": "Закрыть плеер",
+  "1 room on now": "Открыта 1 комната",
 };

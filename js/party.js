@@ -852,13 +852,28 @@ async function loadPeek(id) {
   };
 }
 
+// One live copy per party, shared by everything showing it (the party page
+// and the mini player), so it keeps going while you look at other pages.
+const rooms = new Map(); // id -> { room, refs }
+function acquireRoom(id) {
+  let e = rooms.get(id);
+  if (!e) { e = { room: new Room(id), refs: 0 }; rooms.set(id, e); e.room.start(); }
+  e.refs++;
+  return e.room;
+}
+function releaseRoom(room) {
+  const e = rooms.get(room.id);
+  if (!e || e.room !== room) return;
+  if (--e.refs <= 0) { rooms.delete(room.id); e.room.stop(); }
+}
+
 export function usePartyRoom(id) {
-  const [room] = useState(() => new Room(id));
+  const [room] = useState(() => acquireRoom(id));
   const [, force] = useReducer((x) => x + 1, 0);
   useEffect(() => {
     room.fns.add(force);
-    room.start();
-    return () => room.stop();
+    force(); // it may have loaded before we started listening
+    return () => { room.fns.delete(force); releaseRoom(room); };
   }, []);
   return room;
 }

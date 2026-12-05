@@ -1632,4 +1632,7 @@ export default {
   "You can’t remove yourself. Leave the room instead.": "不能移出自己，请直接离开房间。",
   "You’re not in this room": "你不在这个房间里",
   "Slow down a little": "慢一点",
+  "Back to the party": "回到派对",
+  "Close the player": "关闭播放器",
+  "1 room on now": "1 个房间进行中",
 };

@@ -1632,4 +1632,7 @@ export default {
   "You can’t remove yourself. Leave the room instead.": "자신을 내보낼 수는 없어요. 대신 방에서 나가세요.",
   "You’re not in this room": "이 방에 있지 않아요",
   "Slow down a little": "조금 천천히 해 주세요",
+  "Back to the party": "파티로 돌아가기",
+  "Close the player": "플레이어 닫기",
+  "1 room on now": "지금 열린 방 1개",
 };

@@ -3,7 +3,7 @@
 import { html, raw, t, tx, useState, useEffect, useRef, useLayoutEffect } from '../lib.js';
 import { Icon } from '../icons.js';
 import { PageHeader, Empty, Avatar, UserName, Field, Segmented, Toggle, Tabs, Spinner, cx, withAuth } from '../components/common.js';
-import { PartyStage, fmtTime } from '../components/PartyPlayer.js';
+import { fmtTime } from '../components/PartyPlayer.js';
 import { useStore, me, getUser, state, REMOTE } from '../store.js';
 import { navigate, useRoute, setQuery } from '../router.js';
 import { openMenu, openModal, closeLayer, confirmDialog, toast, errorToast, shareLink } from '../ui.js';
@@ -17,6 +17,7 @@ import {
 } from '../party.js';
 import { useChat } from '../chat.js';
 import { ChatButton, ChatPanel, useSideChat } from '../components/Chat.js';
+import { dockParty, undockParty, setDockSlot } from '../partyDock.js';
 
 const MODES = [
   { value: 'turns', label: 'Take turns', icon: 'users' },
@@ -245,6 +246,9 @@ export function PartyRoom({ id }) {
   // Everyone in the party can chat.
   const chat = useChat('party', id, !!(d && !d.party.endedAt && memberOf(d) && me()));
   const side = useSideChat();
+  // While you're in the party, its player keeps going as you look around the site.
+  const inParty = !!(d && !d.party.endedAt && memberOf(d));
+  useEffect(() => { if (inParty) dockParty(id); }, [inParty, id]);
   useEffect(() => { document.title = (d?.party?.name || t('Watch Party')) + ' · Anarchytext'; }, [d?.party?.name]);
   // An invite link (…?join=1) joins straight away once you're logged in.
   const wantsJoin = !!route.query.join;
@@ -284,7 +288,7 @@ export function PartyRoom({ id }) {
         ${mine || canKick(d) ? html`<button class="icon-btn" aria-label="More" title="More" onClick=${(e) => roomMenu(e.currentTarget, room)}><${Icon} name="more" size=${20}/></button>` : null}`}/>
     <div class="party-body">
       <div class="party-main">
-        ${mine ? html`<${PartyStage} room=${room}/>` : html`<${JoinCard} room=${room}/>`}
+        ${mine ? html`<${StageSlot}/>` : html`<${JoinCard} room=${room}/>`}
         <${NowPlaying} room=${room}/>
         ${mine ? (canAdd(d) ? html`<${AddPanel} room=${room}/>`
           : html`<section class="card pad party-leader-only"><${Icon} name="crown" size=${18}/><span>Only the party leader picks what plays in this party.</span></section>`) : null}
@@ -298,6 +302,14 @@ export function PartyRoom({ id }) {
       </div>
     </div>
   </div>`;
+}
+
+// Where the player goes on this page (the player itself lives in PartyDock,
+// so it keeps playing on other pages).
+function StageSlot() {
+  const ref = useRef(null);
+  useLayoutEffect(() => { setDockSlot(ref.current); return () => setDockSlot(null); }, []);
+  return html`<div class="party-stage-slot" ref=${ref}></div>`;
 }
 
 function roomMenu(anchor, room) {
@@ -314,7 +326,7 @@ function roomMenu(anchor, room) {
       label: 'End party', icon: 'x', danger: true,
       onClick: async () => {
         if (!(await confirmDialog({ title: 'End the party for everyone?', body: 'Everyone in it will be sent back to the list.', confirm: 'End party', danger: true }))) return;
-        room.end().then(() => toast('Party ended', { icon: 'tv' })).catch(errorToast);
+        room.end().then(() => { undockParty(d.party.id); toast('Party ended', { icon: 'tv' }); }).catch(errorToast);
       },
     });
   }
@@ -324,7 +336,7 @@ function roomMenu(anchor, room) {
       onClick: async () => {
         const picks = d.party.mode === 'turns' ? myQueue(d).length : 0;
         if (picks && !(await confirmDialog({ title: 'Leave the party?', body: t('Your queued picks ({n}) will be removed.', { n: picks }), confirm: 'Leave' }))) return;
-        room.leave().then(() => { toast('You left the party', { icon: 'logout' }); navigate(BASE); }).catch(errorToast);
+        room.leave().then(() => { undockParty(d.party.id); toast('You left the party', { icon: 'logout' }); navigate(BASE); }).catch(errorToast);
       },
     });
   }

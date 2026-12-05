@@ -1596,4 +1596,7 @@ export default {
   "You can’t remove yourself. Leave the room instead.": "Você não pode se remover. Saia da sala.",
   "You’re not in this room": "Você não está nesta sala",
   "Slow down a little": "Vá com calma",
+  "Back to the party": "Voltar à festa",
+  "Close the player": "Fechar o player",
+  "1 room on now": "1 sala aberta",
 };

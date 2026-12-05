@@ -1632,4 +1632,7 @@ export default {
   "You can’t remove yourself. Leave the room instead.": "自分は外せません。部屋を出てください。",
   "You’re not in this room": "この部屋に参加していません",
   "Slow down a little": "少しゆっくりお願いします",
+  "Back to the party": "パーティーに戻る",
+  "Close the player": "プレーヤーを閉じる",
+  "1 room on now": "開いている部屋 1",
 };

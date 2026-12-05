@@ -59,7 +59,8 @@ function partyNote(p) {
 }
 function surfNote(s) {
   if (!s.list) return null;
-  return s.list.length ? t('{n} rooms on now', { n: s.list.length }) : t('Open a room and share the link');
+  if (!s.list.length) return t('Open a room and share the link');
+  return s.list.length === 1 ? t('1 room on now') : t('{n} rooms on now', { n: s.list.length });
 }
 function gameNote(o) {
   if (!o) return null;

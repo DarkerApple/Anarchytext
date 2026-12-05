@@ -1623,4 +1623,7 @@ export default {
   "You can’t remove yourself. Leave the room instead.": "Bạn không thể tự mời mình ra. Hãy rời phòng.",
   "You’re not in this room": "Bạn không ở trong phòng này",
   "Slow down a little": "Chậm lại một chút",
+  "Back to the party": "Quay lại phòng",
+  "Close the player": "Đóng trình phát",
+  "1 room on now": "1 phòng đang mở",
 };

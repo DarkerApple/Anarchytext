@@ -250,7 +250,8 @@ function useTicker(ms, on = true) {
   useEffect(() => { if (!on) return undefined; const id = setInterval(() => set((x) => x + 1), ms); return () => clearInterval(id); }, [ms, on]);
 }
 
-export function PartyStage({ room }) {
+// `mini`: the small floating player (see PartyDock), with its own buttons.
+export function PartyStage({ room, mini = false, onExpand, onClose }) {
   const data = room.data;
   const party = data.party;
   const item = nowPlaying(data);
@@ -325,11 +326,19 @@ export function PartyStage({ room }) {
   };
   const canFull = !!(document.fullscreenEnabled || document.webkitFullscreenEnabled);
 
+  const miniBar = (extra) => html`<div class="party-mini-bar">
+    <span class="party-mini-title">${item ? raw(itemTitle(item)) : t('Nothing’s playing')}<span class="party-mini-party">${raw(data.party.name)}</span></span>
+    <span class="party-mini-btns">${extra}
+      <button type="button" class="party-mini-btn" aria-label="Back to the party" title="Back to the party" onClick=${onExpand}><${Icon} name="maximize" size=${16}/></button>
+      <button type="button" class="party-mini-btn" aria-label="Close the player" title="Close the player" onClick=${onClose}><${Icon} name="x" size=${17}/></button>
+    </span>
+  </div>`;
+
   if (!item) {
-    return html`<div class="party-stage-wrap"><div class="party-stage idle">
-      <span class="party-idle-icon"><${Icon} name="tv" size=${40}/></span>
+    return html`<div class=${cx('party-stage-wrap', mini && 'mini')}><div class="party-stage idle">
+      <span class="party-idle-icon"><${Icon} name="tv" size=${mini ? 26 : 40}/></span>
       <strong>Nothing’s playing</strong>
-      <span class="small-text">${party.mode === 'leader' ? t('Waiting for the party leader to add something.') : t('Add something below — it starts right away.')}</span>
+      ${mini ? miniBar(null) : html`<span class="small-text">${party.mode === 'leader' ? t('Waiting for the party leader to add something.') : t('Add something below — it starts right away.')}</span>`}
     </div></div>`;
   }
 
@@ -346,7 +355,8 @@ export function PartyStage({ room }) {
   else if (item.kind === 'embed') view = html`<${EmbedView} key=${item.id} item=${item}/>`;
   else view = html`<${LinkView} key=${item.id} item=${item}/>`;
 
-  return html`<div class="party-stage-wrap">
+  const playing = head.playing || head.startsIn;
+  return html`<div class=${cx('party-stage-wrap', mini && 'mini')}>
     <div class=${cx('party-stage', 'kind-' + item.kind)} ref=${stageEl}>
       ${view}
       ${synced ? html`<div class="party-shield" aria-hidden="true" onDblClick=${canFull ? fullscreen : undefined}></div>` : null}
@@ -357,8 +367,11 @@ export function PartyStage({ room }) {
         body=${control ? t('Skipping it in a few seconds…') : null}>
         ${control ? html`<button class="btn btn-primary btn-sm" onClick=${() => run(room.advance(item.id))}><${Icon} name="skip" size=${15}/> Skip now</button>` : null}
       </${CantPlay}></div>` : null}
+      ${mini ? miniBar(html`${synced && control ? html`<button type="button" class="party-mini-btn" aria-label=${playing ? 'Pause' : 'Play'} title=${playing ? 'Pause' : 'Play'}
+          onClick=${() => run(room.control(playing ? 'pause' : 'play'))}><${Icon} name=${playing ? 'pause' : 'play'} size=${16} filled/></button>` : null}
+        ${synced ? html`<button type="button" class="party-mini-btn" aria-label=${muted ? 'Unmute' : 'Mute'} title=${muted ? 'Unmute' : 'Mute'} onClick=${toggleMute}><${Icon} name=${muted ? 'mute' : 'volume'} size=${16}/></button>` : null}`) : null}
     </div>
-    <div class="party-controls">
+    ${mini ? null : html`<div class="party-controls">
       ${synced && control ? html`<button class="icon-btn" aria-label=${head.playing || head.startsIn ? 'Pause' : 'Play'} title=${head.playing || head.startsIn ? 'Pause' : 'Play'}
         onClick=${() => run(room.control(head.playing || head.startsIn ? 'pause' : 'play'))}>
         <${Icon} name=${head.playing || head.startsIn ? 'pause' : 'play'} size=${20} filled/></button>` : null}
@@ -375,6 +388,6 @@ export function PartyStage({ room }) {
           style=${{ '--pct': (muted ? 0 : audio.volume) + '%' }}
           onInput=${(e) => { const v = Number(e.currentTarget.value); const d = drv.current; if (d) { d.volume(v); if (v > 0) d.unmute(); } setAutoMuted(false); setAudio({ volume: v, muted: v === 0 }); }}/>` : null}
       ${canFull && item.kind !== 'link' ? html`<button class="icon-btn" aria-label="Full screen" title="Full screen" onClick=${fullscreen}><${Icon} name="maximize" size=${19}/></button>` : null}
-    </div>
+    </div>`}
   </div>`;
 }

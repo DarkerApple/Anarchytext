@@ -1596,4 +1596,7 @@ export default {
   "You can’t remove yourself. Leave the room instead.": "Kamu tidak bisa mengeluarkan dirimu sendiri. Keluar saja dari ruang.",
   "You’re not in this room": "Kamu tidak ada di ruang ini",
   "Slow down a little": "Pelan-pelan sedikit",
+  "Back to the party": "Kembali ke party",
+  "Close the player": "Tutup pemutar",
+  "1 room on now": "1 ruang sedang buka",
 };

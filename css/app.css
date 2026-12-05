@@ -1764,3 +1764,38 @@ textarea.chat-input { flex: 1; min-width: 0; resize: none; min-height: 40px; max
 .surf-visit-go:hover { text-decoration: underline; }
 .party-person.surf-driving { background: var(--sunken); }
 @media (max-width: 699px) { .surf-stage { height: 68vh; height: 68dvh; } }
+
+/* ------------------------------------------- watch party: the player that follows you */
+.party-stage-slot { min-height: 200px; }
+.party-dock { z-index: 10; }
+.party-dock.inline { position: absolute; }
+/* On the party page before its spot is ready: keep playing, out of sight. */
+.party-dock.hidden { position: fixed; left: -10000px; top: 0; width: 480px; }
+.party-dock.mini { position: fixed; z-index: 60; width: 320px; border-radius: var(--r-lg); box-shadow: var(--shadow-lg); cursor: grab; touch-action: none; transition: left .2s var(--ease), top .2s var(--ease), right .2s var(--ease), bottom .2s var(--ease); animation: dock-in .25s var(--ease); }
+.party-dock.mini.dragging { cursor: grabbing; }
+.party-dock.mini.corner-br { right: 16px; bottom: 16px; }
+.party-dock.mini.corner-bl { left: 16px; bottom: 16px; }
+.party-dock.mini.corner-tr { right: 16px; top: 72px; }
+.party-dock.mini.corner-tl { left: 16px; top: 72px; }
+@keyframes dock-in { from { opacity: 0; transform: translateY(12px) scale(.96); } }
+.party-dock.mini .party-stage-wrap { border-radius: var(--r-lg); }
+.party-dock.mini .party-stage.idle { gap: 4px; padding: 10px; font-size: .85rem; }
+.party-dock.mini .party-badge { top: 6px; left: 6px; font-size: .72rem; padding: 3px 8px; }
+.party-dock.mini .party-unmute { height: 32px; font-size: .8rem; padding: 0 12px; bottom: 44px; }
+.party-dock.mini .party-cant { font-size: .8rem; gap: 4px; }
+.party-mini-bar { position: absolute; inset: 0; z-index: 4; display: flex; flex-direction: column; justify-content: space-between; gap: 6px; padding: 8px; color: #fff;
+  background: linear-gradient(rgba(0, 0, 0, .6), transparent 45%, transparent 55%, rgba(0, 0, 0, .55)); opacity: 0; transition: opacity .15s; }
+.party-dock.mini:hover .party-mini-bar, .party-dock.mini:focus-within .party-mini-bar, .party-dock.mini.dragging .party-mini-bar { opacity: 1; }
+@media (hover: none) { .party-mini-bar { opacity: 1; } }
+.party-mini-title { display: flex; flex-direction: column; min-width: 0; font-weight: 800; font-size: .82rem; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 2px rgba(0, 0, 0, .5); }
+.party-mini-party { font-weight: 600; font-size: .72rem; opacity: .85; overflow: hidden; text-overflow: ellipsis; }
+.party-mini-btns { display: flex; gap: 4px; align-self: flex-end; }
+.party-mini-btn { width: 32px; height: 32px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, .5); color: #fff; cursor: pointer; }
+.party-mini-btn:hover { background: rgba(0, 0, 0, .75); }
+@media (max-width: 699px) {
+  .party-dock.mini { width: min(64vw, 260px); }
+  .party-dock.mini.corner-br, .party-dock.mini.corner-bl { bottom: calc(var(--nav-h) + var(--safe-b) + 84px); }
+  .party-dock.mini.corner-tr, .party-dock.mini.corner-tl { top: 64px; }
+  .party-dock.mini.corner-br, .party-dock.mini.corner-tr { right: 12px; }
+  .party-dock.mini.corner-bl, .party-dock.mini.corner-tl { left: 12px; }
+}

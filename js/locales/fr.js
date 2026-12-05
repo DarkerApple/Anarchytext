@@ -1582,4 +1582,7 @@ export default {
   "You can’t remove yourself. Leave the room instead.": "Vous ne pouvez pas vous retirer vous-même. Quittez plutôt le salon.",
   "You’re not in this room": "Vous n’êtes pas dans ce salon",
   "Slow down a little": "Doucement",
+  "Back to the party": "Retour à la soirée",
+  "Close the player": "Fermer le lecteur",
+  "1 room on now": "1 salon ouvert",
 };
