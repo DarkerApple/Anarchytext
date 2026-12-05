@@ -12,6 +12,7 @@ import {
 import { tokenize, compact, internalPath } from '../utils.js';
 import { GAMES, isGame, peekGame, playerAt, resultFor } from '../games.js';
 import { peekParty } from '../party.js';
+import { peekSurf, pageLabel } from '../surf.js';
 
 export { internalPath };
 
@@ -99,6 +100,22 @@ function PartyCard({ id }) {
   </a>`;
 }
 
+function SurfCard({ id }) {
+  const r = useLoad(peekSurf, id);
+  const g = GAMES.surf;
+  const driver = r && getUser(r.driverId);
+  const href = !id || r === null ? g.href : `games/surf/${id}${r && !r.endedAt ? '?join=1' : ''}`;
+  return html`<a class="lcard inner" href=${href}>
+    <span class="lcard-icon plain"><${Icon} name="globe" size=${22}/></span>
+    <span class="lcard-text">
+      <span class="lcard-site">${t('Web Surfing')}${driver ? html` · ${tx('{who} is driving', { who: who(driver) })}` : null}</span>
+      <strong class="lcard-title">${r ? raw(r.name) : t(g.name)}</strong>
+      <span class="lcard-desc">${!r ? t(g.blurb) : r.endedAt ? t('This room has closed')
+        : html`${r.pageUrl ? raw(pageLabel(r.pageUrl, r.pageTitle)) : t('Nothing open yet')} · ${t('{n} online', { n: r.online })}`}</span>
+    </span>
+  </a>`;
+}
+
 function GamesLink({ path, url }) {
   const [, , game, c] = path.split('/');
   let id = null;
@@ -112,6 +129,7 @@ function GamesLink({ path, url }) {
     </a>`;
   }
   if (game === 'watch') return html`<${PartyCard} id=${id}/>`;
+  if (game === 'surf') return html`<${SurfCard} id=${id}/>`;
   return isGame(game) ? html`<${GameCard} game=${game} id=${id}/>` : null;
 }
 

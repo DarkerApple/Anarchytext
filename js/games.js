@@ -29,14 +29,17 @@ export const RACE_COUNTDOWN_MS = 4000;
 // ---------------------------------------------------------------- catalog ---
 export const GAMES = {
   watch: { id: 'watch', name: 'Watch Party', icon: 'tv', blurb: 'Watch and listen together, in sync.', href: 'games/watch' },
+  surf: { id: 'surf', name: 'Web Surfing', icon: 'globe', blurb: 'Take turns at the wheel of a shared browser.', href: 'games/surf' },
   chess: { id: 'chess', name: 'Chess', icon: 'chess', blurb: 'The classic. Checkmate the other king.', href: 'games/chess', seats: ['White', 'Black'] },
   runner: { id: 'runner', name: 'Jump Race', icon: 'runner', blurb: 'Jump and duck on the same course. Whoever runs farther wins.', href: 'games/runner' },
   walls: { id: 'walls', name: 'Wall Race', icon: 'walls', blurb: 'Get your pawn across first. Walls slow the other one down.', href: 'games/walls', seats: ['Goes first', 'Goes second'] },
   tictactoe: { id: 'tictactoe', name: 'Tic-tac-toe', icon: 'hash', blurb: 'Three in a row wins.', href: 'games/tictactoe', seats: ['X', 'O'] },
 };
-export const ORDER = ['watch', 'chess', 'runner', 'walls', 'tictactoe'];
+export const ORDER = ['watch', 'surf', 'chess', 'runner', 'walls', 'tictactoe'];
+// Rooms to hang out in, rather than two-player games.
+export const ROOMS = new Set(['watch', 'surf']);
 export const BOARD_GAMES = ['tictactoe', 'chess', 'walls'];
-export const isGame = (id) => !!GAMES[id] && id !== 'watch';
+export const isGame = (id) => !!GAMES[id] && !ROOMS.has(id);
 const RULES = { tictactoe: TicTacToe, chess: Chess, walls: Walls };
 
 // Suggested games get a gold border: Watch Party always, plus whatever is

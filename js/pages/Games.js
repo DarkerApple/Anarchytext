@@ -11,6 +11,7 @@ import { openMenu, confirmDialog, toast, errorToast, shareLink } from '../ui.js'
 import { copyText, siteUrl } from '../utils.js';
 import { useTitle } from './util.js';
 import { useLiveParties } from '../party.js';
+import { useLiveSurfs } from '../surf.js';
 import { useChat } from '../chat.js';
 import { ChatButton, ChatPanel, useSideChat } from '../components/Chat.js';
 import {
@@ -28,6 +29,7 @@ export function GamesHub() {
   useStore();
   const overview = useOverview();
   const parties = useLiveParties();
+  const surfs = useLiveSurfs();
   const { mine } = useLobby(null);
   const picks = suggested(overview);
   const active = (mine || []).filter((g) => g.status !== 'done');
@@ -36,7 +38,7 @@ export function GamesHub() {
     <div class="settings-body stack">
       <div class="games-grid">
         ${ORDER.map((id) => html`<${GameCard} key=${id} id=${id} suggested=${picks.has(id)}
-          note=${id === 'watch' ? partyNote(parties) : gameNote(overview?.[id])}/>`)}
+          note=${id === 'watch' ? partyNote(parties) : id === 'surf' ? surfNote(surfs) : gameNote(overview?.[id])}/>`)}
       </div>
       ${parties.mine ? html`<a class="card pad party-back" href=${'games/watch/' + parties.mine.id}>
         <span class="party-back-icon"><${Icon} name="tv" size=${22}/></span>
@@ -54,6 +56,10 @@ export function GamesHub() {
 function partyNote(p) {
   if (!p.list) return null;
   return p.list.length ? t('{n} live now', { n: p.list.length }) : t('Start one and share the link');
+}
+function surfNote(s) {
+  if (!s.list) return null;
+  return s.list.length ? t('{n} rooms on now', { n: s.list.length }) : t('Open a room and share the link');
 }
 function gameNote(o) {
   if (!o) return null;

@@ -22,6 +22,7 @@ import { SettingsPage } from './pages/Settings.js';
 import { AuthPage } from './pages/Auth.js';
 import { PartyHub, PartyRoom } from './pages/Party.js';
 import { GamesHub, GameLobby, GameRoomPage, PracticePage, isGame } from './pages/Games.js';
+import { SurfHub, SurfRoom } from './pages/Surf.js';
 
 // The page itself never zooms; only photos in the image viewer do (they
 // handle pinch, double-tap and wheel themselves). The viewport tag and CSS
@@ -61,7 +62,11 @@ function matchRoute(parts) {
     case 'team': return { page: html`<${TeamPage}/>` };
     case 'games':
       if (!b) return { page: html`<${GamesHub}/>`, wide: true };
-      if (c === 'join' && !d && (b === 'watch' || isGame(b))) return { page: html`<${Invite} to=${'games/' + b}/>` };
+      if (c === 'join' && !d && (b === 'watch' || b === 'surf' || isGame(b))) return { page: html`<${Invite} to=${'games/' + b}/>` };
+      if (b === 'surf') {
+        if (!c) return { page: html`<${SurfHub}/>` };
+        return d ? null : { page: html`<${SurfRoom} key=${c} id=${c}/>`, wide: true };
+      }
       if (b === 'watch') {
         if (!c) return { page: html`<${PartyHub}/>` };
         return d ? null : { page: html`<${PartyRoom} id=${c}/>`, wide: true };

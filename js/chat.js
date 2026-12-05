@@ -14,6 +14,7 @@ const KEEP = 150; // newest messages kept on screen
 const KINDS = {
   game: { table: 'game_messages', col: 'room_id', send: 'send_game_message', arg: 'p_room' },
   party: { table: 'party_messages', col: 'party_id', send: 'send_party_message', arg: 'p_party' },
+  surf: { table: 'surf_messages', col: 'room_id', send: 'send_surf_message', arg: 'p_room' },
 };
 
 const toMsg = (r) => ({ id: r.id, userId: r.user_id, body: r.body, createdAt: Date.parse(r.created_at) });
@@ -78,13 +79,13 @@ function demoOthers(kind, id) {
     const g = state.db.games?.[id];
     return (g?.players || []).map((p) => p.userId).filter((u) => u !== state.uid && getUser(u)?.demo);
   }
-  const p = state.db.parties?.[id];
+  const p = kind === 'surf' ? state.db.surfs?.[id] : state.db.parties?.[id];
   return (p?.members || []).filter((m) => !m.away).map((m) => m.userId).filter((u) => u !== state.uid && getUser(u)?.demo);
 }
 function demoMember(kind, id) {
   if (!state.uid) return false;
   if (kind === 'game') return !!state.db.games?.[id]?.players.some((p) => p.userId === state.uid);
-  const p = state.db.parties?.[id];
+  const p = kind === 'surf' ? state.db.surfs?.[id] : state.db.parties?.[id];
   return !!p && !p.endedAt && p.members.some((m) => m.userId === state.uid);
 }
 
@@ -94,7 +95,7 @@ const demoApi = {
     const u = me();
     if (!u) fail('Log in first');
     if (isBanned(u)) fail('You can’t do that while you’re banned');
-    if (!demoMember(kind, id)) fail(kind === 'game' ? 'Only the players can chat in this game' : 'Join the party first');
+    if (!demoMember(kind, id)) fail(kind === 'game' ? 'Only the players can chat in this game' : kind === 'surf' ? 'Join the room first' : 'Join the party first');
     const list = demoSeed(kind + ':' + id);
     const recent = list.filter((m) => m.userId === u.id && Date.now() - m.createdAt < 10000).length;
     if (recent >= 8) fail('You’re sending messages too fast. Wait a moment.');

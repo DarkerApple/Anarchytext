@@ -119,12 +119,17 @@ function write(route, html) {
 const GAME_PAGES = {
   games: {
     title: 'Games', image: 'games',
-    description: 'Watch Party, chess, Jump Race, Wall Race and tic-tac-toe — play people here or the computer.',
+    description: 'Watch Party, Web Surfing, chess, Jump Race, Wall Race and tic-tac-toe — play people here or the computer.',
   },
   'games/watch': {
     title: 'Watch Party', image: 'watch',
     description: 'Watch YouTube and listen to music together, in sync — take turns picking, or let the party leader choose.',
     invite: ['Join my Watch Party', 'Watch and listen together, in sync, on Anarchytext. Open the link to join.'],
+  },
+  'games/surf': {
+    title: 'Web Surfing', image: 'surf',
+    description: 'Take turns at the wheel of a shared browser. One person drives for a few minutes, everyone follows along, then the wheel passes on.',
+    invite: ['Come surf the web with me', 'You’re invited to a Web Surfing room on Anarchytext. Take turns at the wheel of a shared browser. Open the link to join.'],
   },
   'games/chess': {
     title: 'Chess', image: 'chess',

@@ -1728,3 +1728,39 @@ textarea.chat-input { flex: 1; min-width: 0; resize: none; min-height: 40px; max
 .party-q.dragging .party-grip { cursor: grabbing; color: var(--text); }
 .party-q.shifting { transition: transform .15s var(--ease); }
 .party-sort-hint { margin: -4px 0 0; }
+
+/* ---------------------------------------------------------- web surfing */
+.surf-bar { display: flex; align-items: center; gap: 6px; padding: 6px; border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface); min-width: 0; }
+.surf-address { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 12px; border-radius: 999px; background: var(--sunken); color: var(--text-2); }
+.surf-address:focus-within { box-shadow: 0 0 0 2px var(--accent); color: var(--text); }
+.surf-address .icon { flex-shrink: 0; }
+.surf-input { flex: 1; min-width: 0; border: 0; background: none; font: inherit; font-size: .92rem; color: var(--text); outline: none; text-overflow: ellipsis; }
+.surf-input[readonly] { cursor: default; color: var(--text-2); }
+.surf-turn { position: relative; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 12px 14px; border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface); overflow: hidden; }
+.surf-turn.mine { border-color: var(--accent); }
+.surf-turn-who { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; }
+.surf-turn-who > span { display: flex; flex-direction: column; min-width: 0; }
+.surf-turn-who strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.surf-clock { display: inline-flex; align-items: center; gap: 5px; font-weight: 800; font-variant-numeric: tabular-nums; padding: 4px 10px; border-radius: 999px; background: var(--sunken); }
+.surf-turn.ending .surf-clock { color: var(--danger); }
+.surf-turn-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: var(--sunken); }
+.surf-turn-bar::after { content: ''; position: absolute; inset: 0 auto 0 0; width: var(--pct); background: var(--accent); transition: width 1s linear; }
+.surf-turn.ending .surf-turn-bar::after { background: var(--danger); }
+.surf-stage { position: relative; border: 1px solid var(--border); border-radius: var(--r-lg); background: #fff; overflow: hidden; height: max(420px, calc(100vh - 290px)); height: max(420px, calc(100dvh - 290px)); }
+.surf-frame { display: block; width: 100%; height: 100%; border: 0; background: #fff; }
+.surf-empty { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 24px; text-align: center; color: #55555c; background: var(--surface); }
+.surf-empty .icon { opacity: .6; }
+.surf-start { height: 100%; overflow-y: auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 24px; text-align: center; background: var(--surface); color: var(--text); }
+.surf-start > strong { font-size: 1.3rem; font-weight: 850; }
+.surf-start-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); gap: 8px; width: min(100%, 640px); margin-top: 10px; }
+.surf-start-btn { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--r); background: var(--surface); color: var(--text); font: inherit; font-weight: 700; text-align: left; cursor: pointer; min-width: 0; }
+.surf-start-btn:hover { background: var(--hover); border-color: var(--border-strong); }
+.surf-start-btn .icon { flex-shrink: 0; color: var(--text-2); }
+.surf-start-btn span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.surf-loading { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(255, 255, 255, .6); }
+.surf-follow { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border-radius: 999px; background: var(--accent); color: var(--on-accent); font-weight: 800; box-shadow: var(--shadow); white-space: nowrap; }
+.surf-thumb { color: var(--text-2); }
+.surf-visit-go { all: unset; cursor: pointer; font-weight: 700; font-size: .9rem; line-height: 1.3; color: var(--text); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.surf-visit-go:hover { text-decoration: underline; }
+.party-person.surf-driving { background: var(--sunken); }
+@media (max-width: 699px) { .surf-stage { height: 68vh; height: 68dvh; } }
