@@ -1684,4 +1684,9 @@ export default {
   "Send it again in {n}s": "Отправить снова через {n} с",
   "Send it again": "Отправить ещё раз",
   "No email? Check spam. The link stops working after a while, so open it soon.": "Нет письма? Проверьте спам. Ссылка перестаёт работать через какое-то время, откройте её поскорее.",
+  "Pop out": "Во всплывающем окне",
+  "Pop out: keep it on top of other tabs and apps": "Во всплывающем окне: поверх других вкладок и приложений",
+  "Playing in a pop-out window": "Воспроизводится во всплывающем окне",
+  "It stays on top while you use other tabs and apps.": "Оно остаётся поверх, пока вы пользуетесь другими вкладками и приложениями.",
+  "Bring it back": "Вернуть",
 };

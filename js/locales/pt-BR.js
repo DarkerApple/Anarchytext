@@ -1647,4 +1647,9 @@ export default {
   "Send it again in {n}s": "Reenviar em {n}s",
   "Send it again": "Enviar de novo",
   "No email? Check spam. The link stops working after a while, so open it soon.": "Não chegou? Veja o spam. O link para de funcionar depois de um tempo, então abra logo.",
+  "Pop out": "Janela flutuante",
+  "Pop out: keep it on top of other tabs and apps": "Janela flutuante: fica por cima de outras abas e apps",
+  "Playing in a pop-out window": "Tocando em uma janela flutuante",
+  "It stays on top while you use other tabs and apps.": "Ela fica por cima enquanto você usa outras abas e apps.",
+  "Bring it back": "Trazer de volta",
 };

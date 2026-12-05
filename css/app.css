@@ -1803,6 +1803,17 @@ textarea.chat-input { flex: 1; min-width: 0; resize: none; min-height: 40px; max
   background: linear-gradient(rgba(0, 0, 0, .6), transparent 45%, transparent 55%, rgba(0, 0, 0, .55)); opacity: 0; transition: opacity .15s; }
 .party-dock.mini:hover .party-mini-bar, .party-dock.mini:focus-within .party-mini-bar, .party-dock.mini.dragging .party-mini-bar { opacity: 1; }
 @media (hover: none) { .party-mini-bar { opacity: 1; } }
+/* The pop-out window: the player fills it; its buttons show on hover. */
+.pip-body { margin: 0; background: #000; overflow: hidden; }
+.pip-root, .pip-root .party-stage-wrap { height: 100vh; }
+.pip-root .party-stage-wrap { border: 0; border-radius: 0; }
+.pip-root .party-stage { height: 100%; aspect-ratio: auto; }
+.pip-root .party-mini-bar { opacity: 0; }
+.pip-root:hover .party-mini-bar, .pip-root:focus-within .party-mini-bar { opacity: 1; }
+.party-popped { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 150px; padding: 18px; text-align: center;
+  border: 1px dashed var(--border-strong); border-radius: var(--r-lg); background: var(--sunken); color: var(--text-2); }
+.party-popped strong { color: var(--text); }
+.party-popped .btn { margin-top: 4px; }
 .party-mini-title { display: flex; flex-direction: column; min-width: 0; font-weight: 800; font-size: .82rem; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 2px rgba(0, 0, 0, .5); }
 .party-mini-party { font-weight: 600; font-size: .72rem; opacity: .85; overflow: hidden; text-overflow: ellipsis; }
 .party-mini-btns { display: flex; gap: 4px; align-self: flex-end; }

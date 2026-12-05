@@ -1636,4 +1636,9 @@ export default {
   "Send it again in {n}s": "Erneut senden in {n} s",
   "Send it again": "Erneut senden",
   "No email? Check spam. The link stops working after a while, so open it soon.": "Keine E-Mail? Schau im Spam nach. Der Link läuft nach einer Weile ab, also öffne ihn bald.",
+  "Pop out": "Ausklappen",
+  "Pop out: keep it on top of other tabs and apps": "Ausklappen: bleibt über anderen Tabs und Apps",
+  "Playing in a pop-out window": "Läuft in einem eigenen Fenster",
+  "It stays on top while you use other tabs and apps.": "Es bleibt oben, während du andere Tabs und Apps nutzt.",
+  "Bring it back": "Zurückholen",
 };

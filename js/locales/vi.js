@@ -1674,4 +1674,9 @@ export default {
   "Send it again in {n}s": "Gửi lại sau {n} giây",
   "Send it again": "Gửi lại",
   "No email? Check spam. The link stops working after a while, so open it soon.": "Không thấy email? Kiểm tra thư rác. Liên kết sẽ hết hạn sau một thời gian, hãy mở sớm.",
+  "Pop out": "Cửa sổ nổi",
+  "Pop out: keep it on top of other tabs and apps": "Cửa sổ nổi: luôn nằm trên các thẻ và ứng dụng khác",
+  "Playing in a pop-out window": "Đang phát trong cửa sổ nổi",
+  "It stays on top while you use other tabs and apps.": "Nó luôn nằm trên khi bạn dùng các thẻ và ứng dụng khác.",
+  "Bring it back": "Đưa về lại",
 };

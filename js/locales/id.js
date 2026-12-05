@@ -1646,4 +1646,9 @@ export default {
   "Send it again in {n}s": "Kirim lagi dalam {n} dtk",
   "Send it again": "Kirim lagi",
   "No email? Check spam. The link stops working after a while, so open it soon.": "Tidak ada email? Cek spam. Tautan tidak berlaku setelah beberapa waktu, jadi segera buka.",
+  "Pop out": "Jendela mengambang",
+  "Pop out: keep it on top of other tabs and apps": "Jendela mengambang: tetap di atas tab dan aplikasi lain",
+  "Playing in a pop-out window": "Diputar di jendela mengambang",
+  "It stays on top while you use other tabs and apps.": "Tetap di atas saat kamu memakai tab dan aplikasi lain.",
+  "Bring it back": "Kembalikan",
 };

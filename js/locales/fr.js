@@ -1632,4 +1632,9 @@ export default {
   "Send it again in {n}s": "Renvoyer dans {n} s",
   "Send it again": "Le renvoyer",
   "No email? Check spam. The link stops working after a while, so open it soon.": "Pas d’e-mail ? Vérifiez les spams. Le lien expire au bout d’un moment, ouvrez-le vite.",
+  "Pop out": "Fenêtre flottante",
+  "Pop out: keep it on top of other tabs and apps": "Fenêtre flottante : reste au-dessus des autres onglets et applis",
+  "Playing in a pop-out window": "Lecture dans une fenêtre flottante",
+  "It stays on top while you use other tabs and apps.": "Elle reste au-dessus pendant que vous utilisez d’autres onglets et applis.",
+  "Bring it back": "La ramener",
 };

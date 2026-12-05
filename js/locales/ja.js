@@ -1683,4 +1683,9 @@ export default {
   "Send it again in {n}s": "{n}秒後にもう一度送れます",
   "Send it again": "もう一度送る",
   "No email? Check spam. The link stops working after a while, so open it soon.": "メールが来ない？迷惑メールを確認してください。リンクはしばらくすると使えなくなるので、早めに開いてください。",
+  "Pop out": "ポップアウト",
+  "Pop out: keep it on top of other tabs and apps": "ポップアウト：ほかのタブやアプリの上に表示し続けます",
+  "Playing in a pop-out window": "ポップアウトウィンドウで再生中",
+  "It stays on top while you use other tabs and apps.": "ほかのタブやアプリを使っている間も上に表示されます。",
+  "Bring it back": "元に戻す",
 };

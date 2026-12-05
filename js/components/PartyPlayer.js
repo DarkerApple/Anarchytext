@@ -22,23 +22,26 @@ function loadAudio() {
 }
 function saveAudio(a) { try { localStorage.setItem(AUDIO_KEY, JSON.stringify(a)); } catch { /* private mode */ } }
 
-let ytLoading = null;
-function loadYouTube() {
-  if (window.YT && window.YT.Player) return Promise.resolve(window.YT);
-  if (!ytLoading) {
-    ytLoading = new Promise((resolve, reject) => {
-      const prev = window.onYouTubeIframeAPIReady;
-      window.onYouTubeIframeAPIReady = () => { if (prev) prev(); resolve(window.YT); };
-      const s = document.createElement('script');
+// The YouTube player's script, loaded once per window: the page's, or the
+// pop-out window's (a player has to talk to the window it sits in).
+const ytLoads = new WeakMap();
+function loadYouTube(win = window) {
+  if (win.YT && win.YT.Player) return Promise.resolve(win.YT);
+  if (!ytLoads.has(win)) {
+    ytLoads.set(win, new Promise((resolve, reject) => {
+      const prev = win.onYouTubeIframeAPIReady;
+      win.onYouTubeIframeAPIReady = () => { if (prev) prev(); resolve(win.YT); };
+      const s = win.document.createElement('script');
       s.src = 'https://www.youtube.com/iframe_api';
       s.async = true;
-      s.onerror = () => { ytLoading = null; reject(new Error('blocked')); };
-      document.head.appendChild(s);
-      setTimeout(() => { if (!(window.YT && window.YT.Player)) { ytLoading = null; reject(new Error('timeout')); } }, 15000);
-    });
+      s.onerror = () => { ytLoads.delete(win); reject(new Error('blocked')); };
+      win.document.head.appendChild(s);
+      setTimeout(() => { if (!(win.YT && win.YT.Player)) { ytLoads.delete(win); reject(new Error('timeout')); } }, 15000);
+    }));
   }
-  return ytLoading;
+  return ytLoads.get(win);
 }
+const winOf = (el) => (el && el.ownerDocument && el.ownerDocument.defaultView) || window;
 
 const SYNCED = new Set(['youtube', 'video', 'audio']);
 
@@ -108,9 +111,9 @@ function YouTubeView({ item, drv, live, onEnded, onDuration, onFail, onState }) 
 
   useEffect(() => {
     let dead = false;
-    loadYouTube().then((YT) => {
+    loadYouTube(winOf(host.current)).then((YT) => {
       if (dead || !host.current) return;
-      const el = document.createElement('div');
+      const el = host.current.ownerDocument.createElement('div');
       host.current.appendChild(el);
       const { party, audio } = live.current;
       player.current = new YT.Player(el, {
@@ -251,7 +254,8 @@ function useTicker(ms, on = true) {
 }
 
 // `mini`: the small floating player (see PartyDock), with its own buttons.
-export function PartyStage({ room, mini = false, onExpand, onClose }) {
+// `pip`: inside the pop-out window. `onPopOut`: opens that window (computers).
+export function PartyStage({ room, mini = false, pip = false, onExpand, onClose, onPopOut }) {
   const data = room.data;
   const party = data.party;
   const item = nowPlaying(data);
@@ -259,6 +263,7 @@ export function PartyStage({ room, mini = false, onExpand, onClose }) {
   const seekable = canSeek(data);
   const drv = useRef(null);
   const stageEl = useRef(null);
+  const rootEl = useRef(null);
   const [audio, setAudioState] = useState(loadAudio);
   const [autoMuted, setAutoMuted] = useState(false);
   const [fail, setFail] = useState(null); // { id, code }
@@ -270,7 +275,7 @@ export function PartyStage({ room, mini = false, onExpand, onClose }) {
   const sync = useSync(drv, live, () => setAutoMuted(true));
   useTicker(500, !!item);
   // Get the YouTube player ready before the first pick, so it starts sooner.
-  useEffect(() => { loadYouTube().catch(() => {}); }, []);
+  useEffect(() => { loadYouTube(winOf(rootEl.current)).catch(() => {}); }, []);
 
   // Sound settings follow you from one thing to the next.
   useEffect(() => {
@@ -324,18 +329,27 @@ export function PartyStage({ room, mini = false, onExpand, onClose }) {
     else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
     else if (video && video.webkitEnterFullscreen) video.webkitEnterFullscreen();
   };
-  const canFull = !!(document.fullscreenEnabled || document.webkitFullscreenEnabled);
+  const canFull = !pip && !!(document.fullscreenEnabled || document.webkitFullscreenEnabled);
+  // Pop out: the whole player where the browser allows it (Chrome, Edge);
+  // elsewhere, a plain video can still use the browser's own picture-in-picture.
+  const videoPip = !onPopOut && !pip && item?.kind === 'video' && !!document.pictureInPictureEnabled;
+  const popOut = onPopOut || (videoPip ? () => {
+    const v = stageEl.current && stageEl.current.querySelector('video');
+    if (v) v.requestPictureInPicture().catch(errorToast);
+  } : null);
+  const popBtn = (cls, size) => (popOut && item && item.kind !== 'link' ? html`<button type="button" class=${cls} aria-label="Pop out" title=${t('Pop out: keep it on top of other tabs and apps')} onClick=${popOut}><${Icon} name="pip" size=${size}/></button>` : null);
 
   const miniBar = (extra) => html`<div class="party-mini-bar">
     <span class="party-mini-title">${item ? raw(itemTitle(item)) : t('Nothing’s playing')}<span class="party-mini-party">${raw(data.party.name)}</span></span>
     <span class="party-mini-btns">${extra}
+      ${popBtn('party-mini-btn', 16)}
       <button type="button" class="party-mini-btn" aria-label="Back to the party" title="Back to the party" onClick=${onExpand}><${Icon} name="maximize" size=${16}/></button>
-      <button type="button" class="party-mini-btn" aria-label="Close the player" title="Close the player" onClick=${onClose}><${Icon} name="x" size=${17}/></button>
+      ${onClose ? html`<button type="button" class="party-mini-btn" aria-label="Close the player" title="Close the player" onClick=${onClose}><${Icon} name="x" size=${17}/></button>` : null}
     </span>
   </div>`;
 
   if (!item) {
-    return html`<div class=${cx('party-stage-wrap', mini && 'mini')}><div class="party-stage idle">
+    return html`<div class=${cx('party-stage-wrap', mini && 'mini')} ref=${rootEl}><div class="party-stage idle">
       <span class="party-idle-icon"><${Icon} name="tv" size=${mini ? 26 : 40}/></span>
       <strong>Nothing’s playing</strong>
       ${mini ? miniBar(null) : html`<span class="small-text">${party.mode === 'leader' ? t('Waiting for the party leader to add something.') : t('Add something below — it starts right away.')}</span>`}
@@ -356,7 +370,7 @@ export function PartyStage({ room, mini = false, onExpand, onClose }) {
   else view = html`<${LinkView} key=${item.id} item=${item}/>`;
 
   const playing = head.playing || head.startsIn;
-  return html`<div class=${cx('party-stage-wrap', mini && 'mini')}>
+  return html`<div class=${cx('party-stage-wrap', mini && 'mini')} ref=${rootEl}>
     <div class=${cx('party-stage', 'kind-' + item.kind)} ref=${stageEl}>
       ${view}
       ${synced ? html`<div class="party-shield" aria-hidden="true" onDblClick=${canFull ? fullscreen : undefined}></div>` : null}
@@ -387,6 +401,7 @@ export function PartyStage({ room, mini = false, onExpand, onClose }) {
         <input class="party-volume" type="range" min="0" max="100" step="5" value=${muted ? 0 : audio.volume} aria-label="Volume"
           style=${{ '--pct': (muted ? 0 : audio.volume) + '%' }}
           onInput=${(e) => { const v = Number(e.currentTarget.value); const d = drv.current; if (d) { d.volume(v); if (v > 0) d.unmute(); } setAutoMuted(false); setAudio({ volume: v, muted: v === 0 }); }}/>` : null}
+      ${popBtn('icon-btn', 19)}
       ${canFull && item.kind !== 'link' ? html`<button class="icon-btn" aria-label="Full screen" title="Full screen" onClick=${fullscreen}><${Icon} name="maximize" size=${19}/></button>` : null}
     </div>`}
   </div>`;

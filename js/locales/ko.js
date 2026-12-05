@@ -1683,4 +1683,9 @@ export default {
   "Send it again in {n}s": "{n}초 뒤에 다시 보내기",
   "Send it again": "다시 보내기",
   "No email? Check spam. The link stops working after a while, so open it soon.": "메일이 안 왔나요? 스팸함을 확인해 보세요. 링크는 시간이 지나면 안 되니 곧 열어 주세요.",
+  "Pop out": "팝업으로 보기",
+  "Pop out: keep it on top of other tabs and apps": "팝업으로 보기: 다른 탭과 앱 위에 계속 띄워 둬요",
+  "Playing in a pop-out window": "팝업 창에서 재생 중이에요",
+  "It stays on top while you use other tabs and apps.": "다른 탭이나 앱을 쓰는 동안에도 위에 떠 있어요.",
+  "Bring it back": "다시 가져오기",
 };

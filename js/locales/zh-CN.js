@@ -1683,4 +1683,9 @@ export default {
   "Send it again in {n}s": "{n} 秒后可再次发送",
   "Send it again": "再发一次",
   "No email? Check spam. The link stops working after a while, so open it soon.": "没收到邮件？看看垃圾邮件。链接一段时间后会失效，请尽快打开。",
+  "Pop out": "弹出播放",
+  "Pop out: keep it on top of other tabs and apps": "弹出播放：保持在其他标签页和应用上方",
+  "Playing in a pop-out window": "正在弹出窗口中播放",
+  "It stays on top while you use other tabs and apps.": "你使用其他标签页和应用时，它会一直在最上层。",
+  "Bring it back": "放回页面",
 };
