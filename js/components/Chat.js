@@ -8,6 +8,7 @@ import { openModal, closeLayer, openMenu, errorToast, confirmDialog } from '../u
 import { CHAT_LIMIT } from '../chat.js';
 import { GAMES, PARTY_GAMES, inviteIn } from '../games.js';
 import { navigate } from '../router.js';
+import { useReactions, ReactionBar, pickEmoji } from '../reactions.js';
 
 const GROUP_MS = 5 * 60 * 1000;
 
@@ -107,6 +108,7 @@ function ChatBody({ chat, note, canRemove, games, autoFocus }) {
     stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60;
   };
 
+  const rx = useReactions(chat.kind + ':' + chat.id, list.filter((m) => !m.pending).map((m) => m.id));
   const groups = [];
   for (const m of list) {
     const g = groups[groups.length - 1];
@@ -132,14 +134,14 @@ function ChatBody({ chat, note, canRemove, games, autoFocus }) {
             <strong>No messages yet</strong>
             <span class="muted small-text">${note}</span>
           </div>`
-            : groups.map((g) => html`<${Group} key=${g.msgs[0].id} g=${g} canRemove=${canRemove} manage=${manage} games=${games}/>`)}
+            : groups.map((g) => html`<${Group} key=${g.msgs[0].id} g=${g} canRemove=${canRemove} manage=${manage} games=${games} rx=${rx}/>`)}
     </div>
     ${list.length ? html`<p class="chat-note muted">${note}</p>` : null}
     <${Composer} chat=${chat} autoFocus=${autoFocus} games=${games}/>
   </div>`;
 }
 
-function Group({ g, canRemove, manage, games }) {
+function Group({ g, canRemove, manage, games, rx }) {
   const mine = g.userId === state.uid;
   const u = getUser(g.userId);
   return html`<div class=${cx('chat-group', mine && 'mine')}>
@@ -149,7 +151,9 @@ function Group({ g, canRemove, manage, games }) {
       ${g.msgs.map((m) => { const inv = inviteIn(m.body); return html`<div key=${m.id} class=${cx('chat-msg', m.pending && 'pending', inv && 'has-invite')}>
         ${inv ? html`${inv.rest ? html`<${RichText} text=${inv.rest} class="chat-text"/>` : null}<${GameInvite} inv=${inv} mine=${mine} user=${u} games=${games}/>`
           : html`<${RichText} text=${m.body} class="chat-text"/>`}
+        ${!m.pending && rx ? html`<button class="chat-react" aria-label=${t('Add a reaction')} title=${t('Add a reaction')} onClick=${(e) => pickEmoji(e.currentTarget, (em) => { if (!rx.of(m.id).find((x) => x.emoji === em)?.mine) rx.toggle(m.id, em).catch(errorToast); })}><${Icon} name="smile" size=${16}/></button>` : null}
         ${!m.pending && canRemove?.(m) ? html`<button class="chat-more" aria-label="More" title="More" onClick=${(e) => manage(e, m)}><${Icon} name="more" size=${16}/></button>` : null}
+        <${ReactionBar} rx=${rx} id=${m.id} compact/>
       </div>`; })}
     </div>
   </div>`;

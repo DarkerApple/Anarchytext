@@ -26,6 +26,7 @@ import { GamesHub, GameLobby, GameRoomPage, PracticePage, TablePage, isGame } fr
 import { SurfHub, SurfRoom } from './pages/Surf.js';
 import { ChatsPage } from './pages/Chats.js';
 import { PartyDock } from './components/PartyDock.js';
+import { VoiceDock } from './components/Voice.js';
 
 // The page itself never zooms; only photos in the image viewer do (they
 // handle pinch, double-tap and wheel themselves). The viewport tag and CSS
@@ -144,6 +145,7 @@ function App() {
       ${m.wide ? null : html`<${Rail}/>`}
     </div>
     <${PartyDock}/>
+    <${VoiceDock}/>
     <${BottomNav}/>
     <${Fab}/>
     <${PullToRefresh}/>

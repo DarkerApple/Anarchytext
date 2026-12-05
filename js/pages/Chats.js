@@ -12,6 +12,8 @@ import { navigate } from '../router.js';
 import { openModal, closeLayer, openMenu, errorToast, confirmDialog, toast } from '../ui.js';
 import { copyText, siteUrl } from '../utils.js';
 import { useMedia, GameInvite } from '../components/Chat.js';
+import { useReactions, ReactionBar, pickEmoji } from '../reactions.js';
+import { VoiceButton } from '../components/Voice.js';
 import { GAMES, PARTY_GAMES, inviteIn, createTable, tableInviteLink } from '../games.js';
 import {
   useInbox, useTalkRoom, isSystem, openDm, startGroup, inviteTo, leaveChat, renameChat, muteChat,
@@ -173,6 +175,7 @@ function RoomView({ id, full }) {
         ${info?.isGroup ? html`<span class="talk-head-count">${raw(String(info.members.length))}</span>` : null}
         ${room?.mine?.muted ? html`<span class="talk-row-muted" title=${t('Muted')}><${Icon} name="mute" size=${14}/></span>` : null}
       </span>
+      ${info ? html`<${VoiceButton} room=${'chat:' + id} title=${title} href=${'chats/' + id}/>` : null}
       <button class="icon-btn" aria-label="Chat settings" title="Chat settings" onClick=${menu} disabled=${!info}><${Icon} name="menu" size=${20}/></button>
     </header>
     ${!room || room.list === null ? html`<div class="talk-scroll center pad"><${Spinner}/></div>`
@@ -222,16 +225,17 @@ function Messages({ room }) {
   };
 
   const rows = rowsOf(list);
+  const rx = useReactions('chat:' + room.id, list.filter((m) => m.kind === 't' && !m.pending).map((m) => m.id));
   return html`<div class="talk-scroll" ref=${ref} onScroll=${onScroll} role="log" aria-live="polite" aria-label=${t('Messages')}>
     ${room.loadingOlder ? html`<div class="center pad-sm"><${Spinner} size=${18}/></div>` : null}
     ${!list.length ? html`<div class="talk-empty"><${Icon} name="chat" size=${28}/><span>Say hi 👋</span></div>` : null}
     ${rows.map((r) => (r.type === 'day' ? html`<div key=${r.key} class="talk-day"><span>${raw(fmt({ dateStyle: 'full' }).format(r.ts))}</span></div>`
       : r.type === 'note' ? html`<div key=${r.key} class="talk-note"><span>${raw(systemText(r.m))}</span></div>`
-        : html`<${Bubble} key=${r.key} r=${r} room=${room}/>`))}
+        : html`<${Bubble} key=${r.key} r=${r} room=${room} rx=${rx}/>`))}
   </div>`;
 }
 
-function Bubble({ r, room }) {
+function Bubble({ r, room, rx }) {
   const { m, first, last } = r;
   const mine = m.userId === state.uid;
   const u = getUser(m.userId);
@@ -242,6 +246,7 @@ function Bubble({ r, room }) {
   const actions = (anchor) => {
     if (m.pending || m.kind === 'x') return;
     const items = [
+      rx ? { label: 'Add a reaction', icon: 'smile', onClick: () => setTimeout(() => react(anchor), 0) } : null,
       { label: 'Copy', icon: 'copy', onClick: () => copyText(m.body).then(() => toast('Copied', { icon: 'check' })).catch(errorToast) },
       mine && Date.now() - m.createdAt < UNSEND_MS ? {
         label: 'Unsend', icon: 'trash', danger: true,
@@ -253,6 +258,7 @@ function Bubble({ r, room }) {
     ].filter(Boolean);
     openMenu(anchor, items, { align: mine ? 'right' : 'left' });
   };
+  const react = (anchor) => pickEmoji(anchor, (e) => { if (!rx.of(m.id).find((x) => x.emoji === e)?.mine) rx.toggle(m.id, e).catch(errorToast); });
   const onContext = (e) => { e.preventDefault(); actions(e.currentTarget); };
   // Phones: press and hold.
   const onTouchStart = (e) => { const el = e.currentTarget; clearTimeout(press.current); press.current = setTimeout(() => actions(el), 500); };
@@ -269,11 +275,13 @@ function Bubble({ r, room }) {
             : inv && GAMES[inv.game] ? html`${inv.rest ? html`<${RichText} text=${inv.rest} class="talk-text"/>` : null}<${GameInvite} inv=${inv} mine=${mine} user=${u}/>`
               : html`<${RichText} text=${m.body} class="talk-text"/>`}
         </div>
+        ${rx && m.kind === 't' && !m.pending ? html`<button type="button" class="talk-react" aria-label=${t('Add a reaction')} title=${t('Add a reaction')} onClick=${(e) => react(e.currentTarget)}><${Icon} name="smile" size=${16}/></button>` : null}
         <span class="talk-meta">
           ${unread ? html`<span class="talk-count" title=${t('{n} haven’t read it', { n: unread })}>${raw(String(unread))}</span>` : null}
           ${last ? html`<span class="talk-time">${m.pending ? html`<${Spinner} size=${10}/>` : raw(clock(m.createdAt))}</span>` : null}
         </span>
       </div>
+      ${m.kind === 't' ? html`<${ReactionBar} rx=${rx} id=${m.id} compact/>` : null}
     </div>
   </div>`;
 }

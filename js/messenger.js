@@ -10,6 +10,7 @@ import * as R from './remote.js';
 import { state, REMOTE, commit, getUser, ActionError, me, isBanned } from './store.js';
 import { uid as localId } from './utils.js';
 import { ensureProfiles } from './party.js';
+import { demoReact, QUICK } from './reactions.js';
 
 export const TALK_LIMIT = 1000;
 export const UNSEND_MS = 5 * 60 * 1000;
@@ -164,12 +165,13 @@ function pickReply(text) {
         : /tonight|tomorrow|later|meet|see you|let'?s/.test(s) ? REPLIES.plan : REPLIES.any;
   return set[Math.floor(Math.random() * set.length)];
 }
-function demoAnswer(r, text) {
+function demoAnswer(r, text, msgId) {
   const others = r.members.filter((m) => m.userId !== state.uid && !m.hidden && getUser(m.userId)?.demo);
   others.forEach((m, i) => setTimeout(() => {
     if (!talkDb().rooms[r.id]) return;
     m.lastRead = Math.max(m.lastRead, r.messages[r.messages.length - 1]?.id || 0);
     ping(r.id);
+    if (msgId && Math.random() < 0.35) demoReact('chat:' + r.id, String(msgId), m.userId, QUICK[Math.floor(Math.random() * 4)]);
   }, 900 + i * 700 + Math.random() * 1500));
   if (!others.length || Math.random() > (r.isGroup ? 0.55 : 0.8)) return;
   const who = others[Math.floor(Math.random() * others.length)];
@@ -272,7 +274,7 @@ const demoApi = {
     for (const x of r.members) x.hidden = false;
     memberOf(r).lastRead = m.id;
     ping(id);
-    demoAnswer(r, body);
+    demoAnswer(r, body, m.id);
     return { ...m };
   },
   async read(id, upto) {

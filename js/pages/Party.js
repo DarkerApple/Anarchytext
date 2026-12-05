@@ -1,4 +1,5 @@
 // Watch Party pages: the list of live parties (and a form to start one), and
+import { VoiceButton } from '../components/Voice.js';
 // a party room with the shared player, the queue and who's here.
 import { html, raw, t, tx, useState, useEffect, useRef, useLayoutEffect } from '../lib.js';
 import { Icon } from '../icons.js';
@@ -355,7 +356,7 @@ export function PartyRoom({ id }) {
   return html`<div class="party-room">
     <${PageHeader} title=${raw(d.party.name)} backTo=${BASE}
       sub=${html`<span class="party-sub"><span>${modeLabel(d.party.mode)}</span><span class="dot">·</span><span class="online-text"><span class="online-dot on"></span>${t('{n} online', { n: online })}</span></span>`}
-      actions=${html`${chat && !side ? html`<${ChatButton} chat=${chat} title=${raw(d.party.name)} note=${chatNote} canRemove=${canRemove} sub=${chatSub} games=${games}/>` : null}
+      actions=${html`${chat ? html`<${VoiceButton} room=${'party:' + d.party.id} title=${d.party.name} href=${'games/watch/' + d.party.id}/>` : null}${chat && !side ? html`<${ChatButton} chat=${chat} title=${raw(d.party.name)} note=${chatNote} canRemove=${canRemove} sub=${chatSub} games=${games}/>` : null}
         <button class="icon-btn" aria-label="Share" title="Share" onClick=${() => shareLink(partyInvite(d.party.id), { title: d.party.name })}><${Icon} name="share" size=${20}/></button>
         ${mine || canKick(d) ? html`<button class="icon-btn" aria-label="More" title="More" onClick=${(e) => roomMenu(e.currentTarget, room)}><${Icon} name="more" size=${20}/></button>` : null}`}/>
     <div class="party-body">

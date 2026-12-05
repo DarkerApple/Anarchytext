@@ -1,4 +1,5 @@
 // Wander pages: the list of rooms (and opening one), and a room: the
+import { VoiceButton } from '../components/Voice.js';
 // Wikipedia race everyone in it plays together, one click each.
 import { html, raw, t, tx, useState, useEffect, useRef } from '../lib.js';
 import { Icon } from '../icons.js';
@@ -162,7 +163,7 @@ export function SurfRoom({ id }) {
   return html`<div class="surf-room">
     <${PageHeader} title=${raw(d.room.name)} backTo=${BASE}
       sub=${html`<span class="party-sub"><span>${raw(WIKI_NAMES[d.room.wiki] || d.room.wiki)}</span><span class="dot">·</span><span class="online-text"><span class="online-dot on"></span>${t('{n} online', { n: online })}</span></span>`}
-      actions=${html`${chat && !side ? html`<${ChatButton} chat=${chat} title=${raw(d.room.name)} note=${chatNote} canRemove=${canRemove} sub=${chatSub}/>` : null}
+      actions=${html`${chat ? html`<${VoiceButton} room=${'surf:' + d.room.id} title=${d.room.name} href=${roomPath(d.room.id)}/>` : null}${chat && !side ? html`<${ChatButton} chat=${chat} title=${raw(d.room.name)} note=${chatNote} canRemove=${canRemove} sub=${chatSub}/>` : null}
         <button class="icon-btn" aria-label="Share" title="Share" onClick=${() => shareLink(surfInvite(d.room.id), { title: d.room.name })}><${Icon} name="share" size=${20}/></button>
         <button class="icon-btn" aria-label="More" title="More" onClick=${(e) => roomMenu(e.currentTarget, room)}><${Icon} name="more" size=${20}/></button>`}/>
     <div class="party-body surf-body">

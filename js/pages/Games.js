@@ -1,4 +1,5 @@
 // Games pages: the Games list (Watch Party and the two-player games), each
+import { VoiceButton } from '../components/Voice.js';
 // game's page (start a game, open invites, your games, play the computer),
 // and a game room.
 import { html, raw, t, tx, useState, useEffect, useRef } from '../lib.js';
@@ -462,7 +463,7 @@ function RoomView({ room, game, practice, table }) {
   return html`<div class="game-room">
     <${PageHeader} title=${practice ? t('{game} · practice', { game: name(game) }) : name(game)} backTo=${'games/' + game}
       sub=${html`<span class=${cx('game-status-sub', room.myTurn && 'games-yours')}>${status}</span>`}
-      actions=${html`${chat && !side ? html`<${ChatButton} chat=${chat} title=${name(game)} note=${chatNote} canRemove=${mineOnly}
+      actions=${html`${chat ? html`<${VoiceButton} room=${'game:' + d.id} title=${name(game)} href=${location.pathname.slice(1)}/>` : null}${chat && !side ? html`<${ChatButton} chat=${chat} title=${name(game)} note=${chatNote} canRemove=${mineOnly}
           sub=${{ room, text: () => roomStatus(room, game, practice), hot: () => room.myTurn }}/>` : null}
         ${!practice ? html`<button class="icon-btn" aria-label="Share" title="Share" onClick=${() => shareLink(invite, { title: name(game) })}><${Icon} name="share" size=${20}/></button>` : null}
         ${(seat != null && d.status !== 'done') || !practice ? html`<button class="icon-btn" aria-label="More" title="More" onClick=${menu}><${Icon} name="more" size=${20}/></button>` : null}`}/>
@@ -640,7 +641,7 @@ function TableView({ table, game }) {
   return html`<div class="game-room table-room">
     <${PageHeader} title=${name(game)} backTo=${'games/' + game}
       sub=${html`<span class="game-status-sub">${d.roomId ? t('Round {n}', { n: d.round }) : t('Waiting for players')}<span class="dot">·</span>${t(d.rotation === 'turns' ? 'Taking turns' : 'Winner stays')}</span>`}
-      actions=${html`${chat && !side ? html`<${ChatButton} chat=${chat} title=${name(game)} note=${chatNote} canRemove=${canRemove}/>` : null}
+      actions=${html`${chat ? html`<${VoiceButton} room=${'table:' + d.id} title=${name(game)} href=${tablePath(game, d.id)}/>` : null}${chat && !side ? html`<${ChatButton} chat=${chat} title=${name(game)} note=${chatNote} canRemove=${canRemove}/>` : null}
         <button class="icon-btn" aria-label="Share" title="Share" onClick=${() => shareLink(invite, { title: name(game) })}><${Icon} name="share" size=${20}/></button>
         <button class="icon-btn" aria-label="More" title="More" onClick=${menu}><${Icon} name="more" size=${20}/></button>`}/>
     ${d.roomId ? html`<${TableRound} key=${d.roomId} table=${table} roomId=${d.roomId} game=${game} invite=${invite} chatBox=${chatBox}/>`
