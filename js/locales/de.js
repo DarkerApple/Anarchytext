@@ -1718,4 +1718,7 @@ export default {
   "Want to play?": "Lust mitzuspielen?",
   "Watching {name}": "Du schaust {name} zu",
   "Winner stays": "Gewinner bleibt",
+  "Chess, head to head. Checkmate the other king.": "Schach, Kopf an Kopf. Setz den anderen König matt.",
+  "Tic-tac-toe, fast. Three in a row wins.": "Tic-Tac-Toe, aber schnell. Drei in einer Reihe gewinnen.",
+  "Wall Rush board": "Wall-Rush-Brett",
 };

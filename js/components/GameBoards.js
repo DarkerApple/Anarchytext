@@ -1,4 +1,4 @@
-// The boards: tic-tac-toe, chess, Wall Race, and the Jump Race track.
+// The boards: Triple Tap (tic-tac-toe), Knight Fight (chess), Wall Rush, and the Jump Dash track.
 // Plain and flat on purpose: squares, lines and a couple of colors.
 import { html, t, useState, useEffect, useRef } from '../lib.js';
 import { Icon } from '../icons.js';
@@ -102,7 +102,7 @@ export function ChessMoves({ moves }) {
   return html`<ol class="chess-moves">${pairs.map(([n, a, b]) => html`<li key=${n}><span class="muted">${n}.</span><span>${a}</span><span>${b || ''}</span></li>`)}</ol>`;
 }
 
-// -------------------------------------------------------------- Wall Race ---
+// -------------------------------------------------------------- Wall Rush ---
 const CELL = 40;
 const GAP = 8;
 const PITCH = CELL + GAP;
@@ -165,7 +165,7 @@ export function WallsBoard({ s, seat, canMove, onMove }) {
   };
   const last = s.last && s.last.t !== 'm' ? s.last : null;
   return html`<div class="walls-wrap">
-    <svg ref=${svg} class=${cx('walls', canMove && mode === 'wall' && 'placing')} viewBox=${`0 0 ${SIZE} ${SIZE}`} role="img" aria-label="Wall Race board"
+    <svg ref=${svg} class=${cx('walls', canMove && mode === 'wall' && 'placing')} viewBox=${`0 0 ${SIZE} ${SIZE}`} role="img" aria-label="Wall Rush board"
       onPointerMove=${onPointer} onPointerUp=${onPointer} onPointerLeave=${() => setHover(null)}>
       ${cells}
       ${s.walls.map((w, i) => html`<rect key=${'w' + i} ...${wallRect(w)} rx="3" class=${cx('walls-wall', last && last.t === w.o && last.r === w.r && last.c === w.c && 'last')}/>`)}

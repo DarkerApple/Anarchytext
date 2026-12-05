@@ -1766,4 +1766,11 @@ export default {
   "Want to play?": "想一起玩嗎？",
   "Watching {name}": "正在看 {name}",
   "Winner stays": "贏家留下",
+  "Knight Fight": "騎士對決",
+  "Jump Dash": "跳躍衝刺",
+  "Wall Rush": "築牆搶跑",
+  "Triple Tap": "三連擊",
+  "Chess, head to head. Checkmate the other king.": "一對一的西洋棋。將死對方的國王。",
+  "Tic-tac-toe, fast. Three in a row wins.": "快節奏井字棋。三子連成一線就贏。",
+  "Wall Rush board": "築牆搶跑棋盤",
 };

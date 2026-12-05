@@ -265,45 +265,114 @@ export function san(s, move) {
 
 // ------------------------------------------------------------ computer ---
 const VALUE = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 0 };
-const CENTER = [0, 1, 2, 3, 3, 2, 1, 0];
+// Where each piece likes to stand (from white's side, rank 8 first, as on a
+// printed board): pawns forward and central, knights and bishops central,
+// rooks on the 7th, the king tucked away (and active once queens are off).
+const PST = {
+  p: [0, 0, 0, 0, 0, 0, 0, 0, 50, 50, 50, 50, 50, 50, 50, 50, 10, 10, 20, 30, 30, 20, 10, 10, 5, 5, 10, 25, 25, 10, 5, 5, 0, 0, 0, 20, 20, 0, 0, 0, 5, -5, -10, 0, 0, -10, -5, 5, 5, 10, 10, -20, -20, 10, 10, 5, 0, 0, 0, 0, 0, 0, 0, 0],
+  n: [-50, -40, -30, -30, -30, -30, -40, -50, -40, -20, 0, 0, 0, 0, -20, -40, -30, 0, 10, 15, 15, 10, 0, -30, -30, 5, 15, 20, 20, 15, 5, -30, -30, 0, 15, 20, 20, 15, 0, -30, -30, 5, 10, 15, 15, 10, 5, -30, -40, -20, 0, 5, 5, 0, -20, -40, -50, -40, -30, -30, -30, -30, -40, -50],
+  b: [-20, -10, -10, -10, -10, -10, -10, -20, -10, 0, 0, 0, 0, 0, 0, -10, -10, 0, 5, 10, 10, 5, 0, -10, -10, 5, 5, 10, 10, 5, 5, -10, -10, 0, 10, 10, 10, 10, 0, -10, -10, 10, 10, 10, 10, 10, 10, -10, -10, 5, 0, 0, 0, 0, 5, -10, -20, -10, -10, -10, -10, -10, -10, -20],
+  r: [0, 0, 0, 0, 0, 0, 0, 0, 5, 10, 10, 10, 10, 10, 10, 5, -5, 0, 0, 0, 0, 0, 0, -5, -5, 0, 0, 0, 0, 0, 0, -5, -5, 0, 0, 0, 0, 0, 0, -5, -5, 0, 0, 0, 0, 0, 0, -5, -5, 0, 0, 0, 0, 0, 0, -5, 0, 0, 0, 5, 5, 0, 0, 0],
+  q: [-20, -10, -10, -5, -5, -10, -10, -20, -10, 0, 0, 0, 0, 0, 0, -10, -10, 0, 5, 5, 5, 5, 0, -10, -5, 0, 5, 5, 5, 5, 0, -5, 0, 0, 5, 5, 5, 5, 0, -5, -10, 5, 5, 5, 5, 5, 0, -10, -10, 0, 5, 0, 0, 0, 0, -10, -20, -10, -10, -5, -5, -10, -10, -20],
+  k: [-30, -40, -40, -50, -50, -40, -40, -30, -30, -40, -40, -50, -50, -40, -40, -30, -30, -40, -40, -50, -50, -40, -40, -30, -30, -40, -40, -50, -50, -40, -40, -30, -20, -30, -30, -40, -40, -30, -30, -20, -10, -20, -20, -20, -20, -20, -20, -10, 20, 20, 0, 0, 0, 0, 20, 20, 20, 30, 10, 0, 0, 10, 30, 20],
+  kEnd: [-50, -40, -30, -20, -20, -30, -40, -50, -30, -20, -10, 0, 0, -10, -20, -30, -30, -10, 20, 30, 30, 20, -10, -30, -30, -10, 30, 40, 40, 30, -10, -30, -30, -10, 30, 40, 40, 30, -10, -30, -30, -10, 20, 30, 30, 20, -10, -30, -30, -30, 0, 0, 0, 0, -30, -30, -50, -30, -30, -30, -30, -30, -30, -50],
+};
+// Our squares count a1 = 0 (rank 1 first); the tables above start at rank 8.
+const pst = (kind, sq, white) => PST[kind][white ? (7 - rankOf(sq)) * 8 + fileOf(sq) : rankOf(sq) * 8 + fileOf(sq)];
 
-// From white's side: material, a little for central knights and bishops,
-// and for pushing pawns.
+// From white's side.
 function evaluate(board) {
-  let score = 0;
+  let score = 0, queens = 0, minors = 0;
+  for (let sq = 0; sq < 64; sq++) {
+    const p = board[sq];
+    if (!p) continue;
+    const k = p.toLowerCase();
+    if (k === 'q') queens++;
+    if (k === 'n' || k === 'b' || k === 'r') minors++;
+  }
+  const endgame = queens === 0 || (queens <= 2 && minors <= 2);
   for (let sq = 0; sq < 64; sq++) {
     const p = board[sq];
     if (!p) continue;
     const kind = p.toLowerCase();
     const white = isWhite(p);
-    let v = VALUE[kind];
-    const f = fileOf(sq), r = rankOf(sq);
-    if (kind === 'n' || kind === 'b') v += (CENTER[f] + CENTER[r]) * 4;
-    if (kind === 'p') v += (white ? r - 1 : 6 - r) * 6 + (f >= 2 && f <= 5 ? 4 : 0);
+    const v = VALUE[kind] + pst(kind === 'k' && endgame ? 'kEnd' : kind, sq, white);
     score += white ? v : -v;
   }
   return score;
 }
 
-function search(s, depth, alpha, beta) {
+// A light step for searching (no repeat bookkeeping).
+function step(s, m) {
+  const { board, castle, captured, pawn } = play(s, m);
+  return { board, castle, turn: s.turn === 'w' ? 'b' : 'w', ep: m.double ? (m.from + m.to) / 2 : -1, half: pawn || captured ? 0 : s.half + 1 };
+}
+const victim = (s, m) => (m.enPassant ? 100 : s.board[m.to] ? VALUE[s.board[m.to].toLowerCase()] : 0);
+// Captures of the biggest piece by the smallest first, then promotions.
+function order(s, ms, best) {
+  return ms.map((m) => ({ m, k: (best && m.from === best.from && m.to === best.to ? 1e6 : 0) + (victim(s, m) ? 10 * victim(s, m) - VALUE[s.board[m.from].toLowerCase()] / 10 : 0) + (m.promo ? 800 : 0) }))
+    .sort((a, b) => b.k - a.k).map((x) => x.m);
+}
+const MATE = 100000;
+let nodes = 0, deadline = 0, stopped = false;
+// Only captures, until things are quiet (so it doesn't stop counting halfway through a trade).
+function quiet(s, alpha, beta, depth) {
+  const stand = (s.turn === 'w' ? 1 : -1) * evaluate(s.board);
+  if (stand >= beta) return stand;
+  if (stand > alpha) alpha = stand;
+  if (depth <= 0) return alpha;
+  const caps = order(s, legalMoves(s).filter((m) => victim(s, m) || m.promo));
+  for (const m of caps) {
+    const v = -quiet(step(s, m), -beta, -alpha, depth - 1);
+    if (v >= beta) return v;
+    if (v > alpha) alpha = v;
+  }
+  return alpha;
+}
+function search(s, depth, alpha, beta, ply) {
+  if ((++nodes & 255) === 0 && performance.now() > deadline) stopped = true;
+  if (stopped) return 0;
   const ms = legalMoves(s);
-  if (!ms.length) return inCheck(s) ? -100000 - depth : 0;
-  if (depth === 0) return (s.turn === 'w' ? 1 : -1) * evaluate(s.board);
-  ms.sort((a, b) => (s.board[b.to] ? VALUE[s.board[b.to].toLowerCase()] : 0) - (s.board[a.to] ? VALUE[s.board[a.to].toLowerCase()] : 0));
-  for (const m of ms) {
-    const v = -search(apply(s, m), depth - 1, -beta, -alpha);
+  if (!ms.length) return inCheck(s) ? -MATE + ply : 0;
+  if (s.half >= 100) return 0;
+  if (depth <= 0) return quiet(s, alpha, beta, 4);
+  for (const m of order(s, ms)) {
+    const v = -search(step(s, m), depth - 1, -beta, -alpha, ply + 1);
+    if (stopped) return 0;
     if (v > alpha) alpha = v;
     if (alpha >= beta) break;
   }
   return alpha;
 }
 
-// The computer looks two moves ahead (its move and your reply) and picks
-// among the best with a little randomness.
-export function bot(s, rand = Math.random) {
+// The computer: looks a few moves ahead (deeper when there's time), weighs
+// material and where pieces stand, and follows trades through. A little
+// randomness between moves that are about as good keeps games varied.
+export function bot(s, rand = Math.random, budgetMs = 400) {
   const ms = legalMoves(s);
   if (!ms.length) return null;
-  const scored = ms.map((m) => ({ m, v: -search(apply(s, m), 1, -Infinity, Infinity) + rand() * 30 }));
-  scored.sort((a, b) => b.v - a.v);
-  return uci(scored[0].m);
+  if (ms.length === 1) return uci(ms[0]);
+  deadline = performance.now() + budgetMs;
+  stopped = false;
+  nodes = 0;
+  let best = null;
+  let scored = [];
+  for (let depth = 1; depth <= 5; depth++) {
+    const round = [];
+    let alpha = -Infinity;
+    for (const m of order(s, ms, best)) {
+      const v = -search(step(s, m), depth - 1, -Infinity, -alpha + 15, 1);
+      if (stopped) break;
+      round.push({ m, v });
+      if (v > alpha) alpha = v;
+    }
+    if (stopped && round.length < ms.length) break; // keep the last full answer
+    scored = round;
+    best = round.reduce((a, b) => (b.v > a.v ? b : a)).m;
+    if (Math.abs(round.reduce((a, b) => Math.max(a, b.v), -Infinity)) > MATE - 100) break; // found a mate
+  }
+  if (!scored.length) return uci(best || ms[0]);
+  const top = Math.max(...scored.map((x) => x.v));
+  const near = scored.filter((x) => x.v >= top - 12);
+  return uci(near[Math.floor(rand() * near.length)].m);
 }

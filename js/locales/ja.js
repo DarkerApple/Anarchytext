@@ -1766,4 +1766,11 @@ export default {
   "Want to play?": "一緒に遊びますか？",
   "Watching {name}": "{name}を観戦中",
   "Winner stays": "勝者が残る",
+  "Knight Fight": "ナイトファイト",
+  "Jump Dash": "ジャンプダッシュ",
+  "Wall Rush": "ウォールラッシュ",
+  "Triple Tap": "トリプルタップ",
+  "Chess, head to head. Checkmate the other king.": "1対1のチェス。相手のキングをチェックメイトしよう。",
+  "Tic-tac-toe, fast. Three in a row wins.": "スピード三目並べ。3つ並べたら勝ち。",
+  "Wall Rush board": "ウォールラッシュの盤面",
 };

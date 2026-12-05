@@ -1,4 +1,4 @@
-// Wall Race: get your pawn to the far side of a 9×9 board first. On your
+// Wall Rush: get your pawn to the far side of a 9×9 board first. On your
 // turn, either move one step or put down a wall (two squares long) to slow
 // the other player down. Walls can't cross or overlap, and can never shut
 // anyone off from their goal completely. Each player has 10 walls.
@@ -119,30 +119,81 @@ export function outcome(s) {
   return null;
 }
 
-// The computer: walks its shortest way home, and puts down a wall when it
-// slows the other player down more than it slows itself.
-export function bot(s, rand = Math.random) {
-  const me = s.turn, them = 1 - me;
-  const mine = distance(s, me), theirs = distance(s, them);
-  let best = null;
-  if (s.left[me] > 0 && (theirs <= mine + 1 || rand() < 0.3)) {
-    for (const o of ['h', 'v']) {
-      for (let r = 0; r < SIZE - 1; r++) {
-        for (let c = 0; c < SIZE - 1; c++) {
-          if (!fits(s, o, r, c)) continue;
-          const t = { ...s, walls: [...s.walls, { o, r, c }] };
-          const a = distance(t, me), b = distance(t, them);
-          if (a < 0 || b < 0) continue;
-          const gain = (b - theirs) - (a - mine) + rand() * 0.5;
-          if (gain >= 1.5 && (!best || gain > best.gain)) best = { gain, move: o + r + c };
-        }
+// ------------------------------------------------------------ computer ---
+// A shortest way home for a seat: the squares in order (null: no way).
+function route(s, seat) {
+  const goal = GOAL[seat];
+  const [sr, sc] = s.pawns[seat];
+  const prev = new Int16Array(SIZE * SIZE).fill(-2);
+  prev[sr * SIZE + sc] = -1;
+  let frontier = [[sr, sc]];
+  while (frontier.length) {
+    const next = [];
+    for (const [r, c] of frontier) {
+      if (r === goal) {
+        const out = [];
+        for (let k = r * SIZE + c; k !== -1; k = prev[k]) out.push([Math.floor(k / SIZE), k % SIZE]);
+        return out.reverse();
+      }
+      for (const [dr, dc] of DIRS) {
+        if (!open(s, r, c, dr, dc)) continue;
+        const k = (r + dr) * SIZE + c + dc;
+        if (prev[k] === -2) { prev[k] = r * SIZE + c; next.push([r + dr, c + dc]); }
       }
     }
+    frontier = next;
   }
-  if (best && (theirs <= 3 || rand() < 0.7)) return best.move;
-  // Step to whichever square is closest to home.
-  const options = steps(s).map(([r, c]) => ({ r, c, d: distance(s, me, [r, c]) + rand() * 0.3 })).filter((x) => x.d >= 0);
-  options.sort((a, b) => a.d - b.d);
-  const pick = options[0];
-  return pick ? 'm' + pick.r + pick.c : best ? best.move : null;
+  return null;
+}
+// Walls that would cut a step of someone's shortest way home (and a few next to them).
+function wallsAcross(s, seat) {
+  const path = route(s, seat);
+  const out = new Set();
+  if (!path) return [];
+  for (let i = 0; i + 1 < path.length; i++) {
+    const [r1, c1] = path[i], [r2, c2] = path[i + 1];
+    if (r1 !== r2) { const r = Math.min(r1, r2); for (const c of [c1 - 1, c1]) out.add('h' + r + c); }
+    else { const c = Math.min(c1, c2); for (const r of [r1 - 1, r1]) out.add('v' + r + c); }
+  }
+  return [...out].filter((w) => { const r = +w[1], c = +w[2]; return r >= 0 && c >= 0 && r < SIZE - 1 && c < SIZE - 1; });
+}
+// Every move worth thinking about: the steps, and walls across the other player's way.
+function candidates(s) {
+  const me = s.turn;
+  const out = steps(s).map(([r, c]) => 'm' + r + c);
+  if (s.left[me] > 0) for (const w of wallsAcross(s, 1 - me)) if (canWall(s, w[0], +w[1], +w[2])) out.push(w);
+  return out;
+}
+// How good a position is for `seat`: being closer to home than the other
+// player (whoever's turn it is is half a step ahead), and walls kept in hand.
+function score(s, seat) {
+  const o = outcome(s);
+  if (o) return o.winner === seat ? 1000 : -1000;
+  const mine = distance(s, seat), theirs = distance(s, 1 - seat);
+  const tempo = s.turn === seat ? 0.5 : -0.5;
+  return (theirs - mine) * 10 + tempo * 10 + (s.left[seat] - s.left[1 - seat]) * 1.5;
+}
+// The computer: looks at its move and the best reply (walls included, both
+// ways), so it builds walls across your shortest way when that hurts you
+// more than it costs, saves them otherwise, and heads home by the shortest way.
+export function bot(s, rand = Math.random) {
+  const me = s.turn;
+  const mine = candidates(s);
+  if (!mine.length) return null;
+  // One step from home: go.
+  for (const m of mine) if (m[0] === 'm' && outcome(apply(s, m))?.winner === me) return m;
+  let best = null;
+  for (const m of mine) {
+    const t = apply(s, m);
+    let worst = Infinity;
+    if (outcome(t)) worst = score(t, me);
+    else for (const r of candidates(t)) {
+      const v = score(apply(t, r), me);
+      if (v < worst) worst = v;
+      if (best && worst < best.v) break; // can't beat what we already have
+    }
+    const v = worst + rand() * 2; // a little variety between equally good moves
+    if (!best || v > best.v) best = { m, v };
+  }
+  return best.m;
 }

@@ -1,4 +1,4 @@
-// Jump Race: a dash through a course of spikes, blocks and portals. Both
+// Jump Dash: a dash through a course of spikes, blocks and portals. Both
 // players run the same course (it comes from the room's seed and the chosen
 // difficulty) side by side, at the same speed, so while both are alive
 // they're level. Portals switch between modes:

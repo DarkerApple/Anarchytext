@@ -22,7 +22,7 @@ import {
 import * as Runner from '../games/runner.js';
 
 const name = (g) => t(GAMES[g].name);
-// Jump Race: how far along the course a run got, as a percentage.
+// Jump Dash: how far along the course a run got, as a percentage.
 const lengths = new Map();
 function pct(d, score) {
   const key = d.seed + ':' + levelOf(d);

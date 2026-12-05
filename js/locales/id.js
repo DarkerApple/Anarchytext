@@ -1727,4 +1727,7 @@ export default {
   "Want to play?": "Mau main?",
   "Watching {name}": "Menonton {name}",
   "Winner stays": "Pemenang tetap",
+  "Chess, head to head. Checkmate the other king.": "Catur, satu lawan satu. Skakmat raja lawan.",
+  "Tic-tac-toe, fast. Three in a row wins.": "Tic-tac-toe kilat. Tiga sejajar menang.",
+  "Wall Rush board": "Papan Wall Rush",
 };

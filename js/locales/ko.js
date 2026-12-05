@@ -1766,4 +1766,11 @@ export default {
   "Want to play?": "같이 할래요?",
   "Watching {name}": "{name} 보는 중",
   "Winner stays": "이긴 사람 남기",
+  "Knight Fight": "나이트 파이트",
+  "Jump Dash": "점프 대시",
+  "Wall Rush": "월 러시",
+  "Triple Tap": "트리플 탭",
+  "Chess, head to head. Checkmate the other king.": "일대일 체스. 상대 킹을 체크메이트하세요.",
+  "Tic-tac-toe, fast. Three in a row wins.": "빠른 틱택토. 세 개를 한 줄로 놓으면 이겨요.",
+  "Wall Rush board": "월 러시 보드",
 };

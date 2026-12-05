@@ -1,4 +1,4 @@
-// Tic-tac-toe. Seat 0 is X and goes first. A move is a square, 0–8, read
+// Triple Tap (tic-tac-toe). Seat 0 is X and goes first. A move is a square, 0–8, read
 // left to right, top to bottom.
 const LINES = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]];
 
@@ -38,16 +38,16 @@ function negamax(s) {
   return best;
 }
 
-// The computer: plays well, but slips up now and then.
+// The computer: plays perfectly almost always. It never misses a win or a
+// block, and only now and then picks a different (still safe) move.
 export function bot(s, rand = Math.random) {
   const ms = moves(s);
   if (!ms.length) return null;
-  if (rand() < 0.25) return ms[Math.floor(rand() * ms.length)];
-  let best = -2;
-  let picks = [];
-  for (const m of ms) {
-    const v = -negamax(apply(s, m));
-    if (v > best) { best = v; picks = [m]; } else if (v === best) picks.push(m);
-  }
-  return picks[Math.floor(rand() * picks.length)];
+  const scored = ms.map((m) => ({ m, v: -negamax(apply(s, m)) }));
+  const best = Math.max(...scored.map((x) => x.v));
+  // Now and then: any move that doesn't lose (when not winning outright).
+  const ok = rand() < 0.15 && best <= 0 ? scored.filter((x) => x.v >= 0) : scored.filter((x) => x.v === best);
+  const win = ms.find((m) => outcome(apply(s, m))?.winner === s.turn);
+  if (win != null) return win;
+  return ok[Math.floor(rand() * ok.length)].m;
 }

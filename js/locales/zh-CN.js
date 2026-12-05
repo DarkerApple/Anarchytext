@@ -1766,4 +1766,11 @@ export default {
   "Want to play?": "想一起玩吗？",
   "Watching {name}": "正在看 {name}",
   "Winner stays": "赢家留下",
+  "Knight Fight": "骑士对决",
+  "Jump Dash": "跳跃冲刺",
+  "Wall Rush": "筑墙抢跑",
+  "Triple Tap": "三连击",
+  "Chess, head to head. Checkmate the other king.": "一对一的国际象棋。将死对方的王。",
+  "Tic-tac-toe, fast. Three in a row wins.": "快节奏井字棋。三子连成一线就赢。",
+  "Wall Rush board": "筑墙抢跑棋盘",
 };

@@ -1767,4 +1767,7 @@ export default {
   "Want to play?": "Хотите сыграть?",
   "Watching {name}": "Смотрим за {name}",
   "Winner stays": "Победитель остаётся",
+  "Chess, head to head. Checkmate the other king.": "Шахматы один на один. Поставьте мат чужому королю.",
+  "Tic-tac-toe, fast. Three in a row wins.": "Быстрые крестики-нолики. Три в ряд — победа.",
+  "Wall Rush board": "Доска Wall Rush",
 };

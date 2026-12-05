@@ -1757,4 +1757,7 @@ export default {
   "Want to play?": "Muốn chơi không?",
   "Watching {name}": "Đang xem {name}",
   "Winner stays": "Người thắng ở lại",
+  "Chess, head to head. Checkmate the other king.": "Cờ vua đối đầu. Chiếu hết vua bên kia.",
+  "Tic-tac-toe, fast. Three in a row wins.": "Cờ ca-rô siêu tốc. Ba quân thẳng hàng là thắng.",
+  "Wall Rush board": "Bàn cờ Wall Rush",
 };
