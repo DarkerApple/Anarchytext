@@ -1,27 +1,20 @@
-// Web Surfing: take turns at the wheel of a shared browser.
-//
-// One person drives at a time, for the room's turn length (1–10 minutes);
-// then the wheel passes to the next person in the order people joined,
-// skipping anyone who's away. The driver opens pages (type an address, search
-// Wikipedia, or click a link on the page) and everyone in the room sees the
-// same page and follows the driver's scrolling.
-//
-// Pages are fetched and cleaned by the server (supabase/functions/surf-page):
-// scripts never run, so pages that are really apps won't look right, but
-// articles, wikis, blogs and news do. The offline demo makes pages up.
+// Wander: a Wikipedia race. Everyone in a room goes from one article to
+// another together, in as few clicks as they can. People take turns, one
+// click each, in the order they joined (skipping anyone who's away); every
+// click counts. Only links to other articles count: no searching, no going
+// back. The articles are read straight from Wikipedia (see wiki.js).
 import { useEffect, useReducer, useState } from './lib.js';
 import * as R from './remote.js';
 import { state, REMOTE, commit, subscribe, getUser, ActionError, isBanned, me } from './store.js';
 import { uid as localId } from './utils.js';
-import { getLang } from './i18n.js';
 import { serverNow, syncClock, ensureProfiles } from './party.js';
+import { WIKIS, wikiLang, fetchArticle, namespaces, articleLinks, sameArticle, articleUrl } from './wiki.js';
 
 export { serverNow };
 export const ONLINE_MS = 45 * 1000;
 export const PING_MS = 15 * 1000;
 export const NAME_LIMIT = 60;
-export const TURN_LENGTHS = [60, 120, 180, 300, 600];
-const REMOVE_MS = 3 * 60 * 1000;
+export const CLICK_LENGTHS = [30, 60, 90, 120];
 const fail = (msg) => { throw new ActionError(msg); };
 
 export const isOnline = (m, now = serverNow()) => !!m && now - m.lastSeen < ONLINE_MS;
@@ -31,8 +24,13 @@ export const isHost = (d) => !!(d && state.uid && d.room.hostId === state.uid);
 export const timeLeft = (d, now = serverNow()) => (d?.room.turnEndsAt ? Math.max(0, d.room.turnEndsAt - now) : 0);
 export const cleanName = (s) => String(s || '').replace(/\s+/g, ' ').trim().slice(0, NAME_LIMIT);
 export const surfInvite = (id) => 'games/surf/join?id=' + encodeURIComponent(id);
+// Is a race on (started, not finished)?
+export const racing = (d) => !!(d?.room.raceAt && !d.room.wonAt && d.room.goalTitle);
+// The way the room has come this race: start first.
+export const pathOf = (d) => (d?.room.raceAt ? [...d.visits].filter((v) => v.at >= d.room.raceAt - 1000).sort((a, b) => a.at - b.at) : []);
+export { wikiLang, WIKIS };
 
-// Who drives after whom: the order people joined, starting after the driver.
+// Who clicks after whom: the order people joined, starting after the one up now.
 const byJoin = (a, b) => a.joinedAt - b.joinedAt || (a.userId < b.userId ? -1 : a.userId > b.userId ? 1 : 0);
 export function turnOrder(d, now = serverNow()) {
   const order = [...d.members].sort(byJoin);
@@ -42,41 +40,14 @@ export function turnOrder(d, now = serverNow()) {
   return { driver, next: rest.filter((m) => isOnline(m, now)), away: rest.filter((m) => !isOnline(m, now)) };
 }
 
-// What the address bar turns into: a web address, or a Wikipedia search in
-// your language.
-const WIKI = { ko: 'ko', ja: 'ja', 'zh-CN': 'zh', 'zh-TW': 'zh', es: 'es', fr: 'fr', de: 'de', 'pt-BR': 'pt', ru: 'ru', id: 'id', vi: 'vi' };
-export const wikiLang = () => WIKI[getLang()] || 'en';
-export function toAddress(text) {
-  const s = String(text || '').trim();
-  if (!s) return null;
-  if (/^https?:\/\/\S+$/i.test(s)) return s;
-  if (/^[^\s/]+\.[a-z]{2,}([/:?#]\S*)?$/i.test(s)) return 'https://' + s;
-  return `search:${wikiLang()}:${s.slice(0, 200)}`;
-}
-export const isSearch = (url) => /^search:/.test(url || '');
-export const searchWords = (url) => (url || '').replace(/^search:[a-z-]+:/, '');
-export const hostOf = (url) => { try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return ''; } };
-export const pageLabel = (url, title) => title || (isSearch(url) ? searchWords(url) : hostOf(url) || url);
-
-// Places to start.
-export const START_PAGES = () => {
-  const w = wikiLang();
-  return [
-    { label: 'Random Wikipedia article', url: `https://${w}.wikipedia.org/wiki/Special:Random`, icon: 'shuffle' },
-    { label: 'Wikipedia', url: `https://${w}.wikipedia.org/wiki/Main_Page`, icon: 'globe' },
-    { label: 'Hacker News', url: 'https://news.ycombinator.com/', icon: 'flame' },
-    { label: 'NASA picture of the day', url: 'https://apod.nasa.gov/apod/astropix.html', icon: 'star' },
-    { label: 'xkcd', url: 'https://xkcd.com/', icon: 'smile' },
-    { label: 'Project Gutenberg', url: 'https://www.gutenberg.org/', icon: 'bookmark' },
-  ];
-};
-
 // ---------------------------------------------------------------- remote ---
 const ts = (v) => (v ? Date.parse(v) : null);
 const toRoom = (r) => ({
-  id: r.id, name: r.name, hostId: r.host_id, driverId: r.driver_id, turnSecs: r.turn_secs, turnEndsAt: ts(r.turn_ends_at),
+  id: r.id, name: r.name, hostId: r.host_id, driverId: r.driver_id, clickSecs: r.click_secs || 60, turnEndsAt: ts(r.turn_ends_at),
   pageUrl: r.page_url || null, pageTitle: r.page_title || '', pageAt: ts(r.page_at), pageBy: r.page_by || null,
   listed: !!r.listed, maxPeople: r.max_people, kicked: r.kicked || [], createdAt: ts(r.created_at), endedAt: ts(r.ended_at),
+  wiki: r.wiki || 'en', startTitle: r.start_title || '', goalTitle: r.goal_title || '', clicks: r.clicks || 0,
+  raceAt: ts(r.race_at), wonAt: ts(r.won_at), best: r.best ?? null,
 });
 const toMember = (r) => ({ userId: r.user_id, joinedAt: ts(r.joined_at), lastSeen: ts(r.last_seen) });
 const toVisit = (r) => ({ id: r.id, userId: r.user_id, url: r.url, title: r.title || '', at: ts(r.at) });
@@ -89,9 +60,10 @@ const rpc = (fn, args) => R.W.rpc(fn, args);
 
 const remoteApi = {
   async live() {
-    const rows = await q(R.sb.rpc('live_surfs'));
+    const rows = await q(R.sb.rpc('live_wanders'));
     await ensureProfiles(rows.flatMap((r) => [r.host_id, r.driver_id])).catch(() => {});
-    return rows.map((r) => ({ id: r.id, name: r.name, hostId: r.host_id, driverId: r.driver_id, createdAt: ts(r.created_at), online: r.online, members: r.members, pageTitle: r.page_title || '', pageUrl: r.page_url || null, turnSecs: r.turn_secs }));
+    return rows.map((r) => ({ id: r.id, name: r.name, hostId: r.host_id, driverId: r.driver_id, createdAt: ts(r.created_at), online: r.online, members: r.members,
+      wiki: r.wiki, startTitle: r.start_title || '', goalTitle: r.goal_title || '', pageTitle: r.page_title || '', clicks: r.clicks || 0, wonAt: ts(r.won_at), clickSecs: r.click_secs }));
   },
   async mine() {
     if (!state.uid) return null;
@@ -105,78 +77,98 @@ const remoteApi = {
     const [r, members, visits] = await Promise.all([
       q(R.sb.from('surf_rooms').select('*').eq('id', id).maybeSingle()),
       q(R.sb.from('surf_members').select('*').eq('room_id', id)),
-      q(R.sb.from('surf_visits').select('*').eq('room_id', id).order('at', { ascending: false }).limit(30)),
+      q(R.sb.from('surf_visits').select('*').eq('room_id', id).order('at', { ascending: false }).limit(200)),
     ]);
     if (!r) return null;
     const d = { room: toRoom(r), members: members.map(toMember), visits: visits.map(toVisit) };
     await ensureProfiles([d.room.hostId, ...d.members.map((m) => m.userId), ...d.visits.map((v) => v.userId)]).catch(() => {});
     return d;
   },
-  create: (name, secs, listed) => rpc('create_surf', { p_name: name, p_turn_secs: secs, p_listed: listed }),
+  create: (name, secs, listed, wiki) => rpc('create_wander', { p_name: name, p_click_secs: secs, p_listed: listed, p_wiki: wiki }),
   async join(id) { const t0 = Date.now(); syncClock(await rpc('join_surf', { p_room: id }), t0); },
   leave: (id) => rpc('leave_surf', { p_room: id }),
   async ping(id) { const t0 = Date.now(); syncClock(await rpc('surf_ping', { p_room: id }), t0); },
-  go: (id, url, title) => rpc('surf_go', { p_room: id, p_url: url, p_title: title || null }),
+  race: (id, start, goal) => rpc('wander_race', { p_room: id, p_start: start, p_goal: goal }),
+  click: (id, title) => rpc('wander_click', { p_room: id, p_title: title }),
   pass: (id, from) => rpc('surf_pass', { p_room: id, p_from: from }),
   update: (id, name, secs, listed) => rpc('surf_update', { p_room: id, p_name: name, p_turn_secs: secs, p_listed: listed }),
   kick: (id, userId) => rpc('surf_kick', { p_room: id, p_user: userId }),
   end: (id) => rpc('end_surf', { p_room: id }),
-  async page(id) {
-    const { data, error } = await R.sb.functions.invoke('surf-page', { body: { room: id } });
-    if (error) {
-      let msg = null;
-      try { msg = (await error.context.json()).error; } catch { /* not JSON */ }
-      return { ok: false, error: msg || 'That page didn’t load' };
-    }
-    return data;
-  },
 };
 
 // ------------------------------------------------------------------- demo ---
-// Rooms kept in this browser, with demo people taking their turns, and pages
-// made up from the address (the demo has no server to fetch real ones).
+// Rooms kept in this browser, with demo people taking their turns. The
+// articles are real (read from Wikipedia); the demo people click links that
+// look like they lead toward the goal.
 const DEMO_PEOPLE = ['u_luna', 'u_kai', 'u_pip'];
 function demoRooms() {
-  if (!state.db.surfs) {
+  if (!state.db.surfs || Object.values(state.db.surfs).some((r) => r.goalTitle === undefined)) {
     const now = Date.now();
     const M = (userId, minsAgo) => ({ userId, joinedAt: now - minsAgo * 60000, lastSeen: now });
+    const V = (userId, title, secsAgo) => ({ id: localId('v'), userId, url: articleUrl('en', title), title, at: now - secsAgo * 1000 });
     state.db.surfs = {
       surf_rabbit: {
-        id: 'surf_rabbit', name: 'Wiki rabbit hole', hostId: 'u_luna', driverId: 'u_kai', turnSecs: 120, turnEndsAt: now + 75000,
-        pageUrl: 'https://demo.wiki/Octopus', pageTitle: 'Octopus', pageAt: now - 30000, pageBy: 'u_kai', listed: true, maxPeople: 20, kicked: [],
+        id: 'surf_rabbit', name: 'Wiki rabbit hole', hostId: 'u_luna', driverId: 'u_pip', clickSecs: 60, turnEndsAt: now + 50000,
+        pageUrl: articleUrl('en', 'Squid'), pageTitle: 'Squid', pageAt: now - 10000, pageBy: 'u_kai', listed: true, maxPeople: 20, kicked: [],
         createdAt: now - 20 * 60000, endedAt: null, members: [M('u_luna', 20), M('u_kai', 14), M('u_pip', 6)],
-        visits: [{ id: localId('v'), userId: 'u_kai', url: 'https://demo.wiki/Octopus', title: 'Octopus', at: now - 30000 }, { id: localId('v'), userId: 'u_luna', url: 'https://demo.wiki/Deep_sea', title: 'Deep sea', at: now - 140000 }],
+        wiki: 'en', startTitle: 'Octopus', goalTitle: 'Moon', clicks: 2, raceAt: now - 95000, wonAt: null, best: 4,
+        visits: [V('u_luna', 'Octopus', 95), V('u_luna', 'Cephalopod', 60), V('u_kai', 'Squid', 10)],
       },
     };
     setTimeout(commit, 0);
   }
   return state.db.surfs;
 }
-const view = (r) => ({ room: { ...r, members: undefined, visits: undefined }, members: r.members.map((m) => ({ ...m })), visits: [...r.visits].sort((a, b) => b.at - a.at).slice(0, 30) });
+const view = (r) => ({ room: { ...r, members: undefined, visits: undefined }, members: r.members.map((m) => ({ ...m })), visits: [...r.visits].sort((a, b) => b.at - a.at).slice(0, 200) });
 const demoNext = (r, now) => {
   const order = [...r.members].sort(byJoin);
   const i = order.findIndex((m) => m.userId === r.driverId);
   const rest = i < 0 ? order : [...order.slice(i + 1), ...order.slice(0, i + 1)];
   const nxt = rest.find((m) => now - m.lastSeen < ONLINE_MS) || order[0] || null;
   r.driverId = nxt ? nxt.userId : null;
-  r.turnEndsAt = nxt ? now + r.turnSecs * 1000 : null;
+  r.turnEndsAt = nxt ? now + r.clickSecs * 1000 : null;
 };
-const TOPICS = ['Octopus', 'Deep sea', 'Bioluminescence', 'Coral reef', 'Squid', 'Jellyfish', 'Mariana Trench', 'Anglerfish', 'Whale song', 'Kelp forest', 'Sea otter', 'Tide pool'];
-const pick = (n, seed) => { const out = []; let x = seed; while (out.length < n) { x = (x * 9301 + 49297) % 233280; const t = TOPICS[x % TOPICS.length]; if (!out.includes(t)) out.push(t); } return out; };
-function demoPage(url) {
-  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const search = isSearch(url);
-  const words = search ? searchWords(url) : decodeURIComponent((url.split('/').pop() || 'Home').replace(/_/g, ' ')) || hostOf(url);
-  const seed = [...words].reduce((a, c) => a + c.charCodeAt(0), 7);
-  const links = pick(5, seed).map((t) => `<li><a href="https://demo.wiki/${encodeURIComponent(t.replace(/ /g, '_'))}">${esc(t)}</a></li>`).join('');
-  const body = search
-    ? `<h1>${esc(words)}</h1><p class="m">Made-up results (this is the demo).</p><ul>${links}</ul>`
-    : `<h1>${esc(words)}</h1><p class="m">A made-up page for the demo. In a real room this would be <b>${esc(hostOf(url))}</b>.</p>
-       ${Array.from({ length: 8 }, (_, i) => `<p>Paragraph ${i + 1} about ${esc(words)}. ${'Lorem ipsum dolor sit amet, consectetur adipiscing elit. '.repeat(4)}</p>`).join('')}
-       <h2>See also</h2><ul>${links}</ul><form action="https://demo.wiki/search"><input name="q" placeholder="Search"><button>Go</button></form>`;
-  const html = `<!doctype html><html><head><meta charset="utf-8"><base href="${esc(url.startsWith('http') ? url : 'https://demo.wiki/')}"><title>${esc(words)}</title>
-    <style>body{font:16px/1.6 system-ui,sans-serif;margin:0;padding:24px;color:#1f1f23;background:#fff}a{color:#1a5fd0}.m{color:#666}</style></head><body>${body}</body></html>`;
-  return { ok: true, url: search ? 'https://demo.wiki/search?q=' + encodeURIComponent(words) : url, title: words, html };
+function demoClick(r, userId, title) {
+  const now = Date.now();
+  r.clicks += 1;
+  const won = sameArticle(title, r.goalTitle);
+  Object.assign(r, { pageUrl: articleUrl(r.wiki, title), pageTitle: title, pageAt: now, pageBy: userId });
+  r.visits.push({ id: localId('v'), userId, url: r.pageUrl, title, at: now });
+  r.visits = r.visits.slice(-200);
+  if (won) { r.wonAt = now; r.best = r.best == null ? r.clicks : Math.min(r.best, r.clicks); } else demoNext(r, now);
+  return r.clicks;
+}
+// A demo person's pick: the goal if it's right there, else the link that
+// shares the most words with the goal, else any link.
+const words = (s) => String(s).toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 2);
+export function guessLink(links, goal, rand = Math.random) {
+  if (!links.length) return null;
+  const hit = links.find((l) => sameArticle(l, goal));
+  if (hit) return hit;
+  const g = new Set(words(goal));
+  let best = null;
+  let bestScore = 0;
+  for (const l of links) {
+    const sc = words(l).filter((w) => g.has(w)).length;
+    if (sc > bestScore) { best = l; bestScore = sc; }
+  }
+  return best && rand() < 0.8 ? best : links[Math.floor(rand() * links.length)];
+}
+async function demoBot(r) {
+  r.botBusy = true;
+  const who = r.driverId;
+  const at = r.pageTitle;
+  try {
+    const [page, ns] = await Promise.all([fetchArticle(r.wiki, r.pageTitle), namespaces(r.wiki)]);
+    const links = articleLinks(page.html, ns).filter((l) => !sameArticle(l, page.title));
+    const pickTitle = guessLink(links, r.goalTitle);
+    // Still their turn, still on that page, still racing: click.
+    if (pickTitle && r.driverId === who && r.pageTitle === at && !r.wonAt && !r.endedAt) { demoClick(r, who, pickTitle); commit(); }
+  } catch {
+    if (r.driverId === who) { demoNext(r, Date.now()); commit(); } // Wikipedia's out of reach: pass
+  } finally {
+    r.botBusy = false;
+  }
 }
 
 const demoApi = {
@@ -187,19 +179,15 @@ const demoApi = {
     let changed = false;
     for (const m of r.members) if (getUser(m.userId)?.demo) m.lastSeen = now;
     if (r.turnEndsAt && now >= r.turnEndsAt) { demoNext(r, now); changed = true; }
-    // A demo person at the wheel clicks around now and then.
-    if (r.driverId && getUser(r.driverId)?.demo && now - (r.pageAt || 0) > 9000) {
-      const [t] = pick(1, Math.floor(now / 1000));
-      Object.assign(r, { pageUrl: `https://demo.wiki/${t.replace(/ /g, '_')}`, pageTitle: t, pageAt: now, pageBy: r.driverId });
-      r.visits.push({ id: localId('v'), userId: r.driverId, url: r.pageUrl, title: t, at: now });
-      changed = true;
-    }
+    // A demo person who's up thinks for a few seconds, then clicks.
+    if (r.raceAt && !r.wonAt && r.driverId && getUser(r.driverId)?.demo && !r.botBusy && now - (r.pageAt || 0) > 4500) demoBot(r);
     if (changed) commit();
   },
   async live() {
     const now = Date.now();
     return Object.values(demoRooms()).filter((r) => !r.endedAt && r.listed && r.members.some((m) => now - m.lastSeen < 120000))
-      .map((r) => ({ id: r.id, name: r.name, hostId: r.hostId, driverId: r.driverId, createdAt: r.createdAt, online: r.members.filter((m) => now - m.lastSeen < ONLINE_MS).length, members: r.members.length, pageTitle: r.pageTitle, pageUrl: r.pageUrl, turnSecs: r.turnSecs }));
+      .map((r) => ({ id: r.id, name: r.name, hostId: r.hostId, driverId: r.driverId, createdAt: r.createdAt, online: r.members.filter((m) => now - m.lastSeen < ONLINE_MS).length, members: r.members.length,
+        wiki: r.wiki, startTitle: r.startTitle, goalTitle: r.goalTitle, pageTitle: r.pageTitle, clicks: r.clicks, wonAt: r.wonAt, clickSecs: r.clickSecs }));
   },
   async mine() {
     if (!state.uid) return null;
@@ -207,17 +195,22 @@ const demoApi = {
     return r ? view(r).room : null;
   },
   async room(id) { const r = demoRooms()[id]; return r ? view(r) : null; },
-  async create(name, secs, listed) {
+  async create(name, secs, listed, wiki) {
     const u = me();
     if (!u) fail('Log in first');
     if (isBanned(u)) fail('You can’t do that while you’re banned');
     const nm = cleanName(name);
     if (!nm) fail('Give the room a name');
-    if (!TURN_LENGTHS.includes(secs)) fail('Pick how long each turn lasts');
+    if (!CLICK_LENGTHS.includes(secs)) fail('Pick how long each turn lasts');
+    if (!WIKIS.includes(wiki)) fail('Pick a Wikipedia');
     for (const r of Object.values(demoRooms())) await this.drop(r, u.id);
     const now = Date.now();
     const id = localId('surf');
-    demoRooms()[id] = { id, name: nm, hostId: u.id, driverId: u.id, turnSecs: secs, turnEndsAt: now + secs * 1000, pageUrl: null, pageTitle: '', pageAt: null, pageBy: null, listed: listed !== false, maxPeople: 20, kicked: [], createdAt: now, endedAt: null, members: [{ userId: u.id, joinedAt: now, lastSeen: now }], visits: [] };
+    demoRooms()[id] = {
+      id, name: nm, hostId: u.id, driverId: u.id, clickSecs: secs, turnEndsAt: now + secs * 1000, pageUrl: null, pageTitle: '', pageAt: null, pageBy: null,
+      listed: listed !== false, maxPeople: 20, kicked: [], createdAt: now, endedAt: null, members: [{ userId: u.id, joinedAt: now, lastSeen: now }], visits: [],
+      wiki, startTitle: '', goalTitle: '', clicks: 0, raceAt: null, wonAt: null, best: null,
+    };
     // A couple of demo people come along after a moment.
     setTimeout(() => {
       const r = demoRooms()[id];
@@ -269,21 +262,37 @@ const demoApi = {
     r.members.find((m) => m.userId === state.uid).lastSeen = Date.now();
     commit();
   },
-  async go(id, url, title) {
+  async race(id, start, goal) {
     const r = this.member(id);
-    if (r.driverId !== state.uid) fail('It’s not your turn to drive');
-    if (!/^(https?:\/\/\S+|search:[a-z-]{2,10}:.+)$/.test(url)) fail('That isn’t a web address');
+    if (isBanned(me())) fail('You can’t do that while you’re banned');
+    if (r.raceAt && !r.wonAt && r.clicks > 0 && r.hostId !== state.uid) fail('Only the host can start over in the middle of a race');
+    const s = String(start || '').trim().slice(0, 255);
+    const g = String(goal || '').trim().slice(0, 255);
+    if (!s || !g) fail('Pick a start and a goal');
+    if (sameArticle(s, g)) fail('Pick two different articles');
     const now = Date.now();
-    Object.assign(r, { pageUrl: url, pageTitle: (title || '').slice(0, 200), pageAt: now, pageBy: state.uid });
-    r.visits.push({ id: localId('v'), userId: state.uid, url, title: r.pageTitle, at: now });
-    r.visits = r.visits.slice(-50);
+    Object.assign(r, { startTitle: s, goalTitle: g, clicks: 0, raceAt: now, wonAt: null, pageUrl: articleUrl(r.wiki, s), pageTitle: s, pageAt: now, pageBy: state.uid, turnEndsAt: now + r.clickSecs * 1000 });
+    r.visits.push({ id: localId('v'), userId: state.uid, url: r.pageUrl, title: s, at: now });
+    r.visits = r.visits.slice(-200);
     commit();
+  },
+  async click(id, title) {
+    const r = this.member(id);
+    if (!r.raceAt) fail('Start a race first');
+    if (r.wonAt) fail('You already got there. Start a new race.');
+    if (r.driverId !== state.uid) fail('It’s not your turn');
+    if (r.turnEndsAt && Date.now() > r.turnEndsAt + 3000) fail('Your turn is over');
+    const ti = String(title || '').trim().slice(0, 255);
+    if (!ti) fail('That isn’t an article');
+    const n = demoClick(r, state.uid, ti);
+    commit();
+    return n;
   },
   async pass(id, from) {
     const r = this.member(id);
     if (r.driverId !== from) return;
     const now = Date.now();
-    if (!(state.uid === r.driverId || state.uid === r.hostId || now >= r.turnEndsAt - 1000)) fail('It’s not your turn to drive');
+    if (!(state.uid === r.driverId || state.uid === r.hostId || now >= r.turnEndsAt - 1000)) fail('It’s not your turn');
     demoNext(r, now);
     commit();
   },
@@ -292,7 +301,8 @@ const demoApi = {
     if (r.hostId !== state.uid) fail('Only the host can change the room');
     const nm = cleanName(name);
     if (!nm) fail('Give the room a name');
-    Object.assign(r, { name: nm, turnSecs: secs, listed: listed !== false });
+    if (!CLICK_LENGTHS.includes(secs)) fail('Pick how long each turn lasts');
+    Object.assign(r, { name: nm, clickSecs: secs, listed: listed !== false });
     commit();
   },
   async kick(id, userId) {
@@ -308,30 +318,16 @@ const demoApi = {
     Object.assign(r, { endedAt: Date.now(), driverId: null, turnEndsAt: null });
     commit();
   },
-  async page(id) {
-    const r = demoRooms()[id];
-    if (!r?.pageUrl) return { ok: true, target: null, url: null, title: '', html: null };
-    const target = r.pageUrl;
-    await new Promise((res) => setTimeout(res, 150));
-    const p = demoPage(target);
-    if (!r.pageTitle && p.title && r.pageUrl === target) {
-      r.pageTitle = p.title;
-      const v = [...r.visits].reverse().find((x) => x.url === target);
-      if (v && !v.title) v.title = p.title;
-      commit();
-    }
-    return { ...p, target };
-  },
 };
 
 const api = () => (REMOTE ? remoteApi : demoApi);
 
 // ---------------------------------------------------------------- hooks ---
-export async function createSurf(name, secs, listed = true) {
-  return api().create(cleanName(name), secs, listed);
+export async function createSurf(name, secs, listed = true, wiki = wikiLang()) {
+  return api().create(cleanName(name), secs, listed, wiki);
 }
 
-// The Web Surfing page: rooms on now, and the one you're in.
+// The Wander page: rooms on now, and the one you're in.
 export function useLiveSurfs() {
   const [data, setData] = useState({ list: null, mine: null });
   useEffect(() => {
@@ -357,7 +353,7 @@ const peeks = new Map();
 export function peekSurf(id) {
   const hit = peeks.get(id);
   if (hit && Date.now() - hit.at < 60000) return hit.p;
-  const p = api().room(id).then((d) => (d ? { id: d.room.id, name: d.room.name, hostId: d.room.hostId, driverId: d.room.driverId, endedAt: d.room.endedAt, online: d.members.filter((m) => isOnline(m)).length, pageUrl: d.room.pageUrl, pageTitle: d.room.pageTitle } : null)).catch(() => null);
+  const p = api().room(id).then((d) => (d ? { id: d.room.id, name: d.room.name, hostId: d.room.hostId, driverId: d.room.driverId, endedAt: d.room.endedAt, online: d.members.filter((m) => isOnline(m)).length, startTitle: d.room.startTitle, goalTitle: d.room.goalTitle, clicks: d.room.clicks, wonAt: d.room.wonAt, raceAt: d.room.raceAt } : null)).catch(() => null);
   peeks.set(id, { p, at: Date.now() });
   return p;
 }
@@ -398,26 +394,23 @@ class Room {
     return this.loading;
   }
 
-  // Fetch the page the room is on, whenever it changes.
+  // Fetch the article the room is on, whenever it changes.
   syncPage() {
     const d = this.data;
-    const url = d && this.me && !d.room.endedAt ? d.room.pageUrl : null;
-    if (url === this.page.url) return;
-    this.fetchPage(url);
+    const key = d && this.me && !d.room.endedAt && d.room.pageTitle ? d.room.wiki + ':' + d.room.pageTitle : null;
+    if (key === this.page.url) return;
+    this.fetchPage(key, d?.room.wiki, d?.room.pageTitle);
   }
-  fetchPage(url) {
-    this.page = { status: url ? 'loading' : 'idle', url };
-    if (!url) return;
-    const want = url;
-    api().page(this.id).then((r) => {
-      if (this.stopped || this.page.url !== want) return;
-      // The room had already moved on: the change brings the newer page.
-      if (r?.ok && r.target !== want) return;
-      this.page = r?.ok && r.html ? { status: 'done', url: want, finalUrl: r.url, title: r.title, html: r.html } : { status: 'error', url: want, error: r?.error || 'That page didn’t load' };
+  fetchPage(key, wiki, title) {
+    this.page = { status: key ? 'loading' : 'idle', url: key, title, wiki };
+    if (!key) return;
+    Promise.all([fetchArticle(wiki, title), namespaces(wiki)]).then(([a, ns]) => {
+      if (this.stopped || this.page.url !== key) return;
+      this.page = { status: 'done', url: key, wiki, title: a.title, displayTitle: a.displayTitle, html: a.html, ns };
       this.emit();
     }).catch((e) => {
-      if (this.stopped || this.page.url !== want) return;
-      this.page = { status: 'error', url: want, error: e.message };
+      if (this.stopped || this.page.url !== key) return;
+      this.page = { status: 'error', url: key, wiki, title, error: e.message || 'That article didn’t load' };
       this.emit();
     });
   }
@@ -454,7 +447,7 @@ class Room {
   // The turn's up: the driver's app hands over (others step in if it doesn't).
   turnCheck() {
     const d = this.data;
-    if (!d || !this.me || d.room.endedAt || !d.room.turnEndsAt) return;
+    if (!d || !this.me || d.room.endedAt || !d.room.turnEndsAt || !racing(d)) return;
     const late = serverNow() - d.room.turnEndsAt;
     if (late < 0) return;
     const mine = d.room.driverId === state.uid;
@@ -506,7 +499,7 @@ class Room {
       }
     } else if (table === 'surf_visits') {
       const v = toVisit(p.new);
-      d.visits = [v, ...d.visits.filter((x) => x.id !== v.id)].sort((a, b) => b.at - a.at).slice(0, 30);
+      d.visits = [v, ...d.visits.filter((x) => x.id !== v.id)].sort((a, b) => b.at - a.at).slice(0, 200);
     }
     this.data = { ...d };
     this.syncPage();
@@ -521,20 +514,18 @@ class Room {
   async act(fn) { const r = await fn(); await this.load(); return r; }
   join() { this.removed = false; this.left = false; return this.act(() => api().join(this.id)); }
   leave() { this.left = true; return this.act(() => api().leave(this.id)); }
-  // Open a page: the address shows straight away; the page loads once the
-  // room is on it (everyone else gets it at the same moment).
-  go(url, title = '') {
+  // Your click: the room moves to that article (shown at once), and it's the next person's turn.
+  click(title) {
     const d = this.data;
-    if (d && isDriver(d)) {
-      d.room = { ...d.room, pageUrl: url, pageTitle: title, pageAt: serverNow(), pageBy: state.uid };
+    if (d && isDriver(d) && racing(d)) {
+      d.room = { ...d.room, pageTitle: title, pageUrl: articleUrl(d.room.wiki, title), pageAt: serverNow(), pageBy: state.uid, clicks: d.room.clicks + 1 };
       this.data = { ...d };
-      this.page = { status: 'loading', url };
+      this.syncPage();
       this.emit();
     }
-    return api().go(this.id, url, title)
-      .then(() => { if (this.page.url === url && this.page.status === 'loading') this.fetchPage(url); this.emit(); })
-      .catch((e) => { this.load(); throw e; });
+    return this.act(() => api().click(this.id, title)).catch((e) => { this.load(); throw e; });
   }
+  race(start, goal) { return this.act(() => api().race(this.id, start, goal)); }
   pass() { return this.act(() => api().pass(this.id, this.data?.room.driverId)); }
   update(name, secs, listed) { return this.act(() => api().update(this.id, cleanName(name), secs, listed)); }
   kick(userId) { return this.act(() => api().kick(this.id, userId)); }

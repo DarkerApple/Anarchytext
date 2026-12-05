@@ -29,7 +29,7 @@ export const RACE_COUNTDOWN_MS = 4000;
 // ---------------------------------------------------------------- catalog ---
 export const GAMES = {
   watch: { id: 'watch', name: 'Popcorn', icon: 'tv', blurb: 'Watch and listen together, in sync.', href: 'games/watch' },
-  surf: { id: 'surf', name: 'Wander', icon: 'globe', blurb: 'Take turns at the wheel of a shared browser.', href: 'games/surf' },
+  surf: { id: 'surf', name: 'Wander', icon: 'globe', blurb: 'A Wikipedia race together: one click each, fewest clicks wins.', href: 'games/surf' },
   chess: { id: 'chess', name: 'Gambit', icon: 'chess', blurb: 'Chess, head to head. Checkmate the other king.', href: 'games/chess', seats: ['White', 'Black'] },
   runner: { id: 'runner', name: 'Zoomies', icon: 'runner', blurb: 'Jump, fly and flip through the same course. Whoever gets farther wins.', href: 'games/runner' },
   walls: { id: 'walls', name: 'Blockade', icon: 'walls', blurb: 'Get your pawn across first. Walls slow the other one down.', href: 'games/walls', seats: ['Goes first', 'Goes second'] },

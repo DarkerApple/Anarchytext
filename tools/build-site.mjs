@@ -128,8 +128,8 @@ const GAME_PAGES = {
   },
   'games/surf': {
     title: 'Wander', image: 'surf',
-    description: 'Take turns at the wheel of a shared browser. One person drives for a few minutes, everyone follows along, then the wheel passes on.',
-    invite: ['Come surf the web with me', 'You’re invited to a Wander room on Anarchytext. Take turns at the wheel of a shared browser. Open the link to join.'],
+    description: 'A Wikipedia race together: get from one article to another in as few clicks as you can, taking turns, one click each.',
+    invite: ['Race me through Wikipedia', 'You’re invited to a Wikipedia race on Anarchytext. Take turns clicking links to reach the goal in as few clicks as you can. Open the link to join.'],
   },
   'games/chess': {
     title: 'Gambit', image: 'chess',
