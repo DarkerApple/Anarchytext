@@ -129,6 +129,7 @@ export function BottomNav() {
     { id: 'home', label: 'Home', icon: 'home', href: './' },
     { id: 'threads', label: 'Threads', icon: 'threads', href: 'threads' },
     { id: 'explore', label: 'Explore', icon: 'search', href: 'explore' },
+    { id: 'games', label: 'Games', icon: 'gamepad', href: 'games' },
     u ? { id: 'notifications', label: 'Alerts', icon: 'bell', href: 'notifications', badge: unread } : { id: 'login', label: 'Log in', icon: 'key', href: 'login' },
   ];
   return html`<nav class="bottom-nav" aria-label="Main">
@@ -151,6 +152,7 @@ export function Fab() {
   const p = route.path;
   if (/\/(write|edit|manage)$/.test(p) || p.startsWith('/settings') || p.startsWith('/notifications') || p.startsWith('/explore') || p.startsWith('/bookmarks') || p === '/write' || p.startsWith('/boards/new')) return null;
   if (/^\/b\/[^/]+\/\d+$/.test(p) || p.startsWith('/post/')) return null;
+  if (sec === 'games') return null; // games and parties have their own buttons where it would sit
   const thread = sec === 'threads';
   return html`<button class="fab" onClick=${() => (thread ? writeThread() : openCompose())} aria-label=${thread ? 'Write thread' : 'New post'}>
     <${Icon} name=${thread ? 'edit' : 'feather'} size=${24}/>
@@ -160,7 +162,8 @@ export function Fab() {
 export function DrawerContent({ layerId }) {
   const u = me();
   const others = sessionAccounts().filter((a) => a.id !== u?.id);
-  const link = (href, icon, label) => html`<a href=${href} class="drawer-link"><${Icon} name=${icon} size=${22}/><span>${label}</span></a>`;
+  const here = navSection(route().path);
+  const link = (href, icon, label, id) => html`<a href=${href} class=${cx('drawer-link', here === id && 'active')} aria-current=${here === id ? 'page' : undefined}><${Icon} name=${icon} size=${22}/><span>${label}</span></a>`;
   const dark = isDark();
   return html`<div class="drawer-inner">
     ${u ? html`<div class="drawer-head">
@@ -174,11 +177,10 @@ export function DrawerContent({ layerId }) {
       <div class="muted">${raw('@' + u.handle)}</div>
     </div>` : html`<div class="drawer-head"><${Wordmark} size=${34}/><div class="drawer-name">Welcome!</div><div class="muted">Join to post, vote and make it yours.</div></div>`}
     <div class="drawer-links">
-      ${link('games', 'gamepad', 'Games')}
-      ${u ? link('u/' + u.handle, 'user', 'Profile') : null}
-      ${u ? link('bookmarks', 'bookmark', 'Bookmarks') : null}
-      ${link('settings', 'settings', 'Settings')}
-      ${isStaff() ? link('team', 'shield', 'Admin team') : null}
+      ${u ? link('u/' + u.handle, 'user', 'Profile', 'profile') : null}
+      ${u ? link('bookmarks', 'bookmark', 'Bookmarks', 'bookmarks') : null}
+      ${link('settings', 'settings', 'Settings', 'settings')}
+      ${isStaff() ? link('team', 'shield', 'Admin team', 'team') : null}
       <button class="drawer-link" onClick=${() => { toggleDark(); closeLayer(layerId); }}>
         <${Icon} name=${dark ? 'sun' : 'moon'} size=${22}/><span>${dark ? 'Light mode' : 'Dark mode'}</span></button>
     </div>

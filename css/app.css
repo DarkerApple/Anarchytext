@@ -1118,6 +1118,7 @@ a.notif.unread:hover { background: var(--accent-soft); }
 .drawer-links { display: flex; flex-direction: column; padding: 8px 0; }
 .drawer-link { display: flex; align-items: center; gap: 16px; padding: 13px 18px; font-size: 1.08rem; font-weight: 750; width: 100%; text-align: left; transition: background-color .12s; }
 .drawer-link:hover, .drawer-link:active { background: var(--hover); }
+.drawer-link.active { color: var(--accent); background: var(--hover); }
 .drawer-link.small { font-size: .98rem; padding: 11px 18px; color: var(--text-2); }
 .drawer-foot { margin-top: auto; border-top: 1px solid var(--border); padding-top: 8px; display: flex; flex-direction: column; gap: 8px; }
 .drawer-foot .btn { margin: 0 18px; width: auto; }
@@ -1191,6 +1192,8 @@ a.notif.unread:hover { background: var(--accent-soft); }
   .bn-item.active { color: var(--text); font-weight: 850; }
   .bn-item.active .bn-icon > .icon { color: var(--accent); }
   .bn-icon { position: relative; display: inline-flex; transition: transform .12s; }
+  .bn-item { min-width: 0; padding: 0 2px; }
+  .bn-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   [data-navlabels="off"] .bn-label { display: none; }
   [data-navlabels="off"] .bottom-nav { --nav-h: 52px; }
   .fab {
@@ -1623,9 +1626,6 @@ a.games-row:hover { background: var(--hover); }
 .piece { width: 86%; height: 86%; pointer-events: none; overflow: visible; fill: var(--pf); stroke: var(--ps); stroke-width: 2.6; stroke-linejoin: round; stroke-linecap: round; filter: drop-shadow(0 1.5px 0 rgba(0, 0, 0, .18)); }
 .piece.w { --pf: #fffaf0; --ps: #2b2520; }
 .piece.b { --pf: #3d3532; --ps: #17120f; }
-.piece .eye { fill: var(--ps); stroke: none; }
-.piece.b .eye { fill: #fff3e3; }
-.piece .blush { fill: #ff8fa3; opacity: .6; stroke: none; }
 .piece .line { fill: none; }
 .piece .cross { stroke-width: 3.2; }
 .coord { position: absolute; font-size: .6rem; font-weight: 800; color: #5d4f3f; opacity: .75; pointer-events: none; }
@@ -1803,7 +1803,9 @@ textarea.chat-input { flex: 1; min-width: 0; resize: none; min-height: 40px; max
 .party-mini-btn:hover { background: rgba(0, 0, 0, .75); }
 @media (max-width: 699px) {
   .party-dock.mini { width: min(64vw, 260px); }
-  .party-dock.mini.corner-br, .party-dock.mini.corner-bl { bottom: calc(var(--nav-h) + var(--safe-b) + 84px); }
+  .party-dock.mini.corner-br, .party-dock.mini.corner-bl { bottom: calc(var(--nav-h) + var(--safe-b) + 12px); }
+  /* Clear of the post button where there is one. */
+  body:has(.fab) .party-dock.mini.corner-br, body:has(.fab) .party-dock.mini.corner-bl { bottom: calc(var(--nav-h) + var(--safe-b) + 84px); }
   .party-dock.mini.corner-tr, .party-dock.mini.corner-tl { top: 64px; }
   .party-dock.mini.corner-br, .party-dock.mini.corner-tr { right: 12px; }
   .party-dock.mini.corner-bl, .party-dock.mini.corner-tl { left: 12px; }
