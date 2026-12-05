@@ -176,6 +176,7 @@ async function main() {
   // games.html and /games/chess serves games/chess.html.)
   const sections = { threads: 'Threads', explore: 'Explore', login: 'Log in', signup: 'Sign up' };
   for (const [r, name] of Object.entries(sections)) write(r, page({ route: r, title: `${name} · Anarchytext`, description: 'Quick posts and board-style threads — cute, cozy and fully customizable.' }));
+  write('chats', page({ route: 'chats', title: 'Chats · Anarchytext', description: 'Message people on Anarchytext, one to one or in a group.' }));
   writeGames();
 
   if (!SUPABASE_URL || !SUPABASE_KEY || !SITE) {

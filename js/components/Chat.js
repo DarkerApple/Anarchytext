@@ -156,7 +156,7 @@ function Group({ g, canRemove, manage, games }) {
 }
 
 // A game invite in the chat: tap to join (right here, in a Watch Party).
-function GameInvite({ inv, mine, user, games }) {
+export function GameInvite({ inv, mine, user, games }) {
   const g = GAMES[inv.game];
   const open = () => (games && games.open ? games.open(inv.game, inv.id, inv.table) : navigate(`games/${inv.game}/join?${inv.table ? 'table' : 'id'}=${encodeURIComponent(inv.id)}`));
   return html`<div class="chat-invite">

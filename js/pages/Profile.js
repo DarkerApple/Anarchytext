@@ -19,6 +19,7 @@ import { openModal, openMenu, toast, confirmDialog, shareLink } from '../ui.js';
 import { compact, monthYear, safeUrl, prettyUrl, copyText, siteUrl } from '../utils.js';
 import { themeVars, resolveTheme, loadDeviceAppearance } from '../themes.js';
 import { useTitle } from './util.js';
+import { messageUser } from './Chats.js';
 
 export function accentStyle(accent) {
   if (!accent) return null;
@@ -84,7 +85,7 @@ export function ProfilePage({ handle }) {
         <div class="profile-actions">
           <button class="icon-btn outlined" onClick=${more} aria-label="More"><${Icon} name="more"/></button>
           ${mine ? html`<button class="btn btn-outline" onClick=${() => openModal(ProfileEditor, {}, { size: 'lg', full: true, label: 'Edit profile' })}>Edit profile</button>`
-            : blockedByMe ? html`<button class="btn btn-danger-outline" onClick=${() => toggleBlock(user.id)}>Blocked</button>` : html`<${FollowButton} user=${user}/>`}
+            : blockedByMe ? html`<button class="btn btn-danger-outline" onClick=${() => toggleBlock(user.id)}>Blocked</button>` : html`${me() && !user.blocked?.includes(me().id) ? html`<button class="icon-btn outlined" onClick=${() => messageUser(user.id)} aria-label="Message" title="Message"><${Icon} name="chat"/></button>` : null}<${FollowButton} user=${user}/>`}
         </div>
       </div>
       <div class="profile-info">

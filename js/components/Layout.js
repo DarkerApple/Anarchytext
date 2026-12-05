@@ -11,12 +11,14 @@ import { openMenu, closeLayer, toast } from '../ui.js';
 import { compact, monthYear } from '../utils.js';
 import { applyAppearance, loadDeviceAppearance, resolveTheme } from '../themes.js';
 import { openCompose } from './PostCard.js';
+import { useInbox } from '../messenger.js';
 
 export function navSection(path) {
   if (path === '/' || path.startsWith('/post')) return 'home';
   if (path.startsWith('/threads') || path.startsWith('/b/') || path.startsWith('/boards')) return 'threads';
   if (path.startsWith('/explore')) return 'explore';
   if (path.startsWith('/notifications')) return 'notifications';
+  if (path === '/chats' || path.startsWith('/chats/')) return 'chats';
   if (path.startsWith('/bookmarks')) return 'bookmarks';
   if (path.startsWith('/settings')) return 'settings';
   if (path.startsWith('/team')) return 'team';
@@ -26,7 +28,7 @@ export function navSection(path) {
   return '';
 }
 
-const ROOTS = { home: './', threads: 'threads', explore: 'explore', notifications: 'notifications', bookmarks: 'bookmarks', settings: 'settings' };
+const ROOTS = { home: './', threads: 'threads', explore: 'explore', notifications: 'notifications', chats: 'chats', bookmarks: 'bookmarks', settings: 'settings' };
 
 export function requestRefresh() {
   window.dispatchEvent(new CustomEvent('app:refresh'));
@@ -44,11 +46,13 @@ function onNavClick(e, id, href) {
 function useNavItems() {
   const u = me();
   const unread = u ? unreadCount() : 0;
+  const chats = useInbox().total;
   return [
     { id: 'home', label: 'Home', icon: 'home', href: './' },
     { id: 'threads', label: 'Threads', icon: 'threads', href: 'threads' },
     { id: 'explore', label: 'Explore', icon: 'search', href: 'explore' },
     { id: 'games', label: 'Games', icon: 'gamepad', href: 'games' },
+    { id: 'chats', label: 'Chats', icon: 'chat', href: 'chats', badge: u ? chats : 0, auth: true },
     { id: 'notifications', label: 'Notifications', icon: 'bell', href: 'notifications', badge: unread, auth: true },
     { id: 'bookmarks', label: 'Bookmarks', icon: 'bookmark', href: 'bookmarks', auth: true },
     { id: 'profile', label: 'Profile', icon: 'user', href: u ? 'u/' + u.handle : 'login', auth: true },
@@ -125,13 +129,15 @@ export function BottomNav() {
   const active = navSection(route.path);
   const u = me();
   const unread = u ? unreadCount() : 0;
+  const chats = useInbox().total;
   const items = [
     { id: 'home', label: 'Home', icon: 'home', href: './' },
     { id: 'threads', label: 'Threads', icon: 'threads', href: 'threads' },
     { id: 'explore', label: 'Explore', icon: 'search', href: 'explore' },
     { id: 'games', label: 'Games', icon: 'gamepad', href: 'games' },
+    u ? { id: 'chats', label: 'Chats', icon: 'chat', href: 'chats', badge: chats } : null,
     u ? { id: 'notifications', label: 'Alerts', icon: 'bell', href: 'notifications', badge: unread } : { id: 'login', label: 'Log in', icon: 'key', href: 'login' },
-  ];
+  ].filter(Boolean);
   return html`<nav class="bottom-nav" aria-label="Main">
     ${items.map((it) => html`<a href=${it.href} class=${cx('bn-item', active === it.id && 'active')} aria-current=${active === it.id ? 'page' : undefined}
       onClick=${(e) => onNavClick(e, it.id, it.href)} aria-label=${it.label}>
@@ -150,7 +156,7 @@ export function Fab() {
   const u = me();
   if (!u) return null;
   const p = route.path;
-  if (/\/(write|edit|manage)$/.test(p) || p.startsWith('/settings') || p.startsWith('/notifications') || p.startsWith('/explore') || p.startsWith('/bookmarks') || p === '/write' || p.startsWith('/boards/new')) return null;
+  if (/\/(write|edit|manage)$/.test(p) || p.startsWith('/settings') || p.startsWith('/chats') || p.startsWith('/notifications') || p.startsWith('/explore') || p.startsWith('/bookmarks') || p === '/write' || p.startsWith('/boards/new')) return null;
   if (/^\/b\/[^/]+\/\d+$/.test(p) || p.startsWith('/post/')) return null;
   if (sec === 'games') return null; // games and parties have their own buttons where it would sit
   const thread = sec === 'threads';

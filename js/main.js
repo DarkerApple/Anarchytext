@@ -24,6 +24,7 @@ import { AuthPage } from './pages/Auth.js';
 import { PartyHub, PartyRoom } from './pages/Party.js';
 import { GamesHub, GameLobby, GameRoomPage, PracticePage, TablePage, isGame } from './pages/Games.js';
 import { SurfHub, SurfRoom } from './pages/Surf.js';
+import { ChatsPage } from './pages/Chats.js';
 import { PartyDock } from './components/PartyDock.js';
 
 // The page itself never zooms; only photos in the image viewer do (they
@@ -62,6 +63,7 @@ function matchRoute(parts) {
     case 'bookmarks': return { page: html`<${BookmarksPage}/>` };
     case 'settings': return { page: html`<${SettingsPage} section=${b}/>` };
     case 'team': return { page: html`<${TeamPage}/>` };
+    case 'chats': return c ? null : { page: html`<${ChatsPage} id=${b}/>`, wide: true };
     case 'games':
       if (!b) return { page: html`<${GamesHub}/>`, wide: true };
       if (c === 'join' && !d && (b === 'watch' || b === 'surf' || isGame(b))) return { page: html`<${Invite} to=${'games/' + b}/>` };
