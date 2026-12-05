@@ -1679,4 +1679,6 @@ export default {
   "Playing in a pop-out window": "Đang phát trong cửa sổ nổi",
   "It stays on top while you use other tabs and apps.": "Nó luôn nằm trên khi bạn dùng các thẻ và ứng dụng khác.",
   "Bring it back": "Đưa về lại",
+  "YouTube search is out of free searches for today. Find the video on YouTube, then paste its link here.": "Hôm nay đã hết lượt tìm kiếm YouTube miễn phí. Hãy tìm video trên YouTube rồi dán liên kết vào đây.",
+  "YouTube search is out of free searches for today, so these are from the web instead. For a YouTube video, find it on YouTube, then paste its link here.": "Hôm nay đã hết lượt tìm kiếm YouTube miễn phí, nên đây là kết quả từ web. Muốn thêm video YouTube, hãy tìm trên YouTube rồi dán liên kết vào đây.",
 };

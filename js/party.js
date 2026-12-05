@@ -893,7 +893,8 @@ export async function searchFor(kind, text, { music = false, video = false } = {
     throw new ActionError(msg || 'Search isn’t working right now — try again later');
   }
   if (!data?.ok) return { ok: false, reason: data?.reason || 'not_configured' };
-  return { ok: true, results: (data.results || []).map((r) => ({ ...r, thumb: safeThumb(r.thumb) })).filter((r) => classify(r.url)) };
+  // fallback 'quota': YouTube's searches for today are used up; these are web results.
+  return { ok: true, fallback: data.fallback || null, results: (data.results || []).map((r) => ({ ...r, thumb: safeThumb(r.thumb) })).filter((r) => classify(r.url)) };
 }
 
 // Title, picture and length for a pasted link.

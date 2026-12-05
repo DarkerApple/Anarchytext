@@ -1689,4 +1689,6 @@ export default {
   "Playing in a pop-out window": "Воспроизводится во всплывающем окне",
   "It stays on top while you use other tabs and apps.": "Оно остаётся поверх, пока вы пользуетесь другими вкладками и приложениями.",
   "Bring it back": "Вернуть",
+  "YouTube search is out of free searches for today. Find the video on YouTube, then paste its link here.": "Бесплатные поиски YouTube на сегодня закончились. Найдите видео на YouTube и вставьте сюда ссылку.",
+  "YouTube search is out of free searches for today, so these are from the web instead. For a YouTube video, find it on YouTube, then paste its link here.": "Бесплатные поиски YouTube на сегодня закончились, поэтому это результаты из интернета. Чтобы добавить видео с YouTube, найдите его там и вставьте сюда ссылку.",
 };

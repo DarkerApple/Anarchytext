@@ -1688,4 +1688,6 @@ export default {
   "Playing in a pop-out window": "팝업 창에서 재생 중이에요",
   "It stays on top while you use other tabs and apps.": "다른 탭이나 앱을 쓰는 동안에도 위에 떠 있어요.",
   "Bring it back": "다시 가져오기",
+  "YouTube search is out of free searches for today. Find the video on YouTube, then paste its link here.": "오늘 YouTube 무료 검색을 다 썼어요. YouTube에서 영상을 찾은 다음 링크를 여기에 붙여 넣으세요.",
+  "YouTube search is out of free searches for today, so these are from the web instead. For a YouTube video, find it on YouTube, then paste its link here.": "오늘 YouTube 무료 검색을 다 써서 대신 웹 결과를 보여 드려요. YouTube 영상을 넣으려면 YouTube에서 찾은 다음 링크를 여기에 붙여 넣으세요.",
 };

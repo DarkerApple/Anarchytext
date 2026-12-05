@@ -1641,4 +1641,6 @@ export default {
   "Playing in a pop-out window": "Läuft in einem eigenen Fenster",
   "It stays on top while you use other tabs and apps.": "Es bleibt oben, während du andere Tabs und Apps nutzt.",
   "Bring it back": "Zurückholen",
+  "YouTube search is out of free searches for today. Find the video on YouTube, then paste its link here.": "Die kostenlosen YouTube-Suchen für heute sind aufgebraucht. Such das Video auf YouTube und füge dann den Link hier ein.",
+  "YouTube search is out of free searches for today, so these are from the web instead. For a YouTube video, find it on YouTube, then paste its link here.": "Die kostenlosen YouTube-Suchen für heute sind aufgebraucht, deshalb kommen diese Ergebnisse aus dem Web. Für ein YouTube-Video such es auf YouTube und füge dann den Link hier ein.",
 };

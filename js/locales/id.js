@@ -1651,4 +1651,6 @@ export default {
   "Playing in a pop-out window": "Diputar di jendela mengambang",
   "It stays on top while you use other tabs and apps.": "Tetap di atas saat kamu memakai tab dan aplikasi lain.",
   "Bring it back": "Kembalikan",
+  "YouTube search is out of free searches for today. Find the video on YouTube, then paste its link here.": "Pencarian YouTube gratis hari ini sudah habis. Cari videonya di YouTube, lalu tempel tautannya di sini.",
+  "YouTube search is out of free searches for today, so these are from the web instead. For a YouTube video, find it on YouTube, then paste its link here.": "Pencarian YouTube gratis hari ini sudah habis, jadi ini hasil dari web. Untuk video YouTube, cari di YouTube, lalu tempel tautannya di sini.",
 };

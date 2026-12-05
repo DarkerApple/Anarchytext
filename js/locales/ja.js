@@ -1688,4 +1688,6 @@ export default {
   "Playing in a pop-out window": "ポップアウトウィンドウで再生中",
   "It stays on top while you use other tabs and apps.": "ほかのタブやアプリを使っている間も上に表示されます。",
   "Bring it back": "元に戻す",
+  "YouTube search is out of free searches for today. Find the video on YouTube, then paste its link here.": "今日のYouTube無料検索の上限に達しました。YouTubeで動画を探して、そのリンクをここに貼り付けてください。",
+  "YouTube search is out of free searches for today, so these are from the web instead. For a YouTube video, find it on YouTube, then paste its link here.": "今日のYouTube無料検索の上限に達したため、代わりにウェブの結果を表示しています。YouTubeの動画を追加するには、YouTubeで探してリンクをここに貼り付けてください。",
 };

@@ -1637,4 +1637,6 @@ export default {
   "Playing in a pop-out window": "Lecture dans une fenêtre flottante",
   "It stays on top while you use other tabs and apps.": "Elle reste au-dessus pendant que vous utilisez d’autres onglets et applis.",
   "Bring it back": "La ramener",
+  "YouTube search is out of free searches for today. Find the video on YouTube, then paste its link here.": "Les recherches YouTube gratuites sont épuisées pour aujourd’hui. Trouvez la vidéo sur YouTube, puis collez son lien ici.",
+  "YouTube search is out of free searches for today, so these are from the web instead. For a YouTube video, find it on YouTube, then paste its link here.": "Les recherches YouTube gratuites sont épuisées pour aujourd’hui : voici des résultats du web à la place. Pour une vidéo YouTube, trouvez-la sur YouTube, puis collez son lien ici.",
 };

@@ -1688,4 +1688,6 @@ export default {
   "Playing in a pop-out window": "正在彈出視窗中播放",
   "It stays on top while you use other tabs and apps.": "你使用其他分頁和應用程式時，它會一直在最上層。",
   "Bring it back": "放回頁面",
+  "YouTube search is out of free searches for today. Find the video on YouTube, then paste its link here.": "今天的 YouTube 免費搜尋次數已用完。請在 YouTube 上找到影片，再把連結貼到這裡。",
+  "YouTube search is out of free searches for today, so these are from the web instead. For a YouTube video, find it on YouTube, then paste its link here.": "今天的 YouTube 免費搜尋次數已用完，所以這裡顯示的是網路結果。想加入 YouTube 影片，請在 YouTube 上找到它，再把連結貼到這裡。",
 };

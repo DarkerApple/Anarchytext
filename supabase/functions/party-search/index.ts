@@ -17,7 +17,10 @@
 // YouTube search needs YOUTUBE_API_KEY, a YouTube Data API v3 key, as an
 // Edge Function secret (Supabase dashboard → Edge Functions → Secrets).
 // Without it: { ok: false, reason: 'not_configured' } (the app then offers to
-// search on YouTube in a new tab instead).
+// search on YouTube in a new tab instead). The free key allows about 100
+// searches a day; once they're used up, YouTube search answers with the free
+// web results instead, marked { fallback: 'quota' }, and doesn't ask YouTube
+// again for a while.
 //
 // Signed-in people only. Results are cached for a day; each person gets 60
 // new searches an hour.
@@ -41,6 +44,8 @@ const CORS = {
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
 
 const FRESH_MS = 24 * 3600 * 1000;
+const QUOTA_KEY = '__youtube_quota_out__'; // a search_cache row: when YouTube last said "out of searches"
+const QUOTA_PAUSE_MS = 30 * 60 * 1000;     // then don't ask it again for this long
 const PER_HOUR = 60;
 const TIMEOUT_MS = 8000;
 
@@ -115,6 +120,17 @@ async function youtubeDetails(ids: string[]): Promise<Map<string, Details>> {
   } catch (e) { console.log('details failed', String(e)); }
   return out;
 }
+// YouTube's daily searches are used up (or it's limiting us for now).
+class QuotaError extends Error {}
+const isQuota = (e: unknown) => /googleapis\.com (403|429)\b/.test(String(e)) && /quota|dailyLimit|rateLimit/i.test(String(e));
+async function quotaOut(): Promise<boolean> {
+  const { data } = await admin.from('search_cache').select('fetched_at').eq('kind', 'youtube').eq('q', QUOTA_KEY).maybeSingle();
+  return !!data && Date.now() - Date.parse(data.fetched_at) < QUOTA_PAUSE_MS;
+}
+async function markQuotaOut() {
+  await admin.from('search_cache').upsert({ kind: 'youtube', q: QUOTA_KEY, results: [], fetched_at: new Date().toISOString() });
+}
+
 // Auto-generated "Artist - Topic" channels and VEVO only post music.
 const musicChannel = (by: string) => (/\s-\sTopic$/i.test(by) || /vevo/i.test(by) ? true : null);
 
@@ -123,7 +139,8 @@ async function searchYouTube(q: string, music: boolean): Promise<Result[] | null
     const u = new URL('https://www.googleapis.com/youtube/v3/search');
     for (const [k, v] of Object.entries({ part: 'snippet', type: 'video', videoEmbeddable: 'true', maxResults: '15', safeSearch: 'moderate', q, key: YT_KEY })) u.searchParams.set(k, v);
     if (music) u.searchParams.set('videoCategoryId', '10');
-    const data = await getJson(u.href);
+    let data: any;
+    try { data = await getJson(u.href); } catch (e) { if (isQuota(e)) throw new QuotaError(String(e)); throw e; }
     const items = (data?.items || []).filter((i: any) => /^[A-Za-z0-9_-]{11}$/.test(i?.id?.videoId || ''));
     const details = await youtubeDetails(items.map((i: any) => i.id.videoId));
     return items.map((i: any) => {
@@ -239,6 +256,19 @@ async function searchArchive(q: string, kinds: string): Promise<Result[]> {
   return lists.flat();
 }
 
+// Web results, from the cache when someone searched the same thing today.
+function webCacheKey(q: string, music: boolean, video: boolean) {
+  return 'free1:' + (music ? 'music:' : video ? 'video:' : '') + q.toLowerCase();
+}
+async function searchWebCached(q: string, music: boolean): Promise<Result[]> {
+  const k = webCacheKey(q, music, false);
+  const { data: hit } = await admin.from('search_cache').select('results, fetched_at').eq('kind', 'web').eq('q', k).maybeSingle();
+  if (hit && Date.now() - Date.parse(hit.fetched_at) < FRESH_MS) return hit.results as Result[];
+  const results = await searchWeb(q, music, false);
+  await admin.from('search_cache').upsert({ kind: 'web', q: k, results, fetched_at: new Date().toISOString() });
+  return results;
+}
+
 async function searchWeb(q: string, music: boolean, video: boolean): Promise<Result[]> {
   const [dm, ia] = await Promise.all([
     music ? [] : searchDailymotion(q).catch((e) => { console.log('dailymotion failed', String(e)); return [] as Result[]; }),
@@ -291,7 +321,7 @@ Deno.serve(async (req) => {
     if (kind === 'youtube' && !YT_KEY) return json({ ok: false, reason: 'not_configured' });
   }
   const cacheKey = kind === 'meta' ? 'v2:' + key
-    : kind === 'web' ? 'free1:' + (music ? 'music:' : video ? 'video:' : '') + key.toLowerCase()
+    : kind === 'web' ? webCacheKey(key, music, video)
       : (music ? 'music:' : '') + key.toLowerCase();
 
   const token = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
@@ -316,7 +346,17 @@ Deno.serve(async (req) => {
       if (meta.title) await admin.from('search_cache').upsert({ kind, q: cacheKey, results: meta, fetched_at: new Date().toISOString() });
       return json(meta);
     }
-    const results = kind === 'youtube' ? await searchYouTube(key, music) : await searchWeb(key, music, video);
+    let results: Result[] | null = null;
+    if (kind === 'youtube') {
+      // Out of YouTube searches for today: the free web results instead.
+      if (await quotaOut()) return json({ ok: true, results: await searchWebCached(key, music), fallback: 'quota' });
+      try { results = await searchYouTube(key, music); } catch (e) {
+        if (!(e instanceof QuotaError)) throw e;
+        console.log('youtube quota used up', String(e).slice(0, 200));
+        await markQuotaOut();
+        return json({ ok: true, results: await searchWebCached(key, music), fallback: 'quota' });
+      }
+    } else results = await searchWeb(key, music, video);
     if (!results) return json({ ok: false, reason: 'not_configured' });
     await admin.from('search_cache').upsert({ kind, q: cacheKey, results, fetched_at: new Date().toISOString() });
     return json({ ok: true, results });

@@ -469,7 +469,9 @@ function AddPanel({ room }) {
     setRes((x) => ({ ...x, [tab]: { status: 'loading', q } }));
     try {
       const r = await searchFor(tab, q, { music: allow === 'music', video: allow === 'video' });
-      setRes((x) => ({ ...x, [tab]: r.ok ? { status: 'done', q, results: r.results } : { status: 'unconfigured', q } }));
+      // YouTube searches used up for today: web results stand in (not in a YouTube-only party).
+      const results = r.ok && r.fallback && allow === 'youtube' ? [] : r.results;
+      setRes((x) => ({ ...x, [tab]: r.ok ? { status: 'done', q, results, fallback: r.fallback } : { status: 'unconfigured', q } }));
     } catch (err) {
       setRes((x) => ({ ...x, [tab]: { status: 'error', q, message: err.message } }));
     }
@@ -500,7 +502,19 @@ function AddPanel({ room }) {
         </form>
         ${tab === 'web' && cur.status !== 'done' ? html`<p class="field-hint">${t(WEB_HINT[allow] || WEB_HINT.any)}</p>` : null}
         ${cur.status === 'loading' ? html`<div class="center pad"><${Spinner}/></div>` : null}
-        ${cur.status === 'error' ? html`<p class="field-error">${cur.message}</p>` : null}
+        ${cur.status === 'error' ? html`<p class="field-error">${cur.message}</p>
+          ${tab === 'youtube' ? html`<div class="row-gap party-fallback-btns">
+            <a class="btn btn-outline btn-sm" href=${youtubeSearchUrl(cur.q)} target="_blank" rel="noopener noreferrer"><${Icon} name="external" size=${15}/> ${t('Search on YouTube')}</a>
+            <button class="btn btn-ghost btn-sm" onClick=${() => setTab('link')}><${Icon} name="link" size=${15}/> Paste a link</button>
+          </div>` : null}` : null}
+        ${cur.status === 'done' && cur.fallback === 'quota' ? html`<div class="party-fallback">
+          <p class="small-text">${allow === 'youtube' ? t('YouTube search is out of free searches for today. Find the video on YouTube, then paste its link here.')
+            : t('YouTube search is out of free searches for today, so these are from the web instead. For a YouTube video, find it on YouTube, then paste its link here.')}</p>
+          <div class="row-gap">
+            <a class="btn btn-outline btn-sm" href=${youtubeSearchUrl(cur.q)} target="_blank" rel="noopener noreferrer"><${Icon} name="external" size=${15}/> ${t('Search on YouTube')}</a>
+            <button class="btn btn-ghost btn-sm" onClick=${() => setTab('link')}><${Icon} name="link" size=${15}/> Paste a link</button>
+          </div>
+        </div>` : null}
         ${cur.status === 'unconfigured' ? html`<div class="party-fallback">
           <p class="small-text">${REMOTE ? t('Search inside Anarchytext isn’t switched on yet.') : t('Search isn’t available in the demo.')} ${t('Search in a new tab, then copy the link and paste it here.')}</p>
           <div class="row-gap">
@@ -525,7 +539,7 @@ function AddPanel({ room }) {
                 ${adding === r.url ? html`<span class="spinner small"></span>` : html`<${Icon} name="plus" size=${15}/>`}<span class="party-add-label">Add</span></button>
             </li>`;
           })}
-        </ul>` : html`<p class="muted small-text">${t('Nothing found for “{q}”', { q: cur.q })}</p>`) : null}`}
+        </ul>` : cur.fallback && allow === 'youtube' ? null : html`<p class="muted small-text">${t('Nothing found for “{q}”', { q: cur.q })}</p>`) : null}`}
     </div>
   </section>`;
 }
