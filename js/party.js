@@ -200,8 +200,10 @@ export function canSeek(room) {
 export const queueLimit = (room) => (room.party.mode === 'turns' ? room.party.settings.per_person : QUEUE_LIMIT);
 
 // Voting to skip: a majority of the people online.
-export const votesNeeded = (room, now = serverNow()) => Math.floor(room.members.filter((m) => isOnline(m, now)).length / 2) + 1;
-export const votesFor = (room, now = serverNow()) => room.party.skipVotes.filter((v) => room.members.some((m) => m.userId === v && isOnline(m, now))).length;
+// Voting to skip: whoever picked what's playing isn't counted (their vote, or the number it takes).
+const pickerOf = (room) => nowPlaying(room)?.addedBy || null;
+export const votesNeeded = (room, now = serverNow()) => Math.floor(room.members.filter((m) => isOnline(m, now) && m.userId !== pickerOf(room)).length / 2) + 1;
+export const votesFor = (room, now = serverNow()) => room.party.skipVotes.filter((v) => v !== pickerOf(room) && room.members.some((m) => m.userId === v && isOnline(m, now))).length;
 export const canVoteSkip = (room) => !!memberOf(room) && room.party.settings.vote_skip && !!nowPlaying(room) && !canControl(room);
 
 // Would this party take this pick? The same checks as the database, so the
@@ -576,9 +578,10 @@ const demoApi = {
     const now = Date.now();
     p.skipVotes = [...new Set([...(p.skipVotes || []), state.uid])];
     p.members.find((m) => m.userId === state.uid).lastSeen = now;
-    const online = p.members.filter((m) => now - m.lastSeen < ONLINE_MS);
+    const picker = p.items.find((i) => i.id === p.nowItem)?.addedBy;
+    const online = p.members.filter((m) => now - m.lastSeen < ONLINE_MS && m.userId !== picker);
     const yes = online.filter((m) => p.skipVotes.includes(m.userId)).length;
-    if (yes >= Math.floor(online.length / 2) + 1) D.pickNext(p, now);
+    if (online.length && yes >= Math.floor(online.length / 2) + 1) D.pickNext(p, now);
     commit();
   },
   async kick(id, userId) {
