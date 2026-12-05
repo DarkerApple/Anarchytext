@@ -33,10 +33,9 @@ export const GAMES = {
   chess: { id: 'chess', name: 'Gambit', icon: 'chess', blurb: 'Chess, head to head. Checkmate the other king.', href: 'games/chess', seats: ['White', 'Black'] },
   runner: { id: 'runner', name: 'Zoomies', icon: 'runner', blurb: 'Jump, fly and flip through the same course. Whoever gets farther wins.', href: 'games/runner' },
   walls: { id: 'walls', name: 'Blockade', icon: 'walls', blurb: 'Get your pawn across first. Walls slow the other one down.', href: 'games/walls', seats: ['Goes first', 'Goes second'] },
-  dub: { id: 'dub', name: 'Overdub', icon: 'mic', blurb: 'Dub a scene with your own voice. Solo, or pass the mic around.', href: 'games/dub' },
   tictactoe: { id: 'tictactoe', name: 'Trio', icon: 'hash', blurb: 'Tic-tac-toe, fast. Three in a row wins.', href: 'games/tictactoe', seats: ['X', 'O'] },
 };
-export const ORDER = ['watch', 'surf', 'dub', 'chess', 'runner', 'walls', 'tictactoe'];
+export const ORDER = ['watch', 'surf', 'chess', 'runner', 'walls', 'tictactoe'];
 // Clock choices (seconds per player; null = no clock) and the usual pick.
 export const CLOCKS = {
   chess: { options: [null, 60, 180, 300, 600], pick: 300 },
@@ -44,7 +43,7 @@ export const CLOCKS = {
   tictactoe: { options: [null, 15, 30, 60], pick: 30 },
 };
 // Rooms to hang out in, rather than two-player games.
-export const ROOMS = new Set(['watch', 'surf', 'dub']);
+export const ROOMS = new Set(['watch', 'surf']);
 export const BOARD_GAMES = ['tictactoe', 'chess', 'walls'];
 export const isGame = (id) => !!GAMES[id] && !ROOMS.has(id);
 const RULES = { tictactoe: TicTacToe, chess: Chess, walls: Walls };

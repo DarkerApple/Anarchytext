@@ -25,8 +25,6 @@ import { PartyHub, PartyRoom } from './pages/Party.js';
 import { GamesHub, GameLobby, GameRoomPage, PracticePage, TablePage, isGame } from './pages/Games.js';
 import { SurfHub, SurfRoom } from './pages/Surf.js';
 import { ChatsPage } from './pages/Chats.js';
-import { DubPage } from './pages/Dub.js';
-import { DubPartyPage } from './pages/DubParty.js';
 import { PartyDock } from './components/PartyDock.js';
 import { VoiceDock } from './components/Voice.js';
 
@@ -70,7 +68,6 @@ function matchRoute(parts) {
     case 'games':
       if (!b) return { page: html`<${GamesHub}/>`, wide: true };
       if (c === 'join' && !d && (b === 'watch' || b === 'surf' || isGame(b))) return { page: html`<${Invite} to=${'games/' + b}/>` };
-      if (b === 'dub') return d ? null : c ? { page: html`<${DubPartyPage} key=${c} id=${c}/>`, wide: true } : { page: html`<${DubPage}/>`, wide: true };
       if (b === 'surf') {
         if (!c) return { page: html`<${SurfHub}/>` };
         return d ? null : { page: html`<${SurfRoom} key=${c} id=${c}/>`, wide: true };

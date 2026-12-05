@@ -56,7 +56,7 @@ export function GamesHub() {
     <div class="settings-body stack">
       <div class="games-grid">
         ${ORDER.map((id) => html`<${GameCard} key=${id} id=${id} suggested=${picks.has(id)}
-          note=${id === 'watch' ? partyNote(parties) : id === 'surf' ? surfNote(surfs) : id === 'dub' ? t('Drop in a pack and start dubbing') : gameNote(overview?.[id])}/>`)}
+          note=${id === 'watch' ? partyNote(parties) : id === 'surf' ? surfNote(surfs) : gameNote(overview?.[id])}/>`)}
       </div>
       ${parties.mine ? html`<a class="card pad party-back" href=${'games/watch/' + parties.mine.id}>
         <span class="party-back-icon"><${Icon} name="tv" size=${22}/></span>
