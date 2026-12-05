@@ -1620,15 +1620,20 @@ a.games-row:hover { background: var(--hover); }
 .chess-sq.check { background: #e08080; }
 .chess-sq.dot::after { content: ""; position: absolute; width: 26%; height: 26%; border-radius: 50%; background: rgba(0, 0, 0, .2); }
 .chess-sq.capture::after { content: ""; position: absolute; inset: 5%; border-radius: 50%; border: 4px solid rgba(0, 0, 0, .2); }
-.piece { font-size: min(9vw, 44px); line-height: 1; pointer-events: none; -webkit-user-select: none; user-select: none; }
-.piece.w { color: #fff; text-shadow: 1px 0 #2b2520, -1px 0 #2b2520, 0 1px #2b2520, 0 -1px #2b2520; }
-.piece.b { color: #221d19; }
+.piece { width: 86%; height: 86%; pointer-events: none; overflow: visible; fill: var(--pf); stroke: var(--ps); stroke-width: 2.6; stroke-linejoin: round; stroke-linecap: round; filter: drop-shadow(0 1.5px 0 rgba(0, 0, 0, .18)); }
+.piece.w { --pf: #fffaf0; --ps: #2b2520; }
+.piece.b { --pf: #3d3532; --ps: #17120f; }
+.piece .eye { fill: var(--ps); stroke: none; }
+.piece.b .eye { fill: #fff3e3; }
+.piece .blush { fill: #ff8fa3; opacity: .6; stroke: none; }
+.piece .line { fill: none; }
+.piece .cross { stroke-width: 3.2; }
 .coord { position: absolute; font-size: .6rem; font-weight: 800; color: #5d4f3f; opacity: .75; pointer-events: none; }
 .coord.rank { top: 2px; left: 3px; }
 .coord.file { right: 3px; bottom: 1px; }
 .chess-promo { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; border-radius: var(--r-sm); background: color-mix(in srgb, var(--surface) 90%, transparent); }
 .chess-promo-btn { width: 56px; height: 56px; padding: 0; }
-.chess-promo-btn .piece { font-size: 34px; }
+.chess-promo-btn .piece { width: 34px; height: 34px; }
 .chess-moves { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 2px 12px; max-height: 220px; overflow: auto; margin: 0; padding: 0; list-style: none; font-size: .9rem; font-variant-numeric: tabular-nums; }
 .chess-moves li { display: grid; grid-template-columns: 2.4em 1fr 1fr; gap: 4px; }
 
@@ -1799,3 +1804,18 @@ textarea.chat-input { flex: 1; min-width: 0; resize: none; min-height: 40px; max
   .party-dock.mini.corner-br, .party-dock.mini.corner-tr { right: 12px; }
   .party-dock.mini.corner-bl, .party-dock.mini.corner-tl { left: 12px; }
 }
+
+/* ------------------------------------------------ text you can select */
+/* The app's own text (buttons, labels, menus, headings, names) can't be
+   selected or long-pressed into a copy menu; what people wrote can, and so
+   can anything you type in. */
+body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.rich, .rich *, .thread-title, .selectable, .selectable *,
+input, textarea, select, [contenteditable], [contenteditable] * { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
+
+/* game clocks */
+.player-clock { flex-shrink: 0; padding: 5px 10px; border-radius: var(--r); background: var(--sunken); color: var(--text-2); font-weight: 800; font-size: 1.02rem; font-variant-numeric: tabular-nums; letter-spacing: .01em; }
+.player-clock.ticking { background: var(--text); color: var(--bg); }
+.player-clock.low { color: var(--danger); }
+.player-clock.ticking.low { background: var(--danger); color: #fff; }
+.game-row-clock { display: inline-flex; align-items: center; gap: 3px; }

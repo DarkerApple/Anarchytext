@@ -1635,4 +1635,9 @@ export default {
   "Back to the party": "回到派对",
   "Close the player": "关闭播放器",
   "1 room on now": "1 个房间进行中",
+  "Off": "关",
+  "Clock": "计时",
+  "Time for each player. Run out and you lose.": "每位玩家的时间，用完就输。",
+  "Ran out of time": "时间用完了",
+  "Time left": "剩余时间",
 };

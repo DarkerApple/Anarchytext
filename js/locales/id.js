@@ -1599,4 +1599,9 @@ export default {
   "Back to the party": "Kembali ke party",
   "Close the player": "Tutup pemutar",
   "1 room on now": "1 ruang sedang buka",
+  "Off": "Mati",
+  "Clock": "Waktu",
+  "Time for each player. Run out and you lose.": "Waktu untuk tiap pemain. Habis, kamu kalah.",
+  "Ran out of time": "Waktu habis",
+  "Time left": "Sisa waktu",
 };

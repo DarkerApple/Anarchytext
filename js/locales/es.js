@@ -1611,4 +1611,9 @@ export default {
   "Back to the party": "Volver a la fiesta",
   "Close the player": "Cerrar el reproductor",
   "1 room on now": "1 sala abierta",
+  "Off": "No",
+  "Clock": "Reloj",
+  "Time for each player. Run out and you lose.": "Tiempo para cada jugador. Si se te acaba, pierdes.",
+  "Ran out of time": "Se acabó el tiempo",
+  "Time left": "Tiempo restante",
 };

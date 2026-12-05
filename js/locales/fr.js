@@ -1585,4 +1585,9 @@ export default {
   "Back to the party": "Retour à la soirée",
   "Close the player": "Fermer le lecteur",
   "1 room on now": "1 salon ouvert",
+  "Off": "Non",
+  "Clock": "Pendule",
+  "Time for each player. Run out and you lose.": "Temps pour chaque joueur. Si le vôtre s’écoule, vous perdez.",
+  "Ran out of time": "Temps écoulé",
+  "Time left": "Temps restant",
 };

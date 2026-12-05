@@ -1635,4 +1635,9 @@ export default {
   "Back to the party": "Вернуться на вечеринку",
   "Close the player": "Закрыть плеер",
   "1 room on now": "Открыта 1 комната",
+  "Off": "Выкл.",
+  "Clock": "Часы",
+  "Time for each player. Run out and you lose.": "Время каждого игрока. Кончилось — вы проиграли.",
+  "Ran out of time": "Время вышло",
+  "Time left": "Осталось времени",
 };

@@ -1590,4 +1590,9 @@ export default {
   "Back to the party": "Zurück zur Party",
   "Close the player": "Player schließen",
   "1 room on now": "1 Raum offen",
+  "Off": "Aus",
+  "Clock": "Uhr",
+  "Time for each player. Run out and you lose.": "Zeit pro Person. Ist deine abgelaufen, verlierst du.",
+  "Ran out of time": "Zeit abgelaufen",
+  "Time left": "Restzeit",
 };

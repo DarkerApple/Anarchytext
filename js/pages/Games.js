@@ -16,10 +16,17 @@ import { useChat } from '../chat.js';
 import { ChatButton, ChatPanel, useSideChat } from '../components/Chat.js';
 import {
   GAMES, ORDER, isGame, suggested, useOverview, useLobby, useGameRoom, createGame, startPractice, playerAt, isOnline,
-  seatName, resultFor, serverNow, CLAIM_MS, PRACTICE_ME, inviteLink,
+  seatName, resultFor, serverNow, CLAIM_MS, PRACTICE_ME, inviteLink, CLOCKS, clockLeft,
 } from '../games.js';
 
 const name = (g) => t(GAMES[g].name);
+const clockLabel = (secs) => (!secs ? t('Off') : secs < 60 ? t('{n} sec', { n: secs }) : t('{n} min', { n: secs / 60 }));
+const fmtClock = (ms) => {
+  const s = Math.max(0, ms) / 1000;
+  if (s < 10) return '0:0' + s.toFixed(1);
+  const whole = Math.ceil(s);
+  return Math.floor(whole / 60) + ':' + String(whole % 60).padStart(2, '0');
+};
 const roomPath = (game, id) => `games/${game}/${id}`;
 const loginHref = (next) => 'login?next=' + encodeURIComponent(next);
 
@@ -161,6 +168,8 @@ function seatOptions(game) {
 }
 
 function NewGame({ game }) {
+  const clocks = CLOCKS[game];
+  const [clock, setClock] = useState(clocks ? String(clocks.pick) : '');
   const [seat, setSeat] = useState('r');
   const [listed, setListed] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -169,7 +178,7 @@ function NewGame({ game }) {
     if (busy) return;
     setBusy(true);
     try {
-      const id = await createGame(game, { listed, seat: seat === 'r' ? null : Number(seat) });
+      const id = await createGame(game, { listed, seat: seat === 'r' ? null : Number(seat), clock: clock && clock !== 'off' ? Number(clock) : null });
       navigate(roomPath(game, id));
     } catch (e) { errorToast(e); setBusy(false); }
   };
@@ -178,6 +187,11 @@ function NewGame({ game }) {
     ${opts ? html`<div class="field">
       <span class="field-label">${game === 'chess' ? t('Your color') : t('Who goes first')}</span>
       <${Segmented} options=${game === 'chess' ? opts : [opts[0], { value: '0', label: 'Me' }, { value: '1', label: 'Them' }]} value=${seat} onChange=${setSeat} label=${game === 'chess' ? 'Your color' : 'Who goes first'}/>
+    </div>` : null}
+    ${clocks ? html`<div class="field">
+      <span class="field-label">Clock</span>
+      <${Segmented} options=${clocks.options.map((c) => ({ value: c ? String(c) : 'off', label: clockLabel(c) }))} value=${clock || 'off'} onChange=${setClock} label="Clock"/>
+      <span class="field-hint">${t('Time for each player. Run out and you lose.')}</span>
     </div>` : null}
     <${Toggle} checked=${listed} onChange=${setListed} label="Show it in Open games" desc="Off: only people you send the link to can join."/>
     <div class="row-gap">
@@ -195,7 +209,7 @@ function OpenRow({ o, game }) {
     ${u ? html`<${Avatar} user=${u} size=${36}/>` : html`<span class="games-row-icon"><${Icon} name="user" size=${18}/></span>`}
     <span class="games-row-main">
       <strong>${u ? raw('@' + u.handle) : t('Someone')}</strong>
-      <span class="muted small-text">${yours ? html`${t('You’d play {seat}', { seat: t(yours) })}<span class="dot">·</span>` : null}<${Time} ts=${o.createdAt}/></span>
+      <span class="muted small-text">${yours ? html`${t('You’d play {seat}', { seat: t(yours) })}<span class="dot">·</span>` : null}${o.clockSecs ? html`<span class="game-row-clock"><${Icon} name="clock" size=${12}/> ${clockLabel(o.clockSecs)}</span><span class="dot">·</span>` : null}<${Time} ts=${o.createdAt}/></span>
     </span>
     <a class="btn btn-primary btn-sm" href=${roomPath(game, o.id) + '?join=1'} title=${theirs ? t('They play {seat}', { seat: t(theirs) }) : undefined}>Join</a>
   </div>`;
@@ -270,7 +284,11 @@ function PlayerChip({ room, seat, practice }) {
       <span class="muted small-text">${d.game === 'chess' || d.game === 'walls' ? html`<span class=${cx('seat-swatch', 'seat-' + seat)}></span>` : null}${sn ? t(sn) : null}
         ${d.game === 'runner' && d.scores[seat] != null ? t('Ran {n}', { n: d.scores[seat] }) : null}</span>
     </span>
-    ${turn ? html`<span class="player-turn">${you ? t('Your move') : t('To move')}</span>` : null}
+    ${d.clockSecs && d.status !== 'waiting' && !practice ? (() => {
+      const left = clockLeft(d, seat);
+      const ticking = d.status === 'playing' && d.moves.length % 2 === seat;
+      return html`<span class=${cx('player-clock', ticking && 'ticking', left != null && left < 10000 && 'low')} title=${t('Time left')}>${fmtClock(left ?? 0)}</span>`;
+    })() : turn ? html`<span class="player-turn">${you ? t('Your move') : t('To move')}</span>` : null}
   </div>`;
 }
 
@@ -278,7 +296,7 @@ const REASONS = {
   checkmate: 'Checkmate', stalemate: 'Stalemate', repetition: 'The same position came up three times', fifty: '50 moves without a capture or pawn move',
   material: 'Not enough pieces left to win', line: 'Three in a row', full: 'The board is full', goal: 'Made it to the other side',
   illegal: 'A move broke the rules', resign: 'Someone resigned', away: 'Someone left the game', agreed: 'Draw agreed', race: 'Both runners crashed',
-  cancelled: 'The invite was cancelled', abandoned: 'Nobody played for days',
+  cancelled: 'The invite was cancelled', abandoned: 'Nobody played for days', time: 'Ran out of time',
 };
 
 function headline(room, practice) {
@@ -311,7 +329,8 @@ function RoomView({ room, game, practice }) {
   const route = useRoute();
   const [busy, setBusy] = useState(false);
   const [, tick] = useState(0);
-  useEffect(() => { const i = setInterval(() => tick((x) => x + 1), 1000); return () => clearInterval(i); }, []);
+  const fast = !!(d.clockSecs && d.status === 'playing' && !practice);
+  useEffect(() => { const i = setInterval(() => tick((x) => x + 1), fast ? 100 : 1000); return () => clearInterval(i); }, [fast]);
   const b = room.board;
   const now = serverNow();
   const opp = seat != null ? playerAt(d, 1 - seat) : null;

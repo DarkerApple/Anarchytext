@@ -1635,4 +1635,9 @@ export default {
   "Back to the party": "파티로 돌아가기",
   "Close the player": "플레이어 닫기",
   "1 room on now": "지금 열린 방 1개",
+  "Off": "끄기",
+  "Clock": "시계",
+  "Time for each player. Run out and you lose.": "각 플레이어의 시간이에요. 시간이 다 떨어지면 져요.",
+  "Ran out of time": "시간이 다 됐어요",
+  "Time left": "남은 시간",
 };

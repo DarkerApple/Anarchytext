@@ -1626,4 +1626,9 @@ export default {
   "Back to the party": "Quay lại phòng",
   "Close the player": "Đóng trình phát",
   "1 room on now": "1 phòng đang mở",
+  "Off": "Tắt",
+  "Clock": "Đồng hồ",
+  "Time for each player. Run out and you lose.": "Thời gian của mỗi người. Hết giờ là thua.",
+  "Ran out of time": "Hết giờ",
+  "Time left": "Thời gian còn lại",
 };

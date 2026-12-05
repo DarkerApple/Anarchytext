@@ -1635,4 +1635,9 @@ export default {
   "Back to the party": "パーティーに戻る",
   "Close the player": "プレーヤーを閉じる",
   "1 room on now": "開いている部屋 1",
+  "Off": "オフ",
+  "Clock": "持ち時間",
+  "Time for each player. Run out and you lose.": "各プレイヤーの持ち時間。使い切ったら負けです。",
+  "Ran out of time": "時間切れ",
+  "Time left": "残り時間",
 };

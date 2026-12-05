@@ -36,6 +36,12 @@ export const GAMES = {
   tictactoe: { id: 'tictactoe', name: 'Tic-tac-toe', icon: 'hash', blurb: 'Three in a row wins.', href: 'games/tictactoe', seats: ['X', 'O'] },
 };
 export const ORDER = ['watch', 'surf', 'chess', 'runner', 'walls', 'tictactoe'];
+// Clock choices (seconds per player; null = no clock) and the usual pick.
+export const CLOCKS = {
+  chess: { options: [null, 60, 180, 300, 600], pick: 300 },
+  walls: { options: [null, 60, 120, 300], pick: 120 },
+  tictactoe: { options: [null, 15, 30, 60], pick: 30 },
+};
 // Rooms to hang out in, rather than two-player games.
 export const ROOMS = new Set(['watch', 'surf']);
 export const BOARD_GAMES = ['tictactoe', 'chess', 'walls'];
@@ -112,6 +118,7 @@ const toRoom = (r, players) => ({
   id: r.id, game: r.game, hostId: r.host_id, status: r.status, listed: r.listed, seed: r.seed,
   moves: Array.isArray(r.moves) ? r.moves : [], scores: r.scores || {}, drawOffer: r.draw_offer ?? null, result: r.result || null,
   nextRoom: r.next_room || null, createdAt: ts(r.created_at), startedAt: ts(r.started_at), updatedAt: ts(r.updated_at), endedAt: ts(r.ended_at),
+  clockSecs: r.clock_secs ?? null, clocks: [r.clock0 ?? null, r.clock1 ?? null], turnAt: ts(r.turn_at),
   players: players.sort((a, b) => a.seat - b.seat),
 });
 
@@ -129,9 +136,9 @@ const remoteApi = {
     return Object.fromEntries(rows.map((r) => [r.game, { waiting: r.waiting, playing: r.playing, today: r.today }]));
   },
   async open(game) {
-    const rows = await q(R.sb.rpc('open_games', { p_game: game || null }));
+    const rows = await q(R.sb.rpc('open_games_timed', { p_game: game || null }));
     await ensureProfiles(rows.map((r) => r.host_id)).catch(() => {});
-    return rows.filter((r) => r.host_id !== state.uid).map((r) => ({ id: r.id, game: r.game, hostId: r.host_id, hostSeat: r.host_seat, createdAt: ts(r.created_at) }));
+    return rows.filter((r) => r.host_id !== state.uid).map((r) => ({ id: r.id, game: r.game, hostId: r.host_id, hostSeat: r.host_seat, createdAt: ts(r.created_at), clockSecs: r.clock_secs ?? null }));
   },
   async mine() {
     if (!state.uid) return [];
@@ -151,7 +158,8 @@ const remoteApi = {
     await ensureProfiles([g.host_id, ...ps.map((p) => p.user_id)]).catch(() => {});
     return toRoom(g, ps.map(toPlayer));
   },
-  create: (game, listed, seat) => rpc('create_game', { p_game: game, p_listed: listed, p_seat: seat }),
+  create: (game, listed, seat, clock) => rpc('create_game_timed', { p_game: game, p_listed: listed, p_seat: seat, p_clock: clock ?? null }),
+  flag: (id) => rpc('game_flag', { p_room: id }),
   async join(id) { const t0 = Date.now(); syncClock(await rpc('join_game', { p_room: id }), t0); },
   leave: (id) => rpc('leave_game', { p_room: id }),
   move: (id, index, move) => rpc('game_move', { p_room: id, p_index: index, p_move: move }),
@@ -188,11 +196,28 @@ function demoGames() {
   return state.db.games;
 }
 
-function blank(id, game, userId, seat, now, listed = true) {
+function blank(id, game, userId, seat, now, listed = true, clock = null) {
   return {
     id, game, hostId: userId, status: 'waiting', listed, seed: Math.floor(Math.random() * 2147483647), moves: [], scores: {}, drawOffer: null,
     result: null, nextRoom: null, createdAt: now, startedAt: null, updatedAt: now, endedAt: null, players: [{ userId, seat, joinedAt: now, lastSeen: now }],
+    clockSecs: clock, clocks: [null, null], turnAt: null,
   };
+}
+// Time left for a seat, right now (null without a clock).
+export function clockLeft(g, seat, now = serverNow()) {
+  if (!g?.clockSecs || g.clocks?.[seat] == null) return null;
+  if (g.status === 'done' && g.result?.reason === 'time' && g.result.winner === 1 - seat) return 0;
+  if (g.status !== 'playing' || !RULES[g.game] || g.moves.length % 2 !== seat || !g.turnAt) return Math.max(0, g.clocks[seat]);
+  return Math.max(0, g.clocks[seat] - (now - g.turnAt));
+}
+// A move: the time it took comes off the mover's clock. False if they'd run out.
+function spendClock(g, seat, now) {
+  if (!g.clockSecs || !g.turnAt) { g.turnAt = now; return true; }
+  const left = g.clocks[seat] - (now - g.turnAt);
+  if (left <= 0) return false;
+  g.clocks = seat === 0 ? [left, g.clocks[1]] : [g.clocks[0], left];
+  g.turnAt = now;
+  return true;
 }
 
 const practiceRooms = {};
@@ -220,7 +245,10 @@ function localApi(store, practice) {
     Object.assign(g, { status: 'done', drawOffer: null, endedAt: Date.now(), updatedAt: Date.now(), result: { winner, reason } });
   };
   const opponent = (g) => g.players.find((p) => p.userId !== meId()) || null;
-  const start = (g, now) => { g.status = 'playing'; g.updatedAt = now; g.startedAt = now + (g.game === 'runner' ? RACE_COUNTDOWN_MS : 0); };
+  const start = (g, now) => {
+    g.status = 'playing'; g.updatedAt = now; g.startedAt = now + (g.game === 'runner' ? RACE_COUNTDOWN_MS : 0);
+    if (g.clockSecs) { g.clocks = [g.clockSecs * 1000, g.clockSecs * 1000]; g.turnAt = now; }
+  };
 
   // Moves the demo people and the computer along.
   const tick = (id) => {
@@ -252,7 +280,7 @@ function localApi(store, practice) {
         const r = replay(g.game, g.moves);
         if (!r.outcome && g.moves.length % 2 === opp.seat && now - g.updatedAt > (g.game === 'chess' ? 700 : 500)) {
           const m = botMove(g.game, r.s);
-          if (m != null) {
+          if (m != null && spendClock(g, opp.seat, now)) {
             g.moves = [...g.moves, m];
             g.updatedAt = now;
             g.drawOffer = null;
@@ -267,6 +295,11 @@ function localApi(store, practice) {
           changed = true;
         }
       }
+    }
+    // Out of time.
+    if (g.status === 'playing' && g.clockSecs && RULES[g.game]) {
+      const side = g.moves.length % 2;
+      if (clockLeft(g, side, now) <= 0) { finish(g, 1 - side, 'time'); changed = true; }
     }
     if (changed) save();
   };
@@ -293,7 +326,7 @@ function localApi(store, practice) {
     },
     async open(game) {
       return Object.values(demoGames()).filter((g) => g.status === 'waiting' && g.listed && g.hostId !== state.uid && (!game || g.game === game))
-        .sort((a, b) => b.createdAt - a.createdAt).map((g) => ({ id: g.id, game: g.game, hostId: g.hostId, hostSeat: g.players[0].seat, createdAt: g.createdAt }));
+        .sort((a, b) => b.createdAt - a.createdAt).map((g) => ({ id: g.id, game: g.game, hostId: g.hostId, hostSeat: g.players[0].seat, createdAt: g.createdAt, clockSecs: g.clockSecs ?? null }));
     },
     async mine() {
       if (!state.uid) return [];
@@ -302,14 +335,15 @@ function localApi(store, practice) {
         .sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 30).map(view);
     },
     async room(id) { const g = store()[id]; return g ? view(g) : null; },
-    async create(game, listed, seat) {
+    async create(game, listed, seat, clock = null) {
       active();
       if (!isGame(game)) fail('Unknown game');
+      if (clock != null && !CLOCKS[game]?.options.includes(clock)) fail('Pick a time for the clock');
       const now = Date.now();
       const s = seat ?? (Math.random() < 0.5 ? 0 : 1);
       if (!practice) for (const g of Object.values(store())) if (g.hostId === state.uid && g.game === game && g.status === 'waiting') finish(g, null, 'cancelled');
       const id = practice ? 'practice-' + game : localId('game');
-      const g = blank(id, game, meId(), s, now, listed);
+      const g = blank(id, game, meId(), s, now, listed, practice ? null : clock);
       if (practice) {
         g.players.push({ userId: BOT_ID, seat: 1 - s, joinedAt: now, lastSeen: now, bot: true });
         start(g, now);
@@ -340,9 +374,18 @@ function localApi(store, practice) {
       if (g.status !== 'playing') fail('This game is over');
       if (index !== g.moves.length) fail('The board changed — try that again');
       if (g.moves.length % 2 !== seat) fail('It’s not your turn');
+      if (!spendClock(g, seat, Date.now())) { finish(g, 1 - seat, 'time'); save(); return; }
       g.moves = [...g.moves, move];
       g.drawOffer = null;
       g.updatedAt = Date.now();
+      save();
+    },
+    async flag(id) {
+      const { g } = player(id);
+      if (g.status !== 'playing' || !g.clockSecs || !RULES[g.game]) return;
+      const side = g.moves.length % 2;
+      if (clockLeft(g, side, Date.now()) > 0) fail('There’s still time on the clock');
+      finish(g, 1 - side, 'time');
       save();
     },
     async over(id, upto, winner, reason) {
@@ -395,7 +438,7 @@ function localApi(store, practice) {
       if (g.nextRoom) return g.nextRoom;
       const now = Date.now();
       const nid = localId('game');
-      const n = blank(nid, g.game, state.uid, 1 - seat, now, false);
+      const n = blank(nid, g.game, state.uid, 1 - seat, now, false, g.clockSecs ?? null);
       store()[nid] = n;
       g.nextRoom = nid;
       // The demo opponent takes the new game straight away.
@@ -437,8 +480,8 @@ export function peekGame(id) {
   return p;
 }
 
-export async function createGame(game, { listed = true, seat = null } = {}) {
-  return api.create(game, listed, seat);
+export async function createGame(game, { listed = true, seat = null, clock = null } = {}) {
+  return api.create(game, listed, seat, clock);
 }
 export async function startPractice(game, seat = null) {
   return practiceApi.create(game, false, seat);
@@ -504,6 +547,17 @@ class Room {
     if (this.cache?.key !== d.moves.length + ':' + d.id) this.cache = { key: d.moves.length + ':' + d.id, ...replay(d.game, d.moves) };
     return this.cache;
   }
+  // The player to move has run out of time: say so (the database checks).
+  clockCheck() {
+    const d = this.data;
+    if (!d || d.status !== 'playing' || !d.clockSecs || !RULES[d.game] || this.seat == null || this.sending) return;
+    const side = d.moves.length % 2;
+    if (clockLeft(d, side) > 0) return;
+    const key = d.id + ':' + d.moves.length;
+    if (this.flagged === key) return;
+    this.flagged = key;
+    (this.api.flag ? this.api.flag(this.id) : Promise.resolve()).catch(() => { this.flagged = null; }).finally(() => this.load());
+  }
   get myTurn() {
     const d = this.data;
     return !!d && d.status === 'playing' && this.seat != null && d.moves.length % 2 === this.seat && !this.board?.outcome;
@@ -551,12 +605,14 @@ class Room {
       if (!this.practice) this.unsub = subscribe(() => { if (!this.loading) this.load(); });
     } else this.listen();
     this.timer = setInterval(() => this.beat(), PING_MS);
+    this.clockTimer = setInterval(() => this.clockCheck(), 500);
     this.onVisible = () => { if (document.visibilityState === 'visible') this.beat(); };
     document.addEventListener('visibilitychange', this.onVisible);
   }
   stop() {
     this.stopped = true;
     clearInterval(this.timer);
+    clearInterval(this.clockTimer);
     clearInterval(this.ticker);
     document.removeEventListener('visibilitychange', this.onVisible);
     if (this.channel) R.sb.removeChannel(this.channel);
@@ -630,7 +686,9 @@ class Room {
     if (!d || !b || !this.myTurn || this.sending) return;
     if (!legal(d.game, b.s, m)) throw new ActionError('That move isn’t allowed');
     const index = d.moves.length;
-    this.data = { ...d, moves: [...d.moves, m], drawOffer: null };
+    const now = serverNow();
+    const clocks = d.clockSecs && d.turnAt ? d.clocks.map((c, i) => (i === this.seat ? Math.max(0, c - (now - d.turnAt)) : c)) : d.clocks;
+    this.data = { ...d, moves: [...d.moves, m], drawOffer: null, clocks, turnAt: d.clockSecs ? now : d.turnAt };
     this.sending = true;
     this.emit();
     try {

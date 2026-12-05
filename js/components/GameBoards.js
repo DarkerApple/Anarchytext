@@ -26,8 +26,19 @@ export function TicTacToeBoard({ s, canMove, onMove }) {
 }
 
 // ------------------------------------------------------------------ chess ---
-const GLYPH = { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' };
-const glyph = (p) => GLYPH[p.toLowerCase()] + '︎';
+// The pieces: chunky and round, with little faces. Drawn on a 48×48 grid;
+// colours come from CSS (.piece.w / .piece.b).
+const face = (y, x1 = 21, x2 = 27) => `<circle class="blush" cx="${x1 - 2.2}" cy="${y + 2.6}" r="1.7"/><circle class="blush" cx="${x2 + 2.2}" cy="${y + 2.6}" r="1.7"/><circle class="eye" cx="${x1}" cy="${y}" r="1.45"/><circle class="eye" cx="${x2}" cy="${y}" r="1.45"/>`;
+const base = '<rect x="10.5" y="37" width="27" height="6.5" rx="3.25"/>';
+const PIECES = {
+  p: `${base}<path d="M16.5 37.5C16.5 31 19.5 27.5 24 27.5S31.5 31 31.5 37.5Z"/><rect x="17.5" y="24" width="13" height="4.6" rx="2.3"/><circle cx="24" cy="16" r="8.2"/>${face(16)}`,
+  r: `${base}<path d="M15.6 37.5 16.6 22h14.8l1 15.5Z"/><path d="M13.5 10.6q0-1.6 1.6-1.6h2.8q1.6 0 1.6 1.6V13h2.4v-2.4q0-1.6 1.6-1.6h1q1.6 0 1.6 1.6V13h2.4v-2.4q0-1.6 1.6-1.6h2.8q1.6 0 1.6 1.6v8.8q0 2.6-2.6 2.6H16.1q-2.6 0-2.6-2.6Z"/>${face(28.6)}`,
+  b: `${base}<path d="M16.5 37.5C16.5 32 19.5 29 24 29S31.5 32 31.5 37.5Z"/><path d="M24 8c5.6 3.4 8.6 7.8 8.6 11.8 0 4.4-3.8 7.4-8.6 7.4s-8.6-3-8.6-7.4C15.4 15.8 18.4 11.4 24 8Z"/><circle cx="24" cy="6.2" r="2.7"/><path class="line" d="m27.4 11.9-4.1 4.5"/>${face(20.6)}`,
+  n: `${base}<path d="M14.2 37.5c0-5.4 2-9 5.4-11.4-4 .1-8.1-1.6-8.1-5.6 0-3.4 2.6-6 5.6-8 1.6-1 2.5-2.6 2.5-4.6l3 1.6 2.6-3.2C31.6 7.5 35.6 13 35.6 21c0 7-2.5 11-1.5 16.5Z"/><path class="line" d="M26.6 9.8c4.5 2.4 6.6 7.2 6.1 13"/><circle class="eye" cx="21.6" cy="16.4" r="1.6"/><circle class="eye nose" cx="14.6" cy="20.3" r=".95"/><circle class="blush" cx="18.4" cy="21.4" r="1.7"/>`,
+  q: `${base}<path d="M15.2 37.5c1-6 2-10.5 3-14.5h11.6c1 4 2 8.5 3 14.5Z"/><path d="m17 23.6-2.5-11 5.5 5 4-7 4 7 5.5-5-2.5 11Z"/><circle cx="14.4" cy="11" r="2.4"/><circle cx="24" cy="8.6" r="2.4"/><circle cx="33.6" cy="11" r="2.4"/>${face(29.4)}`,
+  k: `${base}<path d="M15.2 37.5c1-6 2-10.5 3-14.5h11.6c1 4 2 8.5 3 14.5Z"/><path d="M16.6 23.6c0-6 3.4-8.6 7.4-8.6s7.4 2.6 7.4 8.6Z"/><path class="line cross" d="M24 4.6v9.2M20.4 8.4h7.2"/>${face(29.4)}`,
+};
+const Piece = ({ p }) => html`<svg class=${cx('piece', p === p.toUpperCase() ? 'w' : 'b')} viewBox="0 0 48 48" aria-hidden="true" dangerouslySetInnerHTML=${{ __html: PIECES[p.toLowerCase()] }}></svg>`;
 const PROMOS = ['q', 'r', 'b', 'n'];
 
 export function ChessBoard({ s, seat, canMove, onMove }) {
@@ -59,7 +70,7 @@ export function ChessBoard({ s, seat, canMove, onMove }) {
       rows.push(html`<button key=${sq} type="button"
         class=${cx('chess-sq', (rank + file) % 2 ? 'light' : 'dark', sel === sq && 'sel', s.last && (s.last.from === sq || s.last.to === sq) && 'last', check === sq && 'check', target && (p || target.enPassant ? 'capture' : 'dot'))}
         onClick=${() => tap(sq)} aria-label=${Chess.sqName(sq) + (p ? ' ' + p : '')}>
-        ${p ? html`<span class=${cx('piece', p === p.toUpperCase() ? 'w' : 'b')}>${glyph(p)}</span>` : null}
+        ${p ? html`<${Piece} p=${p}/>` : null}
         ${c === 0 ? html`<span class="coord rank">${rank + 1}</span>` : null}
         ${r === 0 ? html`<span class="coord file">${'abcdefgh'[file]}</span>` : null}
       </button>`);
@@ -71,7 +82,7 @@ export function ChessBoard({ s, seat, canMove, onMove }) {
       <span class="small-text">Promote to</span>
       <div class="row-gap">${PROMOS.map((k) => html`<button type="button" class="btn btn-outline chess-promo-btn" aria-label=${{ q: t('Queen'), r: t('Rook'), b: t('Bishop'), n: t('Knight') }[k]}
         onClick=${() => { const m = Chess.sqName(promo.from) + Chess.sqName(promo.to) + k; setPromo(null); setSel(null); play(onMove(m)); }}>
-        <span class=${cx('piece', s.turn)}>${glyph(k)}</span></button>`)}
+        <${Piece} p=${s.turn === 'w' ? k.toUpperCase() : k}/></button>`)}
         <button type="button" class="btn btn-ghost" onClick=${() => setPromo(null)}>Cancel</button></div>
     </div>` : null}
   </div>`;
