@@ -138,7 +138,7 @@ const GAME_PAGES = {
   },
   'games/runner': {
     title: 'Jump Race', image: 'runner',
-    description: 'Jump and duck on the same course, side by side. Whoever runs farther wins.',
+    description: 'Jump, fly and flip through the same course, side by side. Whoever gets farther wins.',
     invite: ['Let’s race in Jump Race', 'You’re invited to a Jump Race on Anarchytext. Open the link to take your spot on the course.'],
   },
   'games/walls': {

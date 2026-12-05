@@ -1659,11 +1659,15 @@ a.games-row:hover { background: var(--hover); }
 .walls-controls { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 
 .race { display: grid; gap: 10px; width: 100%; }
-.race-score { display: flex; justify-content: space-between; gap: 10px; font-size: .92rem; font-variant-numeric: tabular-nums; }
-.race-stage { position: relative; overflow: hidden; border: 1px solid var(--border); border-radius: var(--r); background: var(--surface); }
-.race-canvas { display: block; width: 100%; touch-action: manipulation; cursor: pointer; }
+.race-score { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px; font-size: .92rem; font-variant-numeric: tabular-nums; }
+.race-score > :last-child { text-align: end; }
+.race-score > span { min-width: 0; overflow-wrap: anywhere; }
+.race-level { padding: 2px 9px; border-radius: 999px; background: var(--sunken); color: var(--text-2); font-size: .8rem; font-weight: 650; }
+.race-tag { color: var(--accent); font-weight: 650; }
+.race-tag.out { color: var(--text-3); }
+.race-stage { position: relative; overflow: hidden; border: 1px solid var(--border); border-radius: var(--r); background: var(--surface); touch-action: none; -webkit-user-select: none; user-select: none; }
+.race-canvas { display: block; width: 100%; touch-action: none; cursor: pointer; }
 .race-count { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 3rem; font-weight: 850; color: var(--text); pointer-events: none; }
-.race-pad { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .race-btn { height: 52px; touch-action: none; -webkit-user-select: none; user-select: none; }
 .race-idle { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; min-height: 160px; padding: 16px; border: 1px dashed var(--border-strong); border-radius: var(--r); color: var(--text-2); text-align: center; }
 

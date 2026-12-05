@@ -16,10 +16,19 @@ import { useChat } from '../chat.js';
 import { ChatButton, ChatPanel, useSideChat } from '../components/Chat.js';
 import {
   GAMES, ORDER, isGame, suggested, useOverview, useLobby, useGameRoom, createGame, startPractice, playerAt, isOnline,
-  seatName, resultFor, serverNow, CLAIM_MS, PRACTICE_ME, inviteLink, CLOCKS, clockLeft,
+  seatName, resultFor, serverNow, CLAIM_MS, PRACTICE_ME, inviteLink, CLOCKS, clockLeft, levelOf,
 } from '../games.js';
+import * as Runner from '../games/runner.js';
 
 const name = (g) => t(GAMES[g].name);
+// Jump Race: how far along the course a run got, as a percentage.
+const lengths = new Map();
+function pct(d, score) {
+  const key = d.seed + ':' + levelOf(d);
+  if (!lengths.has(key)) lengths.set(key, Runner.course(d.seed, levelOf(d)).length);
+  return Math.min(100, Math.floor((score * 10 / lengths.get(key)) * 100)) + '%';
+}
+const runLabel = (d, score) => (pct(d, score) === '100%' ? t('Finished') : t('Got {n}', { n: pct(d, score) }));
 const clockLabel = (secs) => (!secs ? t('Off') : secs < 60 ? t('{n} sec', { n: secs }) : t('{n} min', { n: secs / 60 }));
 const fmtClock = (ms) => {
   const s = Math.max(0, ms) / 1000;
@@ -117,7 +126,7 @@ function MyGameRow({ g, showGame }) {
 // ------------------------------------------------------------ a game page ---
 const HOW = {
   chess: 'Standard chess, with castling, en passant and promotion. The game ends on checkmate or stalemate, when the same position comes up three times, after 50 moves each without a capture or pawn move, or when neither side has enough pieces left to win.',
-  runner: 'You both run the same course at the same time. Jump over blocks and duck under bars while it speeds up. When you crash, your distance counts, and the farther run wins.',
+  runner: 'You both play the same course at the same time. Tap or hold to jump over spikes and blocks. Portals turn you into a ship, a ball, a UFO or a wave, and some flip you upside down or speed you up. The course is made new each game. Whoever gets farther wins.',
   walls: 'Get your pawn to the far side first. On your turn, move one square or put down a wall in the other pawn’s way. Walls are two squares long, can’t cross, and can never shut anyone in completely. Face to face, you can jump over the other pawn. You each get 10 walls.',
   tictactoe: 'Take turns putting your mark in an empty square. Three in a row, across, down or corner to corner, wins. X goes first.',
 };
@@ -167,18 +176,28 @@ function seatOptions(game) {
   return [{ value: 'r', label: 'Random', icon: 'shuffle' }, { value: '0', label: seats[0] }, { value: '1', label: seats[1] }];
 }
 
+const LEVEL_OPTIONS = Object.keys(Runner.LEVELS).map((v) => ({ value: v, label: Runner.LEVEL_NAMES[v] }));
+const LEVEL_HINTS = {
+  easy: 'Slower, with more room. Cube, ship and ball.',
+  normal: 'Adds the UFO and a faster bit or two.',
+  hard: 'Faster, tighter gaps, the wave, and upside-down parts.',
+  insane: 'Fastest and longest, with the tightest gaps.',
+};
+
 function NewGame({ game }) {
   const clocks = CLOCKS[game];
   const [clock, setClock] = useState(clocks ? String(clocks.pick) : '');
   const [seat, setSeat] = useState('r');
   const [listed, setListed] = useState(true);
+  const [level, setLevel] = useState('normal');
   const [busy, setBusy] = useState(false);
   const opts = seatOptions(game);
+  const race = game === 'runner';
   const start = async () => {
     if (busy) return;
     setBusy(true);
     try {
-      const id = await createGame(game, { listed, seat: seat === 'r' ? null : Number(seat), clock: clock && clock !== 'off' ? Number(clock) : null });
+      const id = await createGame(game, { listed, seat: seat === 'r' ? null : Number(seat), clock: clock && clock !== 'off' ? Number(clock) : null, level: race ? level : null });
       navigate(roomPath(game, id));
     } catch (e) { errorToast(e); setBusy(false); }
   };
@@ -193,10 +212,15 @@ function NewGame({ game }) {
       <${Segmented} options=${clocks.options.map((c) => ({ value: c ? String(c) : 'off', label: clockLabel(c) }))} value=${clock || 'off'} onChange=${setClock} label="Clock"/>
       <span class="field-hint">${t('Time for each player. Run out and you lose.')}</span>
     </div>` : null}
+    ${race ? html`<div class="field">
+      <span class="field-label">Difficulty</span>
+      <${Segmented} options=${LEVEL_OPTIONS} value=${level} onChange=${setLevel} label="Difficulty"/>
+      <span class="field-hint">${t(LEVEL_HINTS[level])}</span>
+    </div>` : null}
     <${Toggle} checked=${listed} onChange=${setListed} label="Show it in Open games" desc="Off: only people you send the link to can join."/>
     <div class="row-gap">
       <button class="btn btn-primary" onClick=${start} disabled=${busy}><${Icon} name="plus" size=${16}/> Start a game</button>
-      <a class="btn btn-outline" href=${`games/${game}/practice`}><${Icon} name="bot" size=${16}/> Play the computer</a>
+      <a class="btn btn-outline" href=${`games/${game}/practice` + (race ? '?level=' + level : '')}><${Icon} name="bot" size=${16}/> Play the computer</a>
     </div>
   </section>`;
 }
@@ -209,7 +233,7 @@ function OpenRow({ o, game }) {
     ${u ? html`<${Avatar} user=${u} size=${36}/>` : html`<span class="games-row-icon"><${Icon} name="user" size=${18}/></span>`}
     <span class="games-row-main">
       <strong>${u ? raw('@' + u.handle) : t('Someone')}</strong>
-      <span class="muted small-text">${yours ? html`${t('You’d play {seat}', { seat: t(yours) })}<span class="dot">·</span>` : null}${o.clockSecs ? html`<span class="game-row-clock"><${Icon} name="clock" size=${12}/> ${clockLabel(o.clockSecs)}</span><span class="dot">·</span>` : null}<${Time} ts=${o.createdAt}/></span>
+      <span class="muted small-text">${yours ? html`${t('You’d play {seat}', { seat: t(yours) })}<span class="dot">·</span>` : null}${game === 'runner' ? html`${t(Runner.LEVEL_NAMES[Runner.levelOf(o.options?.level)])}<span class="dot">·</span>` : null}${o.clockSecs ? html`<span class="game-row-clock"><${Icon} name="clock" size=${12}/> ${clockLabel(o.clockSecs)}</span><span class="dot">·</span>` : null}<${Time} ts=${o.createdAt}/></span>
     </span>
     <a class="btn btn-primary btn-sm" href=${roomPath(game, o.id) + '?join=1'} title=${theirs ? t('They play {seat}', { seat: t(theirs) }) : undefined}>Join</a>
   </div>`;
@@ -246,8 +270,10 @@ export function GameRoomPage({ game, id }) {
 
 export function PracticePage({ game }) {
   useTitle(GAMES[game].name);
+  const route = useRoute();
   const [id, setId] = useState(null);
-  useEffect(() => { startPractice(game).then(setId).catch(errorToast); }, [game]);
+  const level = game === 'runner' ? Runner.levelOf(route.query.level) : null;
+  useEffect(() => { startPractice(game, null, level).then(setId).catch(errorToast); }, [game, level]);
   if (!id) return html`<div><${PageHeader} title=${name(game)} backTo=${'games/' + game}/><div class="center pad"><${Spinner}/></div></div>`;
   return html`<${PracticeRoom} key=${id} id=${id} game=${game}/>`;
 }
@@ -282,7 +308,7 @@ function PlayerChip({ room, seat, practice }) {
     <span class="player-text">
       <strong>${w ? raw(w.label) : t('Waiting…')}${you ? html` <span class="muted">${t('(you)')}</span>` : null}</strong>
       <span class="muted small-text">${d.game === 'chess' || d.game === 'walls' ? html`<span class=${cx('seat-swatch', 'seat-' + seat)}></span>` : null}${sn ? t(sn) : null}
-        ${d.game === 'runner' && d.scores[seat] != null ? t('Ran {n}', { n: d.scores[seat] }) : null}</span>
+        ${d.game === 'runner' && d.scores[seat] != null ? runLabel(d, d.scores[seat]) : null}</span>
     </span>
     ${d.clockSecs && d.status !== 'waiting' && !practice ? (() => {
       const left = clockLeft(d, seat);
@@ -295,7 +321,7 @@ function PlayerChip({ room, seat, practice }) {
 const REASONS = {
   checkmate: 'Checkmate', stalemate: 'Stalemate', repetition: 'The same position came up three times', fifty: '50 moves without a capture or pawn move',
   material: 'Not enough pieces left to win', line: 'Three in a row', full: 'The board is full', goal: 'Made it to the other side',
-  illegal: 'A move broke the rules', resign: 'Someone resigned', away: 'Someone left the game', agreed: 'Draw agreed', race: 'Both runners crashed',
+  illegal: 'A move broke the rules', resign: 'Someone resigned', away: 'Someone left the game', agreed: 'Draw agreed', race: 'Both runs are over',
   cancelled: 'The invite was cancelled', abandoned: 'Nobody played for days', time: 'Ran out of time',
 };
 
@@ -382,7 +408,7 @@ function RoomView({ room, game, practice }) {
 
       ${d.status === 'done' ? html`<section class=${cx('card pad game-result', resultFor(d, seat))}>
         <strong class="game-result-title">${headline(room, practice)}</strong>
-        <span class="muted small-text">${t(REASONS[d.result?.reason] || 'Game over')}${game === 'runner' && d.scores[0] != null && d.scores[1] != null ? html`<span class="dot">·</span>${seat != null ? t('You ran {a}, they ran {b}', { a: d.scores[seat], b: d.scores[1 - seat] }) : `${d.scores[0]} – ${d.scores[1]}`}` : null}</span>
+        <span class="muted small-text">${t(REASONS[d.result?.reason] || 'Game over')}${game === 'runner' && d.scores[0] != null && d.scores[1] != null ? html`<span class="dot">·</span>${seat != null ? t('You {a}, them {b}', { a: pct(d, d.scores[seat]), b: pct(d, d.scores[1 - seat]) }) : `${pct(d, d.scores[0])} – ${pct(d, d.scores[1])}`}` : null}</span>
         ${seat != null && d.result?.reason !== 'cancelled' ? html`<div class="row-gap">
           <button class="btn btn-primary" onClick=${again} disabled=${busy}><${Icon} name="refresh" size=${16}/> ${d.nextRoom && !practice ? t('Join the rematch') : t('Play again')}</button>
           <a class="btn btn-outline" href=${'games/' + game}>${t('More {game}', { game: name(game) })}</a>
@@ -453,11 +479,11 @@ function board(room, game, practice) {
     if (d.status === 'waiting') return html`<div class="race race-idle"><${Icon} name="runner" size=${36}/><span class="muted small-text">The race starts with a countdown once both runners are here.</span></div>`;
     if (seat == null) {
       return html`<div class="race race-idle"><${Icon} name="runner" size=${36}/>
-        <span class="muted small-text">${d.status === 'playing' ? t('Race in progress') : `${d.scores[0] ?? '–'} – ${d.scores[1] ?? '–'}`}</span></div>`;
+        <span class="muted small-text">${d.status === 'playing' ? t('Race in progress') : `${d.scores[0] != null ? pct(d, d.scores[0]) : '–'} – ${d.scores[1] != null ? pct(d, d.scores[1]) : '–'}`}</span></div>`;
     }
     const opp = playerAt(d, 1 - seat);
     const label = who(room, opp, practice)?.label;
-    return html`<${RaceTrack} seed=${d.seed} startedAt=${d.startedAt} label=${label}
+    return html`<${RaceTrack} seed=${d.seed} startedAt=${d.startedAt} level=${levelOf(d)} label=${label}
       active=${d.status === 'playing' && d.scores[seat] == null}
       myScore=${d.scores[seat]}
       ghost=${room.local ? 'bot' : () => room.peer}

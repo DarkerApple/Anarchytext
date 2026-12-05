@@ -31,7 +31,7 @@ export const GAMES = {
   watch: { id: 'watch', name: 'Watch Party', icon: 'tv', blurb: 'Watch and listen together, in sync.', href: 'games/watch' },
   surf: { id: 'surf', name: 'Web Surfing', icon: 'globe', blurb: 'Take turns at the wheel of a shared browser.', href: 'games/surf' },
   chess: { id: 'chess', name: 'Chess', icon: 'chess', blurb: 'The classic. Checkmate the other king.', href: 'games/chess', seats: ['White', 'Black'] },
-  runner: { id: 'runner', name: 'Jump Race', icon: 'runner', blurb: 'Jump and duck on the same course. Whoever runs farther wins.', href: 'games/runner' },
+  runner: { id: 'runner', name: 'Jump Race', icon: 'runner', blurb: 'Jump, fly and flip through the same course. Whoever gets farther wins.', href: 'games/runner' },
   walls: { id: 'walls', name: 'Wall Race', icon: 'walls', blurb: 'Get your pawn across first. Walls slow the other one down.', href: 'games/walls', seats: ['Goes first', 'Goes second'] },
   tictactoe: { id: 'tictactoe', name: 'Tic-tac-toe', icon: 'hash', blurb: 'Three in a row wins.', href: 'games/tictactoe', seats: ['X', 'O'] },
 };
@@ -88,13 +88,14 @@ export function seeded(seed) {
   };
 }
 // How the computer's run on a course goes: its score and when it crashes.
-export function botRun(seed) {
-  const c = Runner.course(seed);
+export function botRun(seed, level) {
+  const c = Runner.course(seed, level);
   const r = Runner.runner();
   const rand = seeded(seed);
-  while (r.alive && r.t < 600) { Runner.bot(c, r, rand); Runner.step(c, r); }
+  while (r.alive && !r.done && r.t < 600) { Runner.bot(c, r, rand); Runner.step(c, r); }
   return { score: Runner.score(r), time: r.t };
 }
+export const levelOf = (g) => Runner.levelOf(g?.options?.level);
 
 // ------------------------------------------------------------ room views ---
 export const playerAt = (room, seat) => room?.players.find((p) => p.seat === seat) || null;
@@ -118,7 +119,7 @@ const toRoom = (r, players) => ({
   id: r.id, game: r.game, hostId: r.host_id, status: r.status, listed: r.listed, seed: r.seed,
   moves: Array.isArray(r.moves) ? r.moves : [], scores: r.scores || {}, drawOffer: r.draw_offer ?? null, result: r.result || null,
   nextRoom: r.next_room || null, createdAt: ts(r.created_at), startedAt: ts(r.started_at), updatedAt: ts(r.updated_at), endedAt: ts(r.ended_at),
-  clockSecs: r.clock_secs ?? null, clocks: [r.clock0 ?? null, r.clock1 ?? null], turnAt: ts(r.turn_at),
+  clockSecs: r.clock_secs ?? null, clocks: [r.clock0 ?? null, r.clock1 ?? null], turnAt: ts(r.turn_at), options: r.options || {},
   players: players.sort((a, b) => a.seat - b.seat),
 });
 
@@ -138,7 +139,10 @@ const remoteApi = {
   async open(game) {
     const rows = await q(R.sb.rpc('open_games_timed', { p_game: game || null }));
     await ensureProfiles(rows.map((r) => r.host_id)).catch(() => {});
-    return rows.filter((r) => r.host_id !== state.uid).map((r) => ({ id: r.id, game: r.game, hostId: r.host_id, hostSeat: r.host_seat, createdAt: ts(r.created_at), clockSecs: r.clock_secs ?? null }));
+    // Their options (Jump Race difficulty), straight from the games.
+    const ids = rows.filter((r) => r.game === 'runner').map((r) => r.id);
+    const opts = ids.length ? Object.fromEntries((await q(R.sb.from('game_rooms').select('id, options').in('id', ids))).map((r) => [r.id, r.options || {}])) : {};
+    return rows.filter((r) => r.host_id !== state.uid).map((r) => ({ id: r.id, game: r.game, hostId: r.host_id, hostSeat: r.host_seat, createdAt: ts(r.created_at), clockSecs: r.clock_secs ?? null, options: opts[r.id] || {} }));
   },
   async mine() {
     if (!state.uid) return [];
@@ -158,7 +162,7 @@ const remoteApi = {
     await ensureProfiles([g.host_id, ...ps.map((p) => p.user_id)]).catch(() => {});
     return toRoom(g, ps.map(toPlayer));
   },
-  create: (game, listed, seat, clock) => rpc('create_game_timed', { p_game: game, p_listed: listed, p_seat: seat, p_clock: clock ?? null }),
+  create: (game, listed, seat, clock, level) => rpc('create_game_opts', { p_game: game, p_listed: listed, p_seat: seat, p_clock: clock ?? null, p_level: game === 'runner' ? (level || 'normal') : null }),
   flag: (id) => rpc('game_flag', { p_room: id }),
   async join(id) { const t0 = Date.now(); syncClock(await rpc('join_game', { p_room: id }), t0); },
   leave: (id) => rpc('leave_game', { p_room: id }),
@@ -196,11 +200,11 @@ function demoGames() {
   return state.db.games;
 }
 
-function blank(id, game, userId, seat, now, listed = true, clock = null) {
+function blank(id, game, userId, seat, now, listed = true, clock = null, options = null) {
   return {
     id, game, hostId: userId, status: 'waiting', listed, seed: Math.floor(Math.random() * 2147483647), moves: [], scores: {}, drawOffer: null,
     result: null, nextRoom: null, createdAt: now, startedAt: null, updatedAt: now, endedAt: null, players: [{ userId, seat, joinedAt: now, lastSeen: now }],
-    clockSecs: clock, clocks: [null, null], turnAt: null,
+    clockSecs: clock, clocks: [null, null], turnAt: null, options: options || (game === 'runner' ? { level: 'normal' } : {}),
   };
 }
 // Time left for a seat, right now (null without a clock).
@@ -270,7 +274,7 @@ function localApi(store, practice) {
     const botSide = opp && (opp.bot || getUser(opp.userId)?.demo);
     if (g.status === 'playing' && botSide) {
       if (g.game === 'runner') {
-        if (!g.botRun) g.botRun = botRun(g.seed);
+        if (!g.botRun) g.botRun = botRun(g.seed, levelOf(g));
         if (g.scores[opp.seat] == null && now >= g.startedAt + g.botRun.time * 1000) {
           g.scores = { ...g.scores, [opp.seat]: g.botRun.score };
           settleRace(g);
@@ -326,7 +330,7 @@ function localApi(store, practice) {
     },
     async open(game) {
       return Object.values(demoGames()).filter((g) => g.status === 'waiting' && g.listed && g.hostId !== state.uid && (!game || g.game === game))
-        .sort((a, b) => b.createdAt - a.createdAt).map((g) => ({ id: g.id, game: g.game, hostId: g.hostId, hostSeat: g.players[0].seat, createdAt: g.createdAt, clockSecs: g.clockSecs ?? null }));
+        .sort((a, b) => b.createdAt - a.createdAt).map((g) => ({ id: g.id, game: g.game, hostId: g.hostId, hostSeat: g.players[0].seat, createdAt: g.createdAt, clockSecs: g.clockSecs ?? null, options: g.options || {} }));
     },
     async mine() {
       if (!state.uid) return [];
@@ -335,7 +339,7 @@ function localApi(store, practice) {
         .sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 30).map(view);
     },
     async room(id) { const g = store()[id]; return g ? view(g) : null; },
-    async create(game, listed, seat, clock = null) {
+    async create(game, listed, seat, clock = null, level = null) {
       active();
       if (!isGame(game)) fail('Unknown game');
       if (clock != null && !CLOCKS[game]?.options.includes(clock)) fail('Pick a time for the clock');
@@ -343,7 +347,7 @@ function localApi(store, practice) {
       const s = seat ?? (Math.random() < 0.5 ? 0 : 1);
       if (!practice) for (const g of Object.values(store())) if (g.hostId === state.uid && g.game === game && g.status === 'waiting') finish(g, null, 'cancelled');
       const id = practice ? 'practice-' + game : localId('game');
-      const g = blank(id, game, meId(), s, now, listed, practice ? null : clock);
+      const g = blank(id, game, meId(), s, now, listed, practice ? null : clock, game === 'runner' ? { level: Runner.levelOf(level) } : null);
       if (practice) {
         g.players.push({ userId: BOT_ID, seat: 1 - s, joinedAt: now, lastSeen: now, bot: true });
         start(g, now);
@@ -432,13 +436,13 @@ function localApi(store, practice) {
       const { g, seat } = player(id);
       if (g.status !== 'done') fail('Finish this game first');
       if (practice) {
-        const nid = await this.create(g.game, false, 1 - seat);
+        const nid = await this.create(g.game, false, 1 - seat, null, g.options?.level);
         return nid;
       }
       if (g.nextRoom) return g.nextRoom;
       const now = Date.now();
       const nid = localId('game');
-      const n = blank(nid, g.game, state.uid, 1 - seat, now, false, g.clockSecs ?? null);
+      const n = blank(nid, g.game, state.uid, 1 - seat, now, false, g.clockSecs ?? null, g.options);
       store()[nid] = n;
       g.nextRoom = nid;
       // The demo opponent takes the new game straight away.
@@ -480,11 +484,11 @@ export function peekGame(id) {
   return p;
 }
 
-export async function createGame(game, { listed = true, seat = null, clock = null } = {}) {
-  return api.create(game, listed, seat, clock);
+export async function createGame(game, { listed = true, seat = null, clock = null, level = null } = {}) {
+  return api.create(game, listed, seat, clock, level);
 }
-export async function startPractice(game, seat = null) {
-  return practiceApi.create(game, false, seat);
+export async function startPractice(game, seat = null, level = null) {
+  return practiceApi.create(game, false, seat, null, level);
 }
 
 // The Games page: how busy each game is, refreshed while it's open.
@@ -532,7 +536,7 @@ class Room {
     this.error = null;
     this.fns = new Set();
     this.reported = new Set();
-    this.peer = null; // the other runner in Jump Race: { d, y, duck, alive, score, at }
+    this.peer = null; // the other player in Jump Race: { d, y, m, g, rot, alive, done, score, at }
   }
   get local() { return this.practice || !REMOTE; }
   get meId() { return this.practice ? PRACTICE_ME : state.uid; }
@@ -641,7 +645,8 @@ class Room {
     const ch = R.sb.channel(`race-${this.id}`, { config: { broadcast: { self: false } } });
     ch.on('broadcast', { event: 'pos' }, ({ payload }) => {
       if (!payload || typeof payload.d !== 'number' || payload.seat === this.seat) return;
-      this.peer = { d: payload.d, y: Number(payload.y) || 0, duck: !!payload.duck, alive: payload.alive !== false, score: Number(payload.score) || 0, at: Date.now() };
+      const mode = Runner.MODES.includes(payload.m) ? payload.m : 'cube';
+      this.peer = { d: payload.d, y: Number(payload.y) || 0, m: mode, g: payload.g === -1 ? -1 : 1, rot: Number(payload.rot) || 0, alive: payload.alive !== false, done: !!payload.done, score: Number(payload.score) || 0, at: Date.now() };
     });
     ch.subscribe();
     this.race = ch;

@@ -186,31 +186,37 @@ export function WallsBoard({ s, seat, canMove, onMove }) {
   </div>`;
 }
 
-// ------------------------------------------------------------- Jump Race ---
-const SKY = 26; // room above the screen's top for drawing
-const H = Runner.HEIGHT + 30;
+// ------------------------------------------------------------- jump race ---
+// The course scrolls past; you're the solid shape, the other player the
+// outline. Everything is drawn from the shared course, so both screens match.
+const H = Runner.HEIGHT + 30;       // world units shown, top to bottom (30 below the floor)
+const MODE_COLORS = { cube: null, ship: '#f06292', ball: '#ff9f43', ufo: '#a06cff', wave: '#26b0d0' };
+const MODE_NAMES = { cube: 'Cube', ship: 'Ship', ball: 'Ball', ufo: 'UFO', wave: 'Wave' };
 
-// The track. Runs from the room's start time; reports how far you got.
-// `ghost` is the other runner: 'bot' to run the computer here, or a
-// function returning their latest position.
-export function RaceTrack({ seed, startedAt, ghost, active, onCrash, onPos, myScore, label }) {
+export function RaceTrack({ seed, startedAt, level, ghost, active, onCrash, onPos, myScore, label }) {
   const canvas = useRef(null);
-  const [view, setView] = useState({ phase: 'wait', count: 0, score: 0, them: null });
+  const [view, setView] = useState({ phase: 'wait', count: 0, me: 0, them: null, themOut: false, mode: 'cube', out: false, done: false });
   const st = useRef(null);
-  if (!st.current || st.current.seed !== seed || st.current.startedAt !== startedAt) {
-    st.current = { seed, startedAt, c: Runner.course(seed), me: Runner.runner(), bot: Runner.runner(), rand: seeded(seed), crashed: false, sent: 0 };
+  if (!st.current || st.current.seed !== seed || st.current.startedAt !== startedAt || st.current.level !== level) {
+    const c = Runner.course(seed, level);
+    st.current = { seed, startedAt, level, c, roofs: roofsOf(c), me: Runner.runner(), bot: Runner.runner(), rand: seeded(seed), reported: false, sent: 0, trail: [], ghostTrail: [], burst: null, gy: null, modeAt: 0 };
   }
 
   useEffect(() => {
     const S = st.current;
-    if (!active) S.me.alive = false; // watching, or already reported
+    if (!active) {
+      // Already over (say, after a reload): show where the run ended.
+      if (!S.reported && myScore != null) { S.me.x = Math.min(S.c.length, myScore * 10); S.me.done = S.me.x >= S.c.length; S.reported = true; }
+      S.me.alive = false;
+    }
     const el = canvas.current;
     const ctx = el.getContext('2d');
     const css = getComputedStyle(el);
     const col = (v, d) => css.getPropertyValue(v).trim() || d;
-    const C = { fg: col('--accent', '#7c5cff'), ink: col('--text-2', '#666'), line: col('--border-strong', '#ccc'), ghost: col('--text-3', '#999') };
+    const C = { me: col('--accent', '#7c5cff'), onMe: col('--on-accent', '#fff'), ink: col('--text', '#222'), soft: col('--text-2', '#666'), faint: col('--text-3', '#999'), line: col('--border-strong', '#ccc'), floor: col('--sunken', '#eee'), bg: col('--surface', '#fff') };
     let raf = 0;
     let lastView = 0;
+    let lastMode = 'cube';
     const frame = () => {
       raf = requestAnimationFrame(frame);
       const now = serverNow();
@@ -219,64 +225,90 @@ export function RaceTrack({ seed, startedAt, ghost, active, onCrash, onPos, mySc
         Runner.runTo(S.c, S.me, t);
         if (ghost === 'bot') Runner.runTo(S.c, S.bot, t, (r) => Runner.bot(S.c, r, S.rand));
       }
-      if (active && !S.me.alive && !S.crashed) { S.crashed = true; onCrash && onCrash(Runner.score(S.me)); }
-      if (active && onPos && now - S.sent > 200 && t > 0) {
+      const me = S.me;
+      if (active && (!me.alive || me.done) && !S.reported) {
+        S.reported = true;
+        if (!me.alive) S.burst = { x: me.x, y: me.y, at: performance.now() };
+        onCrash && onCrash(Runner.score(me), me.done);
+      }
+      if (me.mode !== lastMode) { lastMode = me.mode; S.modeAt = performance.now(); }
+      if (active && onPos && now - S.sent > 100 && t > 0) {
         S.sent = now;
-        onPos({ d: Math.round(S.me.d), y: Math.round(S.me.y), duck: S.me.duck, alive: S.me.alive, score: Runner.score(S.me) });
+        onPos({ d: Math.round(me.x), y: Math.round(me.y), m: me.mode, g: me.g, rot: Math.round(me.rot), alive: me.alive, done: me.done, score: Runner.score(me) });
       }
       let them = null;
-      if (ghost === 'bot') them = { d: S.bot.d, y: S.bot.y, duck: S.bot.duck, alive: S.bot.alive, score: Runner.score(S.bot) };
+      if (ghost === 'bot') them = { d: S.bot.x, y: S.bot.y, m: S.bot.mode, g: S.bot.g, rot: S.bot.rot, alive: S.bot.alive, done: S.bot.done };
       else if (typeof ghost === 'function') {
         const p = ghost();
         if (p) {
-          const ahead = p.alive && t > 0 ? Runner.speed(t) * Math.min(0.5, (Date.now() - p.at) / 1000) : 0;
-          them = { ...p, d: p.d + ahead };
+          // Positions come a few times a second: carry on at course speed in between.
+          const ahead = p.alive && !p.done && t > 0 ? S.c.speedAt(p.d) * Math.min(0.4, (Date.now() - p.at) / 1000) : 0;
+          S.gy = S.gy == null ? p.y : S.gy + (p.y - S.gy) * 0.3;
+          them = { ...p, d: Math.min(S.c.length, p.d + ahead), y: S.gy };
         }
       }
       draw(ctx, el, C, S, them, t);
       if (now - lastView > 120) {
         lastView = now;
-        setView({ phase: t < 0 ? 'wait' : 'run', count: Math.ceil(-t), score: Runner.score(S.me), them: them ? them.score : null, themAlive: them ? them.alive : null });
+        setView({ phase: t < 0 ? 'wait' : 'run', count: Math.ceil(-t), me: Math.floor(Runner.progress(S.c, me.x) * 100), them: them ? Math.floor(Runner.progress(S.c, them.d) * 100) : null,
+          themOut: them ? !them.alive || them.done : false, mode: me.mode, out: !me.alive, done: me.done });
       }
     };
     raf = requestAnimationFrame(frame);
 
-    const jump = () => { if (S.me.alive) Runner.press(S.me); };
-    const duck = (on) => { S.me.duckHeld = on && S.me.alive; };
+    const press = (down) => { if (S.me.alive && !S.me.done) Runner.input(S.me, down); };
     const keys = (e) => {
       if (e.target.closest?.('input, textarea, select, [contenteditable="true"]')) return; // typing in the chat
-      if (e.repeat && e.type === 'keydown' && !/Arrow(Down)|KeyS/.test(e.code)) return;
-      if (['Space', 'ArrowUp', 'KeyW'].includes(e.code)) { e.preventDefault(); if (e.type === 'keydown') jump(); }
-      else if (['ArrowDown', 'KeyS'].includes(e.code)) { e.preventDefault(); duck(e.type === 'keydown'); }
+      if (!['Space', 'ArrowUp', 'KeyW', 'KeyZ', 'Enter'].includes(e.code)) return;
+      e.preventDefault();
+      if (e.repeat) return;
+      press(e.type === 'keydown');
     };
-    S.jump = jump;
-    S.duck = duck;
+    S.press = press;
     if (active) { window.addEventListener('keydown', keys); window.addEventListener('keyup', keys); }
-    return () => { cancelAnimationFrame(raf); window.removeEventListener('keydown', keys); window.removeEventListener('keyup', keys); };
-  }, [seed, startedAt, active]);
+    const blur = () => press(false);
+    window.addEventListener('blur', blur);
+    return () => { cancelAnimationFrame(raf); window.removeEventListener('keydown', keys); window.removeEventListener('keyup', keys); window.removeEventListener('blur', blur); };
+  }, [seed, startedAt, level, active]);
 
   const S = st.current;
-  const hold = (on) => (e) => { e.preventDefault(); S.duck && S.duck(on); };
+  const down = (e) => { if (!active) return; e.preventDefault(); e.currentTarget.setPointerCapture?.(e.pointerId); S.press && S.press(true); };
+  const up = (e) => { if (!active) return; e.preventDefault(); S.press && S.press(false); };
+  const lv = Runner.levelOf(level);
   return html`<div class="race">
     <div class="race-score">
-      <span><strong>${t('You')}</strong> ${myScore ?? view.score}</span>
-      ${view.them != null ? html`<span class=${cx(view.themAlive === false && 'muted')}><strong>${label || t('Them')}</strong> ${view.them}</span>` : null}
+      <span><strong>${t('You')}</strong> ${view.me}%${view.done ? html` <span class="race-tag">${t('Finished!')}</span>` : view.out ? html` <span class="race-tag out">${t('Crashed')}</span>` : null}</span>
+      <span class="race-level">${t(Runner.LEVEL_NAMES[lv])}</span>
+      ${view.them != null ? html`<span class=${cx(view.themOut && 'muted')}><strong>${label || t('Them')}</strong> ${view.them}%</span>` : html`<span></span>`}
     </div>
-    <div class="race-stage">
-      <canvas ref=${canvas} class="race-canvas" onPointerDown=${(e) => { if (active) { e.preventDefault(); S.jump && S.jump(); } }}></canvas>
+    <div class="race-stage" onPointerDown=${down} onPointerUp=${up} onPointerCancel=${up} onContextMenu=${(e) => e.preventDefault()}>
+      <canvas ref=${canvas} class="race-canvas"></canvas>
       ${view.phase === 'wait' && view.count > 0 ? html`<div class="race-count">${view.count}</div>` : null}
     </div>
-    ${active ? html`<div class="race-pad">
-      <button type="button" class="btn btn-outline race-btn" onPointerDown=${hold(true)} onPointerUp=${hold(false)} onPointerLeave=${hold(false)} onPointerCancel=${hold(false)} onContextMenu=${(e) => e.preventDefault()}>
-        <${Icon} name="chevronDown" size=${18}/> Duck</button>
-      <button type="button" class="btn btn-primary race-btn" onPointerDown=${(e) => { e.preventDefault(); S.jump && S.jump(); }} onContextMenu=${(e) => e.preventDefault()}>
-        <${Icon} name="chevronUp" size=${18}/> Jump</button>
-    </div>
-    <p class="field-hint center">Space or ↑ to jump, ↓ to duck. Duck in the air to drop faster.</p>` : null}
+    ${active ? html`<button type="button" class="btn btn-primary race-btn" onPointerDown=${down} onPointerUp=${up} onPointerCancel=${up} onPointerLeave=${up} onContextMenu=${(e) => e.preventDefault()}>
+        <${Icon} name="chevronUp" size=${18}/> ${t(view.mode === 'ship' || view.mode === 'wave' ? 'Hold to go up' : view.mode === 'ball' ? 'Tap to flip' : view.mode === 'ufo' ? 'Tap to flap' : 'Tap or hold to jump')}</button>
+      <p class="field-hint center">${t('Space, ↑ or tap the course. Cube: jump (hold to keep jumping). Ship and wave: hold to go up. Ball: flip. UFO: flap. Orbs: tap while you touch one.')}</p>` : null}
   </div>`;
 }
 
-function draw(ctx, el, C, S, them, t) {
+// Where there's a roof: from a portal into a flying mode (or upside down) to the way back.
+function roofsOf(c) {
+  const out = [];
+  let start = null, flying = false, flipped = false;
+  for (const o of c.obs) {
+    const was = flying || flipped;
+    if (o.kind === 'mode') { flying = o.to !== 'cube'; flipped = false; }
+    else if (o.kind === 'grav') flipped = o.flip < 0;
+    else continue;
+    const now = flying || flipped;
+    if (now && !was) start = o.x;
+    else if (!now && was) { out.push([start, o.x]); start = null; }
+  }
+  if (start != null) out.push([start, c.length]);
+  return out;
+}
+
+function draw(ctx, el, C, S, them, time) {
   const w = el.clientWidth || 600;
   const dpr = window.devicePixelRatio || 1;
   const scale = w / Runner.VIEW;
@@ -284,45 +316,191 @@ function draw(ctx, el, C, S, them, t) {
   if (el.width !== Math.round(w * dpr) || el.height !== Math.round(hpx * dpr)) { el.width = Math.round(w * dpr); el.height = Math.round(hpx * dpr); }
   ctx.setTransform(scale * dpr, 0, 0, scale * dpr, 0, 0);
   ctx.clearRect(0, 0, Runner.VIEW, H);
-  const ground = H - 18;
-  const Y = (y) => ground - y; // world height -> screen
+  const c = S.c;
   const me = S.me;
-  const x0 = me.d - Runner.RUNNER_X;
-  // Ground, with marks that move so speed shows.
+  // Between two physics steps: draw where it is right now.
+  const a = me.px != null && me.alive && !me.done ? Math.max(0, Math.min(1, (time - me.t) / Runner.STEP)) : 1;
+  const mx = me.px != null ? me.px + (me.x - me.px) * a : me.x;
+  const my = me.py != null ? me.py + (me.y - me.py) * a : me.y;
+  const x0 = mx - Runner.RUNNER_X;
+  const GROUND = Runner.HEIGHT; // screen y of the floor
+  const Y = (y) => GROUND - y;
+  const U = Runner.U;
+  const vis = (x, wd = U) => x + wd > x0 - U && x < x0 + Runner.VIEW + U;
+
+  // Floor, and the roof where there is one.
+  ctx.fillStyle = C.floor;
+  ctx.fillRect(0, GROUND, Runner.VIEW, H - GROUND);
   ctx.fillStyle = C.line;
-  ctx.fillRect(0, ground, Runner.VIEW, 2);
-  for (let x = -(me.d % 48); x < Runner.VIEW; x += 48) ctx.fillRect(x, ground + 8, 14, 2);
-  // Obstacles.
-  ctx.fillStyle = C.ink;
-  for (let k = Math.max(0, me.i - 1); k < S.c.obs.length; k++) {
-    const o = S.c.obs[k];
-    const x = o.x - x0;
-    if (x > Runner.VIEW) break;
-    if (x + o.w < 0) continue;
-    if (o.kind === 'bar') rect(ctx, x, Y(Runner.HEIGHT + SKY), o.w, Runner.HEIGHT + SKY - o.y, 3);
-    else rect(ctx, x, Y(o.h), o.w, o.h, 3);
+  ctx.fillRect(0, GROUND, Runner.VIEW, 2);
+  for (let x = -((mx * 0.5) % 60); x < Runner.VIEW; x += 60) ctx.fillRect(x, GROUND + 12, 18, 2);
+  for (const [from0, to0] of S.roofs) {
+    if (!vis(from0, to0 - from0)) continue;
+    const from = Math.max(0, from0 - x0), to = Math.min(Runner.VIEW, to0 - x0);
+    ctx.fillStyle = C.floor;
+    ctx.fillRect(from, 0, to - from, Y(Runner.CEIL));
+    ctx.fillStyle = C.line;
+    ctx.fillRect(from, Y(Runner.CEIL) - 2, to - from, 2);
   }
-  // The other runner, as an outline.
-  if (them && t > 0) {
-    const x = them.d - x0;
-    if (x > -40 && x < Runner.VIEW) {
-      const h = them.duck ? Runner.DUCK : Runner.STAND;
-      const wd = them.duck ? Runner.WIDTH + 6 : Runner.WIDTH;
-      ctx.strokeStyle = C.ghost;
-      ctx.lineWidth = 2;
-      ctx.globalAlpha = them.alive ? 1 : 0.5;
-      roundPath(ctx, x + 1, Y(them.y + h) + 1, wd - 2, h - 2, 6);
+  // Finish line.
+  if (vis(c.length, U)) {
+    const fx = c.length - x0;
+    for (let yy = 0; yy < GROUND; yy += 15) for (let k = 0; k < 2; k++) { ctx.fillStyle = (yy / 15 + k) % 2 ? C.ink : C.bg; ctx.fillRect(fx + k * 8, yy, 8, 15); }
+  }
+  // The course.
+  for (let k = Math.max(0, me.i - 2); k < c.obs.length; k++) {
+    const o = c.obs[k];
+    if (o.x > x0 + Runner.VIEW + U) break;
+    if (!vis(o.x, o.w || U)) continue;
+    const x = o.x - x0;
+    if (o.kind === 'spike') {
+      ctx.fillStyle = C.ink;
+      ctx.beginPath();
+      if (o.down) { ctx.moveTo(x + 2, Y(o.y)); ctx.lineTo(x + U - 2, Y(o.y)); ctx.lineTo(x + U / 2, Y(o.y - 28)); }
+      else { ctx.moveTo(x + 2, Y(0 + o.y)); ctx.lineTo(x + U - 2, Y(o.y)); ctx.lineTo(x + U / 2, Y(o.y + 28)); }
+      ctx.closePath();
+      ctx.fill();
+    } else if (o.kind === 'block') {
+      ctx.fillStyle = C.bg;
+      ctx.strokeStyle = C.ink;
+      ctx.lineWidth = 2.5;
+      roundPath(ctx, x + 1.25, Y(o.y + o.h) + 1.25, o.w - 2.5, o.h - 2.5, 3);
+      ctx.fill();
       ctx.stroke();
+      ctx.strokeStyle = C.line;
+      ctx.lineWidth = 1;
+      for (let gx = U; gx < o.w - 1; gx += U) { ctx.beginPath(); ctx.moveTo(x + gx, Y(o.y + o.h) + 4); ctx.lineTo(x + gx, Y(o.y) - 4); ctx.stroke(); }
+      for (let gy = U; gy < o.h - 1; gy += U) { ctx.beginPath(); ctx.moveTo(x + 4, Y(o.y + gy)); ctx.lineTo(x + o.w - 4, Y(o.y + gy)); ctx.stroke(); }
+    } else if (o.kind === 'pad') {
+      ctx.fillStyle = '#f5c518';
+      ctx.beginPath();
+      ctx.ellipse(x + U / 2, Y(o.y), U / 2 - 3, 7, 0, Math.PI, 0);
+      ctx.fill();
+    } else if (o.kind === 'orb') {
+      const used = me.used.has(k);
+      ctx.strokeStyle = '#f5c518';
+      ctx.fillStyle = '#f5c518';
+      ctx.globalAlpha = used ? 0.35 : 1;
+      ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(x, Y(o.y), 12, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(x, Y(o.y), 5, 0, Math.PI * 2); ctx.fill();
+      ctx.globalAlpha = 1;
+    } else if (o.kind === 'mode' || o.kind === 'grav') {
+      const color = o.kind === 'grav' ? (o.flip < 0 ? '#3b82f6' : '#f5c518') : (MODE_COLORS[o.to] || C.me);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.ellipse(x, Y(Runner.CEIL / 2), 11, 66, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = color;
+      ctx.font = '700 11px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(o.kind === 'grav' ? (o.flip < 0 ? '↑' : '↓') : t(MODE_NAMES[o.to]), x, Y(Runner.CEIL / 2 + 76));
+    } else if (o.kind === 'speed') {
+      ctx.fillStyle = '#2fb36b';
+      ctx.font = '800 22px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(o.s > 1.3 ? '›››' : o.s > 1 ? '››' : o.s < 1 ? '‹' : '›', x, Y(Runner.CEIL / 2) + 8);
+    }
+  }
+  // The other player, as an outline.
+  if (them && time > 0) {
+    const gx = them.d - x0;
+    if (gx > -40 && gx < Runner.VIEW + 40) {
+      ctx.globalAlpha = them.alive ? 0.85 : 0.35;
+      player(ctx, them.m || 'cube', gx, Y(them.y), them.rot || 0, them.g || 1, { stroke: C.faint, fill: null, eye: C.faint });
       ctx.globalAlpha = 1;
     }
   }
   // You.
-  const h = me.duck ? Runner.DUCK : Runner.STAND;
-  const wd = me.duck ? Runner.WIDTH + 6 : Runner.WIDTH;
-  ctx.fillStyle = C.fg;
-  ctx.globalAlpha = me.alive || t <= 0 ? 1 : 0.55;
-  rect(ctx, Runner.RUNNER_X, Y(me.y + h), wd, h, 6);
-  ctx.globalAlpha = 1;
+  if (me.alive || time <= 0 || me.done) {
+    if (me.mode === 'wave') {
+      S.trail.push([mx, my]);
+      if (S.trail.length > 80) S.trail.shift();
+      ctx.strokeStyle = C.me;
+      ctx.lineWidth = 4;
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      S.trail.forEach(([px, py], i) => { const sx = px - x0 + Runner.SIZE / 2, sy = Y(py) - Runner.SIZE / 2; if (i) ctx.lineTo(sx, sy); else ctx.moveTo(sx, sy); });
+      ctx.stroke();
+    } else S.trail.length = 0;
+    const rot = me.prot != null && me.alive ? me.prot + (me.rot - me.prot) * a : me.rot;
+    player(ctx, me.mode, Runner.RUNNER_X, Y(my), rot, me.g, { stroke: C.ink, fill: C.me, eye: C.onMe });
+  } else if (S.burst) {
+    // Crashed: a little burst of squares.
+    const age = (performance.now() - S.burst.at) / 1000;
+    if (age < 0.8) {
+      ctx.fillStyle = C.me;
+      ctx.globalAlpha = 1 - age / 0.8;
+      for (let i = 0; i < 10; i++) {
+        const ang = (i / 10) * Math.PI * 2;
+        const d = 10 + age * 160;
+        const s2 = 7 * (1 - age);
+        ctx.fillRect(Runner.RUNNER_X + 15 + Math.cos(ang) * d - s2 / 2, Y(S.burst.y) - 15 + Math.sin(ang) * d - s2 / 2, s2, s2);
+      }
+      ctx.globalAlpha = 1;
+    }
+  }
+  // A new mode: say which, for a moment.
+  const since = (performance.now() - S.modeAt) / 1000;
+  if (S.modeAt && since < 0.9 && me.alive) {
+    ctx.globalAlpha = 1 - since / 0.9;
+    ctx.fillStyle = MODE_COLORS[me.mode] || C.me;
+    ctx.font = '800 20px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(t(MODE_NAMES[me.mode]), Runner.VIEW / 2, 46);
+    ctx.globalAlpha = 1;
+  }
+  // How far along: you, and them.
+  ctx.fillStyle = C.line;
+  ctx.fillRect(12, 10, Runner.VIEW - 24, 4);
+  ctx.fillStyle = C.me;
+  ctx.fillRect(12, 10, (Runner.VIEW - 24) * Runner.progress(c, mx), 4);
+  if (them) { ctx.fillStyle = C.faint; ctx.fillRect(12 + (Runner.VIEW - 24) * Runner.progress(c, them.d) - 2, 7, 4, 10); }
+}
+
+// The player's shape for each mode. (x, yBottom) is the bottom-left of its box.
+function player(ctx, mode, x, yb, rot, g, { stroke, fill, eye }) {
+  const s = Runner.SIZE;
+  const cx = x + s / 2, cy = yb - s / 2;
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.lineWidth = 2.5;
+  ctx.strokeStyle = stroke;
+  ctx.lineJoin = 'round';
+  const paint = () => { if (fill) { ctx.fillStyle = fill; ctx.fill(); } ctx.stroke(); };
+  const face = (sz) => {
+    ctx.fillStyle = fill ? eye : stroke;
+    ctx.beginPath(); ctx.arc(-sz * 0.22, -sz * 0.06, sz * 0.09, 0, Math.PI * 2); ctx.arc(sz * 0.22, -sz * 0.06, sz * 0.09, 0, Math.PI * 2); ctx.fill();
+    if (fill) { ctx.fillStyle = 'rgba(255,143,163,.75)'; ctx.beginPath(); ctx.arc(-sz * 0.34, sz * 0.14, sz * 0.08, 0, Math.PI * 2); ctx.arc(sz * 0.34, sz * 0.14, sz * 0.08, 0, Math.PI * 2); ctx.fill(); }
+  };
+  if (mode === 'cube') {
+    ctx.rotate((rot * Math.PI) / 180);
+    roundPath(ctx, -s / 2 + 1, -s / 2 + 1, s - 2, s - 2, 6); paint();
+    if (g < 0) ctx.rotate(Math.PI);
+    face(s);
+  } else if (mode === 'ball') {
+    ctx.beginPath(); ctx.arc(0, 0, s / 2 - 1, 0, Math.PI * 2); paint();
+    ctx.rotate((rot * Math.PI) / 180);
+    ctx.beginPath(); ctx.moveTo(-s / 2 + 4, 0); ctx.lineTo(s / 2 - 4, 0); ctx.stroke();
+    ctx.rotate((-rot * Math.PI) / 180);
+    if (g < 0) ctx.rotate(Math.PI);
+    face(s * 0.9);
+  } else if (mode === 'ship') {
+    ctx.rotate((rot * Math.PI) / 180);
+    ctx.beginPath();
+    ctx.moveTo(-s / 2 - 4, 6); ctx.lineTo(s / 2 + 8, 6); ctx.lineTo(s / 2 - 2, 13); ctx.lineTo(-s / 2 - 2, 13); ctx.closePath(); paint();
+    roundPath(ctx, -9, -10, 18, 16, 4); paint();
+    ctx.save(); ctx.translate(0, -2); face(16); ctx.restore();
+  } else if (mode === 'ufo') {
+    ctx.rotate((rot * Math.PI) / 180);
+    ctx.beginPath(); ctx.arc(0, 0, 10, Math.PI, 0); ctx.closePath(); paint();
+    ctx.beginPath(); ctx.ellipse(0, 4, s / 2 + 3, 7, 0, 0, Math.PI * 2); paint();
+    ctx.save(); ctx.translate(0, -3); face(14); ctx.restore();
+  } else {
+    // wave: an arrow pointing where it's going
+    ctx.rotate((rot * Math.PI) / 180);
+    ctx.beginPath(); ctx.moveTo(-10, -9); ctx.lineTo(13, 0); ctx.lineTo(-10, 9); ctx.lineTo(-5, 0); ctx.closePath(); paint();
+  }
+  ctx.restore();
 }
 
 function roundPath(ctx, x, y, w, h, r) {
