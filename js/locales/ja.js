@@ -1844,4 +1844,11 @@ export default {
   "You won’t see its messages any more. To come back, someone has to invite you.": "メッセージは見られなくなります。戻るには誰かに招待してもらう必要があります。",
   "You’re not in this chat": "このチャットに参加していません",
   "You’re starting chats too fast. Wait a little.": "チャットを作るのが速すぎます。少し待ってください。",
+  "Gambit": "ギャンビット",
+  "Zoomies": "ズーミーズ",
+  "Blockade": "ブロッケード",
+  "Trio": "トリオ",
+  "Popcorn": "ポップコーン",
+  "Wander": "さんぽ",
+  "Blockade board": "ブロッケードの盤面",
 };

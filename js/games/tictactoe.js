@@ -1,4 +1,4 @@
-// Triple Tap (tic-tac-toe). Seat 0 is X and goes first. A move is a square, 0–8, read
+// Trio (tic-tac-toe). Seat 0 is X and goes first. A move is a square, 0–8, read
 // left to right, top to bottom.
 const LINES = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]];
 

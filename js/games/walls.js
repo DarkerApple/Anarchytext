@@ -1,4 +1,4 @@
-// Wall Rush: get your pawn to the far side of a 9×9 board first. On your
+// Blockade: get your pawn to the far side of a 9×9 board first. On your
 // turn, either move one step or put down a wall (two squares long) to slow
 // the other player down. Walls can't cross or overlap, and can never shut
 // anyone off from their goal completely. Each player has 10 walls.

@@ -29,13 +29,13 @@ function useTicker(ms) {
 
 // ------------------------------------------------------------- the list ---
 export function SurfHub() {
-  useTitle('Web Surfing');
+  useTitle('Wander');
   useStore();
   const { list, mine } = useLiveSurfs();
   const u = me();
   const route = useRoute();
   return html`<div class="surf-hub">
-    <${PageHeader} title="Web Surfing" sub="Take turns at the wheel of a shared browser" backTo="games"/>
+    <${PageHeader} title="Wander" sub="Take turns at the wheel of a shared browser" backTo="games"/>
     <div class="settings-body stack">
       ${mine ? html`<a class="card pad party-back" href=${roomPath(mine.id)}>
         <span class="party-back-icon"><${Icon} name="globe" size=${22}/></span>
@@ -115,7 +115,7 @@ export function SurfRoom({ id }) {
   const chat = useChat('surf', id, !!(d && !d.room.endedAt && memberOf(d) && me()));
   const side = useSideChat();
   useTicker(1000);
-  useEffect(() => { document.title = (d?.room?.name || t('Web Surfing')) + ' · Anarchytext'; }, [d?.room?.name]);
+  useEffect(() => { document.title = (d?.room?.name || t('Wander')) + ' · Anarchytext'; }, [d?.room?.name]);
   // Invite links (…?join=1) join straight away once you're logged in.
   const wantsJoin = !!route.query.join;
   useEffect(() => {
@@ -128,11 +128,11 @@ export function SurfRoom({ id }) {
   }, [wantsJoin, !!d, state.uid]);
 
   if (d === undefined) {
-    return html`<div><${PageHeader} title="Web Surfing" backTo=${BASE}/>
+    return html`<div><${PageHeader} title="Wander" backTo=${BASE}/>
       ${room.error ? html`<${Empty} mood="sad" title="Can’t load this room" body="Check your connection and try again."/>` : html`<div class="center pad"><${Spinner}/></div>`}</div>`;
   }
   if (d === null) {
-    return html`<div><${PageHeader} title="Web Surfing" backTo=${BASE}/>
+    return html`<div><${PageHeader} title="Wander" backTo=${BASE}/>
       <${Empty} mood="sad" title="This room doesn’t exist" body="The link might be wrong." action=${html`<a class="btn btn-primary" href=${BASE}>See rooms on now</a>`}/></div>`;
   }
   if (d.room.endedAt) {

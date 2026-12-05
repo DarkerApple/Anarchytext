@@ -1803,4 +1803,5 @@ export default {
   "You won’t see its messages any more. To come back, someone has to invite you.": "Você não verá mais as mensagens. Para voltar, alguém precisa te convidar.",
   "You’re not in this chat": "Você não está neste chat",
   "You’re starting chats too fast. Wait a little.": "Você está criando chats rápido demais. Espere um pouco.",
+  "Blockade board": "Tabuleiro de Blockade",
 };

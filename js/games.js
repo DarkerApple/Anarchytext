@@ -7,7 +7,7 @@
 // rules in the browser, with demo people as opponents, and "Play the
 // computer" works anywhere without an account.
 //
-// Seat 0 moves first (white in chess, X in tic-tac-toe). In Jump Dash both
+// Seat 0 moves first (white in chess, X in tic-tac-toe). In Zoomies both
 // players run the same course at the same time; the one who gets farther
 // wins.
 import { useEffect, useReducer, useState } from './lib.js';
@@ -28,12 +28,12 @@ export const RACE_COUNTDOWN_MS = 4000;
 
 // ---------------------------------------------------------------- catalog ---
 export const GAMES = {
-  watch: { id: 'watch', name: 'Watch Party', icon: 'tv', blurb: 'Watch and listen together, in sync.', href: 'games/watch' },
-  surf: { id: 'surf', name: 'Web Surfing', icon: 'globe', blurb: 'Take turns at the wheel of a shared browser.', href: 'games/surf' },
-  chess: { id: 'chess', name: 'Knight Fight', icon: 'chess', blurb: 'Chess, head to head. Checkmate the other king.', href: 'games/chess', seats: ['White', 'Black'] },
-  runner: { id: 'runner', name: 'Jump Dash', icon: 'runner', blurb: 'Jump, fly and flip through the same course. Whoever gets farther wins.', href: 'games/runner' },
-  walls: { id: 'walls', name: 'Wall Rush', icon: 'walls', blurb: 'Get your pawn across first. Walls slow the other one down.', href: 'games/walls', seats: ['Goes first', 'Goes second'] },
-  tictactoe: { id: 'tictactoe', name: 'Triple Tap', icon: 'hash', blurb: 'Tic-tac-toe, fast. Three in a row wins.', href: 'games/tictactoe', seats: ['X', 'O'] },
+  watch: { id: 'watch', name: 'Popcorn', icon: 'tv', blurb: 'Watch and listen together, in sync.', href: 'games/watch' },
+  surf: { id: 'surf', name: 'Wander', icon: 'globe', blurb: 'Take turns at the wheel of a shared browser.', href: 'games/surf' },
+  chess: { id: 'chess', name: 'Gambit', icon: 'chess', blurb: 'Chess, head to head. Checkmate the other king.', href: 'games/chess', seats: ['White', 'Black'] },
+  runner: { id: 'runner', name: 'Zoomies', icon: 'runner', blurb: 'Jump, fly and flip through the same course. Whoever gets farther wins.', href: 'games/runner' },
+  walls: { id: 'walls', name: 'Blockade', icon: 'walls', blurb: 'Get your pawn across first. Walls slow the other one down.', href: 'games/walls', seats: ['Goes first', 'Goes second'] },
+  tictactoe: { id: 'tictactoe', name: 'Trio', icon: 'hash', blurb: 'Tic-tac-toe, fast. Three in a row wins.', href: 'games/tictactoe', seats: ['X', 'O'] },
 };
 export const ORDER = ['watch', 'surf', 'chess', 'runner', 'walls', 'tictactoe'];
 // Clock choices (seconds per player; null = no clock) and the usual pick.
@@ -49,7 +49,7 @@ export const isGame = (id) => !!GAMES[id] && !ROOMS.has(id);
 const RULES = { tictactoe: TicTacToe, chess: Chess, walls: Walls };
 
 // Suggested games get a gold border: Watch Party always, plus whatever is
-// busiest right now (Jump Dash when nothing is).
+// busiest right now (Zoomies when nothing is).
 export function suggested(overview) {
   const score = (g) => {
     const o = overview?.[g];
@@ -76,7 +76,7 @@ export const rules = (game) => RULES[game];
 export const legal = (game, s, move) => RULES[game].legal(s, move);
 export const botMove = (game, s) => RULES[game].bot(s);
 
-// Seeded random numbers, so the computer's Jump Dash run is the same
+// Seeded random numbers, so the computer's Zoomies run is the same
 // everywhere it's worked out.
 export function seeded(seed) {
   let a = (seed ^ 0x5bd1e995) | 0 || 1;
@@ -140,7 +140,7 @@ const remoteApi = {
   async open(game) {
     const rows = await q(R.sb.rpc('open_games_timed', { p_game: game || null }));
     await ensureProfiles(rows.map((r) => r.host_id)).catch(() => {});
-    // Their options (Jump Dash difficulty), straight from the games.
+    // Their options (Zoomies difficulty), straight from the games.
     const ids = rows.filter((r) => r.game === 'runner').map((r) => r.id);
     const opts = ids.length ? Object.fromEntries((await q(R.sb.from('game_rooms').select('id, options').in('id', ids))).map((r) => [r.id, r.options || {}])) : {};
     return rows.filter((r) => r.host_id !== state.uid).map((r) => ({ id: r.id, game: r.game, hostId: r.host_id, hostSeat: r.host_seat, createdAt: ts(r.created_at), clockSecs: r.clock_secs ?? null, options: opts[r.id] || {} }));
@@ -571,7 +571,7 @@ class Room {
     this.error = null;
     this.fns = new Set();
     this.reported = new Set();
-    this.peer = null; // the other player in Jump Dash: { d, y, m, g, rot, alive, done, score, at }
+    this.peer = null; // the other player in Zoomies: { d, y, m, g, rot, alive, done, score, at }
     this.peers = {}; // both players, by seat (for people watching)
   }
   get local() { return this.practice || !REMOTE; }
@@ -675,7 +675,7 @@ class Room {
     ch.subscribe((status) => { if (status === 'SUBSCRIBED' && this.data) this.load(); });
     this.channel = ch;
   }
-  // Jump Dash: where the other runner is, a few times a second (only for drawing them).
+  // Zoomies: where the other runner is, a few times a second (only for drawing them).
   raceChannel() {
     if (this.race || this.local || this.stopped || this.data?.game !== 'runner') return this.race;
     const ch = R.sb.channel(`race-${this.id}`, { config: { broadcast: { self: false } } });
@@ -747,7 +747,7 @@ class Room {
     else this.settle();
   }
 
-  // Jump Dash: tell the other player where you are.
+  // Zoomies: tell the other player where you are.
   sendPos(pos) {
     const ch = this.raceChannel();
     if (!ch || this.seat == null) return;

@@ -1801,4 +1801,5 @@ export default {
   "You won’t see its messages any more. To come back, someone has to invite you.": "Kamu tidak akan melihat pesannya lagi. Untuk kembali, seseorang harus mengundangmu.",
   "You’re not in this chat": "Kamu tidak ada di obrolan ini",
   "You’re starting chats too fast. Wait a little.": "Kamu membuat obrolan terlalu cepat. Tunggu sebentar.",
+  "Blockade board": "Papan Blockade",
 };

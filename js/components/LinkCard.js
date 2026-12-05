@@ -92,7 +92,7 @@ function PartyCard({ id }) {
   return html`<a class="lcard inner" href=${href}>
     ${thumb ? html`<span class="lcard-icon thumb"><img src=${thumb} alt="" loading="lazy" decoding="async" onError=${() => setBroken(true)}/></span>` : html`<span class="lcard-icon plain"><${Icon} name="tv" size=${22}/></span>`}
     <span class="lcard-text">
-      <span class="lcard-site">${t('Watch Party')}${host ? html` · ${raw('@' + host.handle)}` : null}</span>
+      <span class="lcard-site">${t('Popcorn')}${host ? html` · ${raw('@' + host.handle)}` : null}</span>
       <strong class="lcard-title">${p ? raw(p.name) : t(g.name)}</strong>
       <span class="lcard-desc">${!p ? t(g.blurb) : p.endedAt ? t('This party has ended')
         : html`${p.now ? raw(p.now.title) : t('Nothing playing yet')} · ${t('{n} online', { n: p.online })}`}</span>
@@ -108,7 +108,7 @@ function SurfCard({ id }) {
   return html`<a class="lcard inner" href=${href}>
     <span class="lcard-icon plain"><${Icon} name="globe" size=${22}/></span>
     <span class="lcard-text">
-      <span class="lcard-site">${t('Web Surfing')}${driver ? html` · ${tx('{who} is driving', { who: who(driver) })}` : null}</span>
+      <span class="lcard-site">${t('Wander')}${driver ? html` · ${tx('{who} is driving', { who: who(driver) })}` : null}</span>
       <strong class="lcard-title">${r ? raw(r.name) : t(g.name)}</strong>
       <span class="lcard-desc">${!r ? t(g.blurb) : r.endedAt ? t('This room has closed')
         : html`${r.pageUrl ? raw(pageLabel(r.pageUrl, r.pageTitle)) : t('Nothing open yet')} · ${t('{n} online', { n: r.online })}`}</span>

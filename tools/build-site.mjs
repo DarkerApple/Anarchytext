@@ -119,37 +119,37 @@ function write(route, html) {
 const GAME_PAGES = {
   games: {
     title: 'Games', image: 'games',
-    description: 'Watch Party, Web Surfing, Knight Fight, Jump Dash, Wall Rush and Triple Tap — play people here or the computer.',
+    description: 'Popcorn, Wander, Gambit, Zoomies, Blockade and Trio — watch, browse and play with people here or the computer.',
   },
   'games/watch': {
-    title: 'Watch Party', image: 'watch',
+    title: 'Popcorn', image: 'watch',
     description: 'Watch YouTube and listen to music together, in sync — take turns picking, or let the party leader choose.',
-    invite: ['Join my Watch Party', 'Watch and listen together, in sync, on Anarchytext. Open the link to join.'],
+    invite: ['Join my Popcorn party', 'Watch and listen together, in sync, on Anarchytext. Open the link to join.'],
   },
   'games/surf': {
-    title: 'Web Surfing', image: 'surf',
+    title: 'Wander', image: 'surf',
     description: 'Take turns at the wheel of a shared browser. One person drives for a few minutes, everyone follows along, then the wheel passes on.',
-    invite: ['Come surf the web with me', 'You’re invited to a Web Surfing room on Anarchytext. Take turns at the wheel of a shared browser. Open the link to join.'],
+    invite: ['Come surf the web with me', 'You’re invited to a Wander room on Anarchytext. Take turns at the wheel of a shared browser. Open the link to join.'],
   },
   'games/chess': {
-    title: 'Knight Fight', image: 'chess',
+    title: 'Gambit', image: 'chess',
     description: 'Chess, head to head. Checkmate the other king — play people here or the computer.',
-    invite: ['Let’s play Knight Fight', 'You’re invited to a game of chess on Anarchytext. Open the link to get in line.'],
+    invite: ['Let’s play Gambit', 'You’re invited to a game of chess on Anarchytext. Open the link to get in line.'],
   },
   'games/runner': {
-    title: 'Jump Dash', image: 'runner',
+    title: 'Zoomies', image: 'runner',
     description: 'Jump, fly and flip through the same course, side by side. Whoever gets farther wins.',
-    invite: ['Let’s race in Jump Dash', 'You’re invited to Jump Dash on Anarchytext. Open the link to get in line for the course.'],
+    invite: ['Let’s race in Zoomies', 'You’re invited to Zoomies on Anarchytext. Open the link to get in line for the course.'],
   },
   'games/walls': {
-    title: 'Wall Rush', image: 'walls',
+    title: 'Blockade', image: 'walls',
     description: 'Get your pawn across first. Walls slow the other one down.',
-    invite: ['Let’s play Wall Rush', 'You’re invited to a game of Wall Rush on Anarchytext. Open the link to get in line.'],
+    invite: ['Let’s play Blockade', 'You’re invited to a game of Blockade on Anarchytext. Open the link to get in line.'],
   },
   'games/tictactoe': {
-    title: 'Triple Tap', image: 'tictactoe',
+    title: 'Trio', image: 'tictactoe',
     description: 'Tic-tac-toe, fast. Three in a row wins.',
-    invite: ['Let’s play Triple Tap', 'You’re invited to a game of tic-tac-toe on Anarchytext. Open the link to get in line.'],
+    invite: ['Let’s play Trio', 'You’re invited to a game of tic-tac-toe on Anarchytext. Open the link to get in line.'],
   },
 };
 

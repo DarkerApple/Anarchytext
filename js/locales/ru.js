@@ -1841,4 +1841,11 @@ export default {
   "You won’t see its messages any more. To come back, someone has to invite you.": "Вы больше не увидите сообщения. Чтобы вернуться, вас должен кто-то пригласить.",
   "You’re not in this chat": "Вы не в этом чате",
   "You’re starting chats too fast. Wait a little.": "Вы создаёте чаты слишком быстро. Подождите немного.",
+  "Gambit": "Гамбит",
+  "Zoomies": "Тыгыдык",
+  "Blockade": "Заслон",
+  "Trio": "Трио",
+  "Popcorn": "Попкорн",
+  "Wander": "Бродилка",
+  "Blockade board": "Доска «Заслон»",
 };

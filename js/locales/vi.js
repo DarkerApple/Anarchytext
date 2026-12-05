@@ -1831,4 +1831,5 @@ export default {
   "You won’t see its messages any more. To come back, someone has to invite you.": "Bạn sẽ không thấy tin nhắn nữa. Muốn quay lại, phải có người mời bạn.",
   "You’re not in this chat": "Bạn không ở trong cuộc trò chuyện này",
   "You’re starting chats too fast. Wait a little.": "Bạn tạo cuộc trò chuyện quá nhanh. Hãy đợi một chút.",
+  "Blockade board": "Bàn cờ Blockade",
 };

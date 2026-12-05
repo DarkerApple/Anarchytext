@@ -1844,4 +1844,11 @@ export default {
   "You won’t see its messages any more. To come back, someone has to invite you.": "你將不再看到它的訊息。要回來，需要有人邀請你。",
   "You’re not in this chat": "你不在這個聊天裡",
   "You’re starting chats too fast. Wait a little.": "你建立聊天太快了。請稍等一下。",
+  "Gambit": "棄兵",
+  "Zoomies": "跑酷",
+  "Blockade": "封鎖",
+  "Trio": "三連",
+  "Popcorn": "爆米花",
+  "Wander": "漫遊",
+  "Blockade board": "封鎖棋盤",
 };

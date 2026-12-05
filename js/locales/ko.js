@@ -1844,4 +1844,11 @@ export default {
   "You won’t see its messages any more. To come back, someone has to invite you.": "더 이상 메시지가 보이지 않아요. 돌아오려면 누군가 초대해 줘야 해요.",
   "You’re not in this chat": "이 채팅방에 있지 않아요",
   "You’re starting chats too fast. Wait a little.": "채팅을 너무 빨리 만들고 있어요. 잠시 기다려 주세요.",
+  "Gambit": "갬빗",
+  "Zoomies": "우다다",
+  "Blockade": "봉쇄",
+  "Trio": "트리오",
+  "Popcorn": "팝콘",
+  "Wander": "산책",
+  "Blockade board": "봉쇄 보드",
 };

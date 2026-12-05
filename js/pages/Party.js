@@ -44,12 +44,12 @@ function Thumb({ src, kind, size = 'md' }) {
 
 // ------------------------------------------------------------- the list ---
 export function PartyHub() {
-  useTitle('Watch Party');
+  useTitle('Popcorn');
   useStore();
   const { list, mine } = useLiveParties();
   const u = me();
   return html`<div class="party-hub">
-    <${PageHeader} title="Watch Party" sub="Watch and listen together" backTo="games"/>
+    <${PageHeader} title="Popcorn" sub="Watch and listen together" backTo="games"/>
     <div class="settings-body stack">
       ${mine ? html`<a class="card pad party-back" href=${partyPath(mine.id)}>
         <span class="party-back-icon"><${Icon} name="tv" size=${22}/></span>
@@ -320,7 +320,7 @@ export function PartyRoom({ id }) {
   // While you're in the party, its player keeps going as you look around the site.
   const inParty = !!(d && !d.party.endedAt && memberOf(d));
   useEffect(() => { if (inParty) dockParty(id); }, [inParty, id]);
-  useEffect(() => { document.title = (d?.party?.name || t('Watch Party')) + ' · Anarchytext'; }, [d?.party?.name]);
+  useEffect(() => { document.title = (d?.party?.name || t('Popcorn')) + ' · Anarchytext'; }, [d?.party?.name]);
   // An invite link (…?join=1) joins straight away once you're logged in.
   const wantsJoin = !!route.query.join;
   useEffect(() => {
@@ -333,11 +333,11 @@ export function PartyRoom({ id }) {
   }, [wantsJoin, !!d, state.uid]);
 
   if (d === undefined) {
-    return html`<div><${PageHeader} title="Watch Party" backTo=${BASE}/>
+    return html`<div><${PageHeader} title="Popcorn" backTo=${BASE}/>
       ${room.error ? html`<${Empty} mood="sad" title="Can’t load this party" body="Check your connection and try again."/>` : html`<div class="center pad"><${Spinner}/></div>`}</div>`;
   }
   if (d === null) {
-    return html`<div><${PageHeader} title="Watch Party" backTo=${BASE}/>
+    return html`<div><${PageHeader} title="Popcorn" backTo=${BASE}/>
       <${Empty} mood="sad" title="This party doesn’t exist" body="The link might be wrong." action=${html`<a class="btn btn-primary" href=${BASE}>See live parties</a>`}/></div>`;
   }
   if (d.party.endedAt) {
