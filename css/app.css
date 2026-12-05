@@ -2171,3 +2171,44 @@ a.voice-where:hover { text-decoration: underline; color: var(--text); }
 .voice-actions.big { justify-content: center; gap: 10px; }
 .voice-actions.big .voice-act { flex: none; width: 52px; height: 48px; border-radius: 14px; }
 @media (max-width: 699px) { .voice-screen .voice-board { grid-template-columns: repeat(4, 1fr); } .voice-person.tile { min-width: 120px; } }
+
+/* ---------------------------------------------------------------- overdub */
+.dub-drop { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; border: 2px dashed var(--border-strong); background: var(--surface); transition: border-color .12s, background-color .12s; }
+.dub-drop.over { border-color: var(--accent); background: var(--accent-softer, var(--sunken)); }
+.dub-drop-icon { width: 60px; height: 60px; border-radius: 50%; display: grid; place-items: center; background: var(--sunken); color: var(--text-2); }
+.dub-packs { display: flex; flex-direction: column; }
+.dub-pack { display: flex; align-items: center; gap: 12px; padding: 8px 16px; }
+.dub-pack-img { width: 72px; height: 44px; border-radius: 8px; object-fit: cover; background: var(--sunken); flex-shrink: 0; }
+.dub-pack-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.dub-pack-text strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dub-head { display: flex; align-items: center; gap: 12px; }
+.dub-head-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.dub-head-text strong { font-size: 1.1rem; }
+.dub-cast { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; margin: 6px 0 10px; }
+.dub-role { display: flex; flex-direction: column; gap: 4px; }
+.dub-booth { overflow: hidden; }
+.dub-stage { position: relative; aspect-ratio: 16 / 9; max-height: 52vh; max-height: 52dvh; background: #000; display: grid; place-items: center; overflow: hidden; }
+.dub-stage img, .dub-stage video { width: 100%; height: 100%; object-fit: contain; }
+.dub-sub { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); max-width: calc(100% - 24px); padding: 6px 12px; border-radius: 10px; background: rgba(0, 0, 0, .72); color: #fff; font-size: .95rem; line-height: 1.35; text-align: center; overflow-wrap: anywhere; }
+.dub-sub strong { color: #ffd84d; margin-right: 4px; }
+.dub-sub em { color: rgba(255, 255, 255, .7); font-style: normal; font-size: .85em; }
+.dub-noimg { width: 100%; height: 100%; display: grid; place-items: center; color: rgba(255, 255, 255, .6); }
+.dub-booth-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 12px; }
+.dub-booth-who { flex: 1; min-width: 140px; display: flex; flex-direction: column; }
+.dub-rec .dub-dot { width: 10px; height: 10px; border-radius: 50%; background: currentColor; display: inline-block; }
+.dub-rec.on .dub-dot { animation: dub-blink 1s infinite; }
+@keyframes dub-blink { 50% { opacity: .2; } }
+.dub-lines { list-style: none; margin: 0; padding: 0 0 8px; max-height: 420px; overflow-y: auto; }
+.dub-line { display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 16px; text-align: left; color: var(--text); }
+.dub-line:hover { background: var(--hover); }
+.dub-lines li.now .dub-line { background: var(--accent-softer, var(--press)); }
+.dub-line img, .dub-line .dub-noimg { width: 56px; height: 32px; border-radius: 6px; object-fit: cover; background: var(--sunken); flex-shrink: 0; }
+.dub-line-text { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: .9rem; }
+.dub-line-text span { color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dub-line-meta { display: inline-flex; align-items: center; gap: 6px; color: var(--text-3); font-size: .8rem; font-variant-numeric: tabular-nums; }
+.dub-lines li.done .dub-line-meta { color: var(--repost); }
+.dub-final { display: flex; flex-direction: column; gap: 10px; }
+.dub-progress { flex: 1; min-width: 120px; height: 6px; border-radius: 3px; background: var(--sunken); overflow: hidden; }
+.dub-progress span { display: block; height: 100%; background: var(--accent); transition: width .1s linear; }
+.dub-loading, .dub-end { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: #fff; background: rgba(0, 0, 0, .45); }
+.dub-end strong { font-size: 1.3rem; }

@@ -119,12 +119,16 @@ function write(route, html) {
 const GAME_PAGES = {
   games: {
     title: 'Games', image: 'games',
-    description: 'Popcorn, Wander, Gambit, Zoomies, Blockade and Trio — watch, browse and play with people here or the computer.',
+    description: 'Popcorn, Wander, Overdub, Gambit, Zoomies, Blockade and Trio — watch, race, dub and play with people here or the computer.',
   },
   'games/watch': {
     title: 'Popcorn', image: 'watch',
     description: 'Watch YouTube and listen to music together, in sync — take turns picking, or let the party leader choose.',
     invite: ['Join my Popcorn party', 'Watch and listen together, in sync, on Anarchytext. Open the link to join.'],
+  },
+  'games/dub': {
+    title: 'Overdub', image: 'dub',
+    description: 'Dub a scene with your own voice: record every line of a Dub Mode pack, solo or passing the mic around, then watch your dub.',
   },
   'games/surf': {
     title: 'Wander', image: 'surf',
