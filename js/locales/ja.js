@@ -2000,4 +2000,6 @@ export default {
   "{n} lines": "セリフ {n}件",
   "{n} recorded": "{n}件録音済み",
   "{name}’s line": "{name}さんのセリフ",
+  "Memes": "ミーム",
+  "This device has no Korean voice, so you won’t hear these here (others can).": "この端末には韓国語の音声がないため、ここでは聞こえません（他の人には聞こえます）。",
 };

@@ -1943,4 +1943,6 @@ export default {
   "{n} lines": "{n} dialog",
   "{n} recorded": "{n} direkam",
   "{name}’s line": "Dialog {name}",
+  "Memes": "Meme",
+  "This device has no Korean voice, so you won’t hear these here (others can).": "Perangkat ini tidak punya suara bahasa Korea, jadi kamu tidak akan mendengarnya di sini (yang lain bisa).",
 };

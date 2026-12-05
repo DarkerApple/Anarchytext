@@ -1957,4 +1957,5 @@ export default {
   "{n} lines": "{n} frases",
   "{n} recorded": "{n} grabadas",
   "{name}’s line": "Frase de {name}",
+  "This device has no Korean voice, so you won’t hear these here (others can).": "Este dispositivo no tiene voz en coreano, así que aquí no los oirás (los demás sí).",
 };

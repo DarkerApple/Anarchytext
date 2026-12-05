@@ -2,7 +2,8 @@
 // the bar that stays on screen while you're in a call (who's there, who's
 // talking, mute, deafen, hang up).
 import { html, raw, t, useState } from '../lib.js';
-import { SOUNDS } from '../sounds.js';
+import { SETS, soundsIn, canSay } from '../sounds.js';
+import { getLang } from '../i18n.js';
 import { Icon } from '../icons.js';
 import { Avatar, cx } from './common.js';
 import { getUser } from '../store.js';
@@ -85,6 +86,7 @@ function closeBig(v) {
 document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && voice.big) voice.setBig(false); });
 
 function CallScreen({ v }) {
+  const [tab, setTab] = useState(() => (getLang() === 'ko' ? 'ko' : 'meme'));
   const peers = v.people.length ? v.people : v.me ? [v.me] : [];
   return html`<section class="voice-screen" role="dialog" aria-modal="true" aria-label=${t('Voice call')}>
     <header class="voice-screen-head">
@@ -96,8 +98,12 @@ function CallScreen({ v }) {
       ${peers.map((p) => html`<${Person} key=${p.peer} v=${v} p=${p} size=${88} named/>`)}
       ${peers.length <= 1 && v.status === 'live' ? html`<p class="voice-alone muted">${t('Waiting for others to join…')}</p>` : null}
     </div>
+    <div class="voice-tabs" role="tablist" aria-label=${t('Soundboard')}>
+      ${SETS.map((x) => html`<button key=${x.id} role="tab" aria-selected=${tab === x.id} class=${cx('voice-tab', tab === x.id && 'on')} onClick=${() => setTab(x.id)}>${x.lang ? raw(x.name) : t(x.name)}</button>`)}
+    </div>
     <div class="voice-board" role="group" aria-label=${t('Soundboard')}>
-      ${SOUNDS.map((s) => html`<button key=${s.id} class="voice-sfx" onClick=${() => v.sound(s.id)} title=${t(s.name)}><span>${raw(s.emoji)}</span><span class="voice-sfx-name">${t(s.name)}</span></button>`)}
+      ${soundsIn(tab).map((s) => html`<button key=${s.id} class="voice-sfx" onClick=${() => v.sound(s.id)} title=${s.set ? s.name : t(s.name)}><span>${raw(s.emoji)}</span><span class="voice-sfx-name">${s.set ? raw(s.name) : t(s.name)}</span></button>`)}
+      ${tab === 'ko' && !canSay('ko') ? html`<p class="voice-board-note">${t('This device has no Korean voice, so you won’t hear these here (others can).')}</p>` : null}
       <label class="voice-board-opt"><input type="checkbox" checked=${v.soundsOn} onChange=${(e) => v.setSoundsOn(e.currentTarget.checked)}/> ${t('Play sounds from others')}</label>
     </div>
     <div class="voice-actions big">

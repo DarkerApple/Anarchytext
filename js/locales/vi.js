@@ -1973,4 +1973,6 @@ export default {
   "{n} lines": "{n} lời thoại",
   "{n} recorded": "Đã ghi {n}",
   "{name}’s line": "Lời của {name}",
+  "Memes": "Meme",
+  "This device has no Korean voice, so you won’t hear these here (others can).": "Thiết bị này không có giọng tiếng Hàn nên bạn sẽ không nghe được ở đây (người khác vẫn nghe).",
 };

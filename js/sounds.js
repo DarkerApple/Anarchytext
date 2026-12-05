@@ -1,6 +1,8 @@
 // Soundboard sounds for voice calls: meme sounds (free CC0 recordings from
-// OpenGameArt, in assets/sounds; see CREDITS.txt there) and a few made right
-// in the browser. Anyone in a call can play one for everyone.
+// OpenGameArt, in assets/sounds; see CREDITS.txt there), a few made right
+// in the browser, and Korean reactions spoken by each listener's own
+// device (its built-in Korean voice), so they need no sound files at all.
+// Anyone in a call can play one for everyone.
 export const SOUNDS = [
   { id: 'bruh', emoji: '🗿', name: 'Bruh', file: 'bruh' },
   { id: 'auyeah', emoji: '😎', name: 'Au yeah', file: 'au-yeah' },
@@ -16,7 +18,28 @@ export const SOUNDS = [
   { id: 'crickets', emoji: '🦗', name: 'Crickets' },
   { id: 'applause', emoji: '👏', name: 'Applause' },
   { id: 'tada', emoji: '🎉', name: 'Ta-da' },
+  // 한국어: said by the device's Korean voice (rate and pitch give each its mood).
+  { id: 'ko-daebak', set: 'ko', emoji: '🤯', name: '대박', say: '대박!', rate: 1.05, pitch: 1.2 },
+  { id: 'ko-heol', set: 'ko', emoji: '😱', name: '헐', say: '헐.', rate: 0.8, pitch: 0.9 },
+  { id: 'ko-aigoo', set: 'ko', emoji: '😩', name: '아이고', say: '아이고~', rate: 0.75, pitch: 0.8 },
+  { id: 'ko-kkk', set: 'ko', emoji: '🤭', name: '크크크', say: '크크크크크', rate: 1.3, pitch: 1.3 },
+  { id: 'ko-oye', set: 'ko', emoji: '🙌', name: '오예', say: '오예!', rate: 1.1, pitch: 1.35 },
+  { id: 'ko-fighting', set: 'ko', emoji: '💪', name: '화이팅', say: '화이팅!', rate: 1.05, pitch: 1.25 },
+  { id: 'ko-jinjja', set: 'ko', emoji: '🤨', name: '진짜?', say: '진짜?', rate: 0.95, pitch: 1.15 },
+  { id: 'ko-michyeotda', set: 'ko', emoji: '🔥', name: '미쳤다', say: '미쳤다!', rate: 1.0, pitch: 1.1 },
+  { id: 'ko-eotteokae', set: 'ko', emoji: '😭', name: '어떡해', say: '어떡해!', rate: 0.95, pitch: 1.2 },
+  { id: 'ko-jalhaesseo', set: 'ko', emoji: '👍', name: '잘했어', say: '잘했어!', rate: 1.0, pitch: 1.1 },
+  { id: 'ko-annyeong', set: 'ko', emoji: '👋', name: '안녕', say: '안녕!', rate: 1.0, pitch: 1.2 },
+  { id: 'ko-mwoya', set: 'ko', emoji: '❓', name: '뭐야?', say: '뭐야?', rate: 0.95, pitch: 1.0 },
 ];
+// The soundboard's tabs.
+export const SETS = [{ id: 'meme', name: 'Memes' }, { id: 'ko', name: '한국어', lang: 'ko' }];
+export const soundsIn = (set) => SOUNDS.filter((s) => (s.set || 'meme') === set);
+
+// Spoken ones: the device's voice for that language, if it has one.
+const voiceFor = (lang) => (window.speechSynthesis?.getVoices() || []).find((v) => v.lang?.toLowerCase().startsWith(lang)) || null;
+export const canSay = (lang) => !!window.speechSynthesis && !!voiceFor(lang);
+if (window.speechSynthesis) window.speechSynthesis.getVoices(); // starts loading the list
 export const soundById = (id) => SOUNDS.find((s) => s.id === id) || null;
 
 let ctx = null;
@@ -118,7 +141,19 @@ export async function playSound(id, volume = 0.8) {
     const out = c.createGain();
     out.gain.value = Math.max(0, Math.min(1, volume));
     out.connect(c.destination);
-    if (s.file) {
+    if (s.say) {
+      const synth = window.speechSynthesis;
+      if (!synth) return;
+      const u = new SpeechSynthesisUtterance(s.say);
+      u.lang = 'ko-KR';
+      const v = voiceFor('ko');
+      if (v) u.voice = v;
+      u.rate = s.rate || 1;
+      u.pitch = s.pitch || 1;
+      u.volume = Math.max(0, Math.min(1, volume));
+      synth.speak(u);
+      out.disconnect();
+    } else if (s.file) {
       const src = c.createBufferSource();
       src.buffer = await load(s.file);
       src.connect(out);

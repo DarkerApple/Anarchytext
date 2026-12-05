@@ -1997,4 +1997,6 @@ export default {
   "{n} lines": "Реплик: {n}",
   "{n} recorded": "Записано: {n}",
   "{name}’s line": "Реплика: {name}",
+  "Memes": "Мемы",
+  "This device has no Korean voice, so you won’t hear these here (others can).": "На этом устройстве нет корейского голоса, здесь их не слышно (другим слышно).",
 };

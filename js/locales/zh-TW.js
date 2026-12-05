@@ -2000,4 +2000,6 @@ export default {
   "{n} lines": "{n} 句台詞",
   "{n} recorded": "已錄 {n} 句",
   "{name}’s line": "{name} 的台詞",
+  "Memes": "梗",
+  "This device has no Korean voice, so you won’t hear these here (others can).": "此裝置沒有韓語語音，所以你在這裡聽不到（其他人可以）。",
 };

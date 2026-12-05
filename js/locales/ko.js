@@ -2000,4 +2000,6 @@ export default {
   "{n} lines": "대사 {n}개",
   "{n} recorded": "{n}개 녹음함",
   "{name}’s line": "{name} 님의 대사",
+  "Memes": "밈",
+  "This device has no Korean voice, so you won’t hear these here (others can).": "이 기기에는 한국어 음성이 없어서 여기서는 들리지 않아요 (다른 사람에게는 들려요).",
 };

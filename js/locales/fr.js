@@ -1931,4 +1931,6 @@ export default {
   "{n} lines": "{n} répliques",
   "{n} recorded": "{n} enregistrées",
   "{name}’s line": "Réplique de {name}",
+  "Memes": "Mèmes",
+  "This device has no Korean voice, so you won’t hear these here (others can).": "Cet appareil n’a pas de voix coréenne : vous ne les entendrez pas ici (les autres oui).",
 };

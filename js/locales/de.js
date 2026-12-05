@@ -1931,4 +1931,5 @@ export default {
   "{n} lines": "{n} Sätze",
   "{n} recorded": "{n} aufgenommen",
   "{name}’s line": "Satz von {name}",
+  "This device has no Korean voice, so you won’t hear these here (others can).": "Dieses Gerät hat keine koreanische Stimme, du hörst sie hier also nicht (die anderen schon).",
 };

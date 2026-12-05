@@ -2212,3 +2212,7 @@ a.voice-where:hover { text-decoration: underline; color: var(--text); }
 .dub-progress span { display: block; height: 100%; background: var(--accent); transition: width .1s linear; }
 .dub-loading, .dub-end { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: #fff; background: rgba(0, 0, 0, .45); }
 .dub-end strong { font-size: 1.3rem; }
+.voice-tabs { display: flex; justify-content: center; gap: 6px; }
+.voice-tab { padding: 6px 14px; border-radius: 999px; background: var(--sunken); color: var(--text-2); font-weight: 750; font-size: .88rem; }
+.voice-tab.on { background: var(--accent); color: var(--on-accent); }
+.voice-board-note { grid-column: 1 / -1; margin: 2px; font-size: .78rem; color: var(--text-2); }

@@ -1947,4 +1947,5 @@ export default {
   "{n} lines": "{n} falas",
   "{n} recorded": "{n} gravadas",
   "{name}’s line": "Fala de {name}",
+  "This device has no Korean voice, so you won’t hear these here (others can).": "Este dispositivo não tem voz em coreano, então você não vai ouvir aqui (os outros sim).",
 };
