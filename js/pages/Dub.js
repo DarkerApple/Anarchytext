@@ -1,15 +1,25 @@
-// Overdub: open a Dub Mode pack, cast the characters, record every line,
-// then watch (and save) your dub.
+// Overdub: open a Dub Mode pack and dub it, alone or passing the mic around
+// (the studio), or online with friends (a party, see DubParty.js). Lines can
+// be shown in Korean (players' or the device's translations).
 import { html, raw, t, tx, useState, useEffect, useRef } from '../lib.js';
 import { Icon } from '../icons.js';
-import { PageHeader, Spinner, Toggle, cx } from '../components/common.js';
-import { me } from '../store.js';
+import { PageHeader, Spinner, Toggle, Avatar, cx } from '../components/common.js';
+import { me, getUser } from '../store.js';
+import { navigate } from '../router.js';
 import { toast, errorToast } from '../ui.js';
 import { useTitle } from './util.js';
-import { openPack, closePack, newPacks, modUrl, gameUrl, record, play, mixdown } from '../dub.js';
+import { getLang } from '../i18n.js';
+import {
+  openPack, closePack, newPacks, modUrl, gameUrl, record, play, mixdown,
+  loadTr, saveTr, canTranslate, translateLines, packLang, searchUrl,
+} from '../dub.js';
+import { createDubRoom } from '../dubParty.js';
 
 const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const mb = (n) => (n ? (n / 1048576).toFixed(n > 10485760 ? 0 : 1) + ' MB' : '');
+const LANG_LABEL = { ko: '한국어', ru: 'Русский', th: 'ไทย', ja: '日本語', es: 'Español' };
+// A line's words, in Korean when that's what's being shown and there's a translation.
+export const lineText = (l, tr, ko) => (ko && tr?.[l.key]) || l.text;
 
 export function DubPage() {
   useTitle('Overdub');
@@ -18,14 +28,28 @@ export function DubPage() {
   return html`<div class="dub-page">
     <${PageHeader} title="Overdub" sub="Dub a scene with your own voice" backTo="games"/>
     <div class="settings-body stack">
-      ${pack ? html`<${Studio} key=${pack.title} pack=${pack} onClose=${() => setPack(null)}/>`
-        : html`<${Drop} onPack=${setPack}/><${NewPacks}/><${How}/>`}
+      ${pack ? html`<${Studio} key=${pack.id} pack=${pack} onClose=${() => setPack(null)}/>`
+        : html`<${PartyCard}/><${Drop} onPack=${setPack}/><${NewPacks}/><${How}/>`}
     </div>
   </div>`;
 }
 
+function PartyCard() {
+  const [busy, setBusy] = useState(false);
+  const start = async () => {
+    if (!me()) { navigate('login?next=games/dub'); return; }
+    setBusy(true);
+    try { navigate('games/dub/' + await createDubRoom(t('{name}’s dub night', { name: me().name }))); } catch (e) { errorToast(e); setBusy(false); }
+  };
+  return html`<section class="card pad dub-party-card">
+    <span class="dub-party-text"><strong>${t('Dub with friends online')}</strong>
+      <span class="muted small-text">${t('Everyone records their lines at the same time, then you watch the premiere together and vote for the best voice.')}</span></span>
+    <button class="btn btn-primary" onClick=${start} disabled=${busy}><${Icon} name="users" size=${16}/> ${t('Open a dub room')}</button>
+  </section>`;
+}
+
 // ---------------------------------------------------------- open a pack ---
-function Drop({ onPack }) {
+export function Drop({ onPack, title, hint }) {
   const [over, setOver] = useState(false);
   const [busy, setBusy] = useState(false);
   const input = useRef();
@@ -40,8 +64,8 @@ function Drop({ onPack }) {
     onDragOver=${(e) => { e.preventDefault(); setOver(true); }} onDragLeave=${() => setOver(false)}
     onDrop=${(e) => { e.preventDefault(); setOver(false); open(e.dataTransfer.files?.[0]); }}>
     <span class="dub-drop-icon">${busy ? html`<${Spinner}/>` : html`<${Icon} name="upload" size=${30}/>`}</span>
-    <strong>${busy ? t('Opening the pack…') : t('Drop a Dub Mode pack here')}</strong>
-    <span class="muted small-text">${t('A .zip from The Choicer Voicer on GameBanana. It opens on your device; nothing is uploaded.')}</span>
+    <strong>${busy ? t('Opening the pack…') : title || t('Drop a Dub Mode pack here')}</strong>
+    <span class="muted small-text">${hint || t('A .zip from The Choicer Voicer on GameBanana. It opens on your device; nothing is uploaded.')}</span>
     <button type="button" class="btn btn-primary" onClick=${() => input.current?.click()} disabled=${busy}><${Icon} name="upload" size=${16}/> ${t('Choose a file')}</button>
     <input ref=${input} type="file" accept=".zip,application/zip" hidden onChange=${(e) => { open(e.currentTarget.files?.[0]); e.currentTarget.value = ''; }}/>
   </section>`;
@@ -55,15 +79,16 @@ function NewPacks() {
     <h2 class="card-title pad-x party-card-head">${t('New packs on GameBanana')}</h2>
     ${list === null ? html`<div class="center pad"><${Spinner}/></div>`
       : !list.length ? html`<p class="muted small-text pad-x pad-b">${failed ? t('GameBanana didn’t answer. Try again later.') : t('No new packs right now.')}</p>`
-        : html`<div class="dub-packs">${list.map((p) => html`<div key=${p.id} class="dub-pack">
+        : html`<div class="dub-packs">${list.map((p) => { const lang = packLang(p.title); return html`<div key=${p.id} class="dub-pack">
           ${p.image ? html`<img class="dub-pack-img" src=${p.image} alt="" loading="lazy" referrerpolicy="no-referrer" onError=${(e) => { e.currentTarget.style.visibility = 'hidden'; }}/>` : html`<span class="dub-pack-img"></span>`}
-          <span class="dub-pack-text"><strong>${raw(p.title)}</strong><span class="muted small-text">${p.by ? raw(p.by) : null}${p.size ? html`<span class="dot">·</span>${raw(mb(p.size))}` : null}</span></span>
+          <span class="dub-pack-text"><strong>${lang ? html`<span class="dub-lang">${raw(LANG_LABEL[lang] || lang)}</span>` : null}${raw(p.title)}</strong><span class="muted small-text">${p.by ? raw(p.by) : null}${p.size ? html`<span class="dot">·</span>${raw(mb(p.size))}` : null}</span></span>
           <span class="row-gap">
             ${p.download ? html`<a class="btn btn-primary btn-sm" href=${p.download} target="_blank" rel="noopener noreferrer"><${Icon} name="download" size=${14}/> ${t('Download')}</a>` : null}
             <a class="icon-btn sm" href=${modUrl(p.id)} target="_blank" rel="noopener noreferrer" aria-label=${t('Open on GameBanana')} title=${t('Open on GameBanana')}><${Icon} name="external" size=${16}/></a>
           </span>
-        </div>`)}</div>`}
-    <p class="muted small-text pad-x pad-b">${t('Download a pack, then drop the .zip above.')} <a class="link" href=${gameUrl()} target="_blank" rel="noopener noreferrer">${t('See every pack on GameBanana')}</a></p>
+        </div>`; })}</div>`}
+    <p class="muted small-text pad-x pad-b">${t('Download a pack, then drop the .zip above.')} <a class="link" href=${gameUrl()} target="_blank" rel="noopener noreferrer">${t('See every pack on GameBanana')}</a>
+      <span class="dot">·</span><a class="link" href=${searchUrl('korean')} target="_blank" rel="noopener noreferrer">${t('Find Korean packs')}</a></p>
   </section>`;
 }
 
@@ -74,8 +99,30 @@ function How() {
       <li><${Icon} name="download" size=${18}/><span>${t('Get a Dub Mode pack for The Choicer Voicer from GameBanana and drop it here.')}</span></li>
       <li><${Icon} name="users" size=${18}/><span>${t('Play alone, or with friends passing the mic: give each character to someone.')}</span></li>
       <li><${Icon} name="mic" size=${18}/><span>${t('Record every line. Hear the original first if you like.')}</span></li>
+      <li><${Icon} name="globe" size=${18}/><span>${t('Show the lines in Korean to dub it in Korean: write the translations, or let your browser translate them.')}</span></li>
       <li><${Icon} name="play" size=${18}/><span>${t('Watch the scene with your voices, and save it as a sound file.')}</span></li>
     </ul>
+  </section>`;
+}
+
+// ---------------------------------------------------------- translations ---
+// Show the lines in Korean, write the translations, or let the browser make them.
+export function KoreanCard({ pack, tr, setTr, ko, setKo, editing, setEditing, readOnly }) {
+  const [busy, setBusy] = useState(null);
+  const done = pack.lines.filter((l) => tr[l.key]).length;
+  const auto = async () => {
+    setBusy('0');
+    try { const out = await translateLines(pack.lines, 'ko', 'en', (n, all) => setBusy(`${n}/${all}`)); setTr({ ...tr, ...out }); setKo(true); }
+    catch (e) { errorToast(e); }
+    setBusy(null);
+  };
+  return html`<section class="card pad dub-ko">
+    <h2 class="card-title"><${Icon} name="globe" size=${18}/> ${raw('한국어')}</h2>
+    <${Toggle} checked=${ko} onChange=${setKo} label=${t('Show the lines in Korean')} desc=${tx('{n} of {total} lines translated', { n: done, total: pack.lines.length })}/>
+    ${readOnly ? html`<p class="muted small-text">${t('The host’s translations are shown.')}</p>` : html`<div class="row-gap">
+      <button class=${cx('btn btn-outline btn-sm', editing && 'on')} onClick=${() => setEditing(!editing)}><${Icon} name="edit" size=${15}/> ${editing ? t('Done') : t('Write translations')}</button>
+      ${canTranslate() ? html`<button class="btn btn-outline btn-sm" onClick=${auto} disabled=${!!busy}>${busy ? html`<${Spinner} size=${14}/> ${raw(busy)}` : html`<${Icon} name="sparkle" size=${15}/> ${t('Translate on this device')}`}</button>` : null}
+    </div>`}
   </section>`;
 }
 
@@ -87,6 +134,10 @@ function Studio({ pack, onClose }) {
   const [at, setAt] = useState(0);
   const [watching, setWatching] = useState(false);
   const [originals, setOriginals] = useState(true);
+  const [tr, setTrState] = useState(() => loadTr(pack.id));
+  const [ko, setKo] = useState(() => pack.lines.some((l) => tr[l.key]) && getLang() === 'ko');
+  const [editing, setEditing] = useState(false);
+  const setTr = (m) => { setTrState(m); saveTr(pack.id, m); };
   useEffect(() => () => Object.values(takes).forEach((x) => URL.revokeObjectURL(x.url)), []);
   const done = pack.lines.filter((l) => takes[l.key]).length;
   const line = pack.lines[at];
@@ -97,7 +148,7 @@ function Studio({ pack, onClose }) {
   };
   const setTake = (key, take) => setTakes((x) => { if (x[key]) URL.revokeObjectURL(x[key].url); const y = { ...x }; if (take) y[key] = take; else delete y[key]; return y; });
 
-  if (watching) return html`<${Premiere} pack=${pack} takes=${takes} originals=${originals} playerOf=${playerOf} onDone=${() => setWatching(false)}/>`;
+  if (watching) return html`<${Premiere} pack=${pack} takes=${takes} originals=${originals} tr=${tr} ko=${ko} speaker=${(l) => (takes[l.key] ? { name: playerOf(l) } : null)} onDone=${() => setWatching(false)}/>`;
   return html`<section class="card pad dub-head">
       <span class="dub-head-text"><strong>${raw(pack.title)}</strong>
         <span class="muted small-text">${pack.authors.length ? html`${raw(pack.authors.join(', '))}<span class="dot">·</span>` : null}${t('{n} lines', { n: pack.lines.length })}<span class="dot">·</span>${t('{n} recorded', { n: done })}</span></span>
@@ -113,19 +164,11 @@ function Studio({ pack, onClose }) {
       </label>`)}</div>
       <button type="button" class="btn btn-outline btn-sm" onClick=${addPlayer}><${Icon} name="userPlus" size=${15}/> ${t('Add a player')}</button>
     </section>
-    <${Booth} key=${line.key} pack=${pack} line=${line} index=${at} take=${takes[line.key]} player=${playerOf(line)} players=${players.length}
+    <${KoreanCard} pack=${pack} tr=${tr} setTr=${setTr} ko=${ko} setKo=${setKo} editing=${editing} setEditing=${setEditing}/>
+    <${Booth} key=${line.key} lines=${pack.lines} index=${at} take=${takes[line.key]} who=${playerOf(line)} solo=${players.length === 1} text=${lineText(line, tr, ko)}
       onTake=${(take) => setTake(line.key, take)} go=${(i) => setAt(Math.max(0, Math.min(pack.lines.length - 1, i)))}
-      nextPlayer=${pack.lines[at + 1] ? playerOf(pack.lines[at + 1]) : null}/>
-    <section class="card">
-      <h2 class="card-title pad-x party-card-head">${t('Lines')}</h2>
-      <ol class="dub-lines">${pack.lines.map((l, i) => html`<li key=${l.key} class=${cx(i === at && 'now', takes[l.key] && 'done')}>
-        <button type="button" class="dub-line" onClick=${() => setAt(i)}>
-          ${l.image ? html`<img src=${l.image} alt=""/>` : html`<span class="dub-noimg"></span>`}
-          <span class="dub-line-text"><strong>${raw(l.who)}</strong><span>${raw(l.text)}</span></span>
-          <span class="dub-line-meta">${raw(fmt(l.at))}${takes[l.key] ? html`<${Icon} name="check" size=${15}/>` : null}</span>
-        </button>
-      </li>`)}</ol>
-    </section>
+      nextWho=${pack.lines[at + 1] ? playerOf(pack.lines[at + 1]) : null}/>
+    <${LineList} lines=${pack.lines} at=${at} setAt=${setAt} takes=${takes} tr=${tr} ko=${ko} editing=${editing} setTr=${setTr}/>
     <section class="card pad dub-final">
       <${Toggle} checked=${originals} onChange=${setOriginals} label=${t('Use the original voices for lines nobody recorded')}/>
       <div class="row-gap">
@@ -135,8 +178,24 @@ function Studio({ pack, onClose }) {
     </section>`;
 }
 
+export function LineList({ lines, at, setAt, takes, tr, ko, editing, setTr, title }) {
+  return html`<section class="card">
+    <h2 class="card-title pad-x party-card-head">${title || t('Lines')}</h2>
+    <ol class="dub-lines">${lines.map((l, i) => html`<li key=${l.key} class=${cx(i === at && 'now', takes[l.key] && 'done')}>
+      <button type="button" class="dub-line" onClick=${() => setAt?.(i)}>
+        ${l.image ? html`<img src=${l.image} alt=""/>` : html`<span class="dub-noimg"></span>`}
+        <span class="dub-line-text"><strong>${raw(l.who)}</strong><span>${raw(lineText(l, tr, ko))}</span></span>
+        <span class="dub-line-meta">${raw(fmt(l.at))}${takes[l.key] ? html`<${Icon} name="check" size=${15}/>` : null}</span>
+      </button>
+      ${editing ? html`<input class="input dub-tr-input" lang="ko" value=${tr[l.key] || ''} placeholder=${raw(l.text)} aria-label=${tx('Korean for “{line}”', { line: l.text })}
+        onChange=${(e) => setTr({ ...tr, [l.key]: e.currentTarget.value.trim().slice(0, 300) })}/>` : null}
+    </li>`)}</ol>
+  </section>`;
+}
+
 // One line: see it, hear the original, record yours.
-function Booth({ pack, line, index, take, player, players, onTake, go, nextPlayer }) {
+export function Booth({ lines, index, take, who, solo, text, onTake, go, nextWho }) {
+  const line = lines[index];
   const [rec, setRec] = useState(null);
   const [secs, setSecs] = useState(0);
   const audio = useRef(null);
@@ -155,21 +214,21 @@ function Booth({ pack, line, index, take, player, players, onTake, go, nextPlaye
   const stop = async () => {
     const r = rec;
     setRec(null);
-    const take = await r.stop();
-    onTake(take);
-    if (index < pack.lines.length - 1) {
+    const tk = await r.stop();
+    onTake(tk);
+    if (index < lines.length - 1) {
       setTimeout(() => go(index + 1), 350);
-      if (players > 1 && nextPlayer && nextPlayer !== player) toast(tx('Pass the mic to {name}', { name: nextPlayer }), { icon: 'mic' });
+      if (!solo && nextWho && nextWho !== who) toast(tx('Pass the mic to {name}', { name: nextWho }), { icon: 'mic' });
     } else toast(t('That was the last line. Watch your dub!'), { icon: 'check' });
   };
   return html`<section class="card dub-booth">
     <div class="dub-stage">
       ${line.image ? html`<img src=${line.image} alt=""/>` : html`<span class="dub-noimg big"><${Icon} name="mic" size=${40}/></span>`}
-      <span class="dub-sub"><strong>${raw(line.who)}</strong> ${raw(line.text)}</span>
+      <span class="dub-sub"><strong>${raw(line.who)}</strong> ${raw(text || line.text)}</span>
     </div>
     <div class="dub-booth-bar">
-      <span class="dub-booth-who"><span class="muted small-text">${t('Line {n} of {total}', { n: index + 1, total: pack.lines.length })}</span>
-        <strong>${players > 1 ? tx('{name}’s line', { name: player }) : t('Your line')}</strong></span>
+      <span class="dub-booth-who"><span class="muted small-text">${t('Line {n} of {total}', { n: index + 1, total: lines.length })}</span>
+        <strong>${solo ? t('Your line') : tx('{name}’s line', { name: who })}</strong></span>
       <span class="row-gap">
         <button class="btn btn-outline btn-sm" onClick=${() => listen(line.original)} disabled=${!line.original || !!rec}><${Icon} name="volume" size=${15}/> ${t('Original')}</button>
         ${rec ? html`<button class="btn btn-danger btn-sm dub-rec on" onClick=${stop}><span class="dub-dot"></span> ${t('Stop')} ${raw(secs.toFixed(1) + 's')}</button>`
@@ -178,7 +237,7 @@ function Booth({ pack, line, index, take, player, players, onTake, go, nextPlaye
       </span>
       <span class="row-gap dub-nav">
         <button class="icon-btn" onClick=${() => go(index - 1)} disabled=${index === 0 || !!rec} aria-label=${t('Previous line')} title=${t('Previous line')}><${Icon} name="chevronLeft" size=${18}/></button>
-        <button class="icon-btn" onClick=${() => go(index + 1)} disabled=${index === pack.lines.length - 1 || !!rec} aria-label=${t('Next line')} title=${t('Next line')}><${Icon} name="chevronRight" size=${18}/></button>
+        <button class="icon-btn" onClick=${() => go(index + 1)} disabled=${index === lines.length - 1 || !!rec} aria-label=${t('Next line')} title=${t('Next line')}><${Icon} name="chevronRight" size=${18}/></button>
       </span>
     </div>
   </section>`;
@@ -202,46 +261,53 @@ function SaveButton({ pack, takes, originals }) {
   return html`<button class="btn btn-outline" onClick=${save} disabled=${busy}>${busy ? html`<${Spinner} size=${16}/>` : html`<${Icon} name="download" size=${16}/>`} ${t('Save as a sound file')}</button>`;
 }
 
-// The premiere: the scene (or its pictures) with your voices.
-function Premiere({ pack, takes, originals, playerOf, onDone }) {
+// The premiere: the scene (or its pictures) with your voices. speaker(line):
+// who voiced it ({ name, user }), shown over the picture. startAt: a clock
+// time to start at (so a party starts together).
+export function Premiere({ pack, takes, originals, tr, ko, speaker, onDone, startAt, doneLabel }) {
   const [player, setPlayer] = useState(null);
   const [now, setNow] = useState(0);
   const video = useRef();
   useEffect(() => {
     let alive = true;
     let p = null;
-    play(pack, takes, { originals }).then((x) => {
+    const wait = Math.max(0, (startAt || 0) - Date.now());
+    const go = () => play(pack, takes, { originals }).then((x) => {
       if (!alive) { x.stop(); return; }
       p = x;
       setPlayer(x);
       const v = video.current;
       if (v) { v.muted = true; v.currentTime = 0; setTimeout(() => v.play().catch(() => {}), Math.max(0, (x.start - x.ctx.currentTime) * 1000)); }
-    }).catch((e) => { errorToast(e); onDone(); });
-    return () => { alive = false; p?.stop(); };
+    }).catch((e) => { errorToast(e); onDone?.(); });
+    const timer = setTimeout(go, Math.max(0, wait - 300));
+    return () => { alive = false; clearTimeout(timer); p?.stop(); };
   }, []);
   useEffect(() => {
     if (!player) return undefined;
     const i = setInterval(() => {
       const s = Math.max(0, player.ctx.currentTime - player.start);
       setNow(s);
-      if (s > player.length) { clearInterval(i); }
+      if (s > player.length) clearInterval(i);
     }, 100);
     return () => clearInterval(i);
   }, [player]);
   const current = [...pack.lines].reverse().find((l) => l.at <= now + 0.05) || pack.lines[0];
   const speaking = pack.lines.find((l) => now >= l.at && now < l.at + 3.5);
+  const who = speaking && speaker?.(speaking);
   const ended = player && now > player.length;
+  const u = who?.user && getUser(who.user);
   return html`<section class="card dub-premiere">
     <div class="dub-stage big">
       ${pack.video ? html`<video ref=${video} src=${pack.video} playsinline muted></video>` : current?.image ? html`<img src=${current.image} alt=""/>` : null}
-      ${speaking && !ended ? html`<span class="dub-sub"><strong>${raw(speaking.who)}</strong> ${raw(speaking.text)}${takes[speaking.key] ? html`<em> — ${raw(playerOf(speaking))}</em>` : null}</span>` : null}
-      ${!player ? html`<span class="dub-loading"><${Spinner}/></span>` : null}
+      ${who && !ended ? html`<span class="dub-speaker">${u ? html`<${Avatar} user=${u} size=${34} link=${false}/>` : html`<${Icon} name="mic" size=${18}/>`}<span>${raw(who.name)}</span></span>` : null}
+      ${speaking && !ended ? html`<span class="dub-sub"><strong>${raw(speaking.who)}</strong> ${raw(lineText(speaking, tr, ko))}</span>` : null}
+      ${!player ? html`<span class="dub-loading"><${Spinner}/>${startAt ? html`<strong>${t('The premiere is about to start…')}</strong>` : null}</span>` : null}
       ${ended ? html`<span class="dub-end"><${Icon} name="trophy" size=${30}/><strong>${t('That’s a wrap!')}</strong></span>` : null}
     </div>
     <div class="dub-booth-bar">
       <span class="dub-progress"><span style=${{ width: player ? Math.min(100, (now / player.length) * 100) + '%' : '0%' }}></span></span>
       <span class="muted small-text">${raw(fmt(now))}${player ? raw(' / ' + fmt(player.length)) : null}</span>
-      <button class="btn btn-outline btn-sm" onClick=${onDone}><${Icon} name=${ended ? 'arrowLeft' : 'pause'} size=${15}/> ${ended ? t('Back to the booth') : t('Stop')}</button>
+      ${onDone ? html`<button class="btn btn-outline btn-sm" onClick=${onDone}><${Icon} name=${ended ? 'arrowLeft' : 'pause'} size=${15}/> ${ended ? doneLabel || t('Back to the booth') : t('Stop')}</button>` : null}
     </div>
   </section>`;
 }

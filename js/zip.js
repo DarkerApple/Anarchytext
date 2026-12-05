@@ -2,6 +2,15 @@
 // file's contents. Handles stored and deflated files, which is what zip
 // tools make. Uses the browser's own decompression.
 const u16 = (b, o) => b[o] | (b[o + 1] << 8);
+// Text from a zip: UTF-8 if it is, else the Korean Windows encoding (CP949),
+// which many zip tools on Korean Windows still use for names and text files.
+const utf8 = new TextDecoder('utf-8', { fatal: true });
+let korean = null;
+export function decodeText(bytes) {
+  try { return utf8.decode(bytes).replace(/^\uFEFF/, ''); } catch {
+    try { korean = korean || new TextDecoder('euc-kr'); return korean.decode(bytes); } catch { return new TextDecoder('utf-8').decode(bytes); }
+  }
+}
 const u32 = (b, o) => (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)) >>> 0;
 
 export async function openZip(file) {
@@ -15,9 +24,9 @@ export async function openZip(file) {
   const count = u16(buf, end + 10);
   let p = u32(buf, end + 16);
   const entries = [];
-  const utf8 = new TextDecoder('utf-8');
   for (let n = 0; n < count; n++) {
     if (u32(buf, p) !== 0x02014b50) throw new Error('That .zip file looks broken');
+    const flags = u16(buf, p + 8);
     const method = u16(buf, p + 10);
     const compressed = u32(buf, p + 20);
     const size = u32(buf, p + 24);
@@ -25,7 +34,8 @@ export async function openZip(file) {
     const extraLen = u16(buf, p + 30);
     const commentLen = u16(buf, p + 32);
     const offset = u32(buf, p + 42);
-    const name = utf8.decode(buf.subarray(p + 46, p + 46 + nameLen));
+    const raw = buf.subarray(p + 46, p + 46 + nameLen);
+    const name = flags & 0x800 ? new TextDecoder('utf-8').decode(raw) : decodeText(raw);
     if (!name.endsWith('/')) entries.push({ name, method, size, compressed, offset });
     p += 46 + nameLen + extraLen + commentLen;
   }

@@ -7,7 +7,7 @@
 // Everything stays on your device: the pack is opened in the browser and
 // your recordings are never uploaded. The list of new packs comes from
 // GameBanana's public API; you download a pack there and drop it here.
-import { openZip } from './zip.js';
+import { openZip, decodeText } from './zip.js';
 
 export const GAME_ID = 20674; // The Choicer Voicer
 const API = 'https://api.gamebanana.com';
@@ -51,7 +51,7 @@ export async function openPack(file) {
     if (!byStem.has(k)) byStem.set(k, {});
     byStem.get(k)[ext(e.name)] = e;
   }
-  const text = async (e) => new TextDecoder('utf-8').decode(await zip.read(e));
+  const text = async (e) => decodeText(await zip.read(e));
   const url = async (e) => (e ? URL.createObjectURL(new Blob([await zip.read(e)], { type: TYPES[ext(e.name)] || 'application/octet-stream' })) : null);
   const find = (re) => zip.entries.find((e) => re.test(base(e.name))) || null;
   const infoEntry = find(/^_pack_info\.ini$/i);
@@ -78,8 +78,44 @@ export async function openPack(file) {
   const canVideo = !!(video && document.createElement('video').canPlayType(videoType === 'video/ogg' ? 'video/ogg; codecs="theora"' : videoType));
   const title = info.title || stem(file.name);
   const authors = Array.isArray(info.authors) ? info.authors : info.authors ? [info.authors] : [];
-  return { title: String(title), authors, lines, video: canVideo ? video : null, backing, characters: [...new Set(lines.map((l) => l.who))] };
+  const pack = { title: String(title), authors, lines, video: canVideo ? video : null, backing, characters: [...new Set(lines.map((l) => l.who))] };
+  pack.id = packId(pack);
+  return pack;
 }
+// The same pack on everyone's device gets the same id (so a party knows
+// everyone dropped the same one).
+export function packId(pack) {
+  const s = pack.title + '|' + pack.lines.map((l) => l.key + '@' + l.at).join(',');
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); }
+  return (h >>> 0).toString(36) + pack.lines.length.toString(36);
+}
+
+// --------------------------------------------------------- translations ---
+// Lines can carry a translation (Korean for now), written by players or made
+// on the device by the browser's built-in translator where there is one.
+// Kept on this device, per pack; a party shares the host's.
+export const TR_LANGS = [{ id: 'ko', name: '한국어' }];
+const trKey = (id, lang) => `anarchytext.dubTr.${id}.${lang}`;
+export function loadTr(id, lang = 'ko') { try { return JSON.parse(localStorage.getItem(trKey(id, lang)) || '{}') || {}; } catch { return {}; } }
+export function saveTr(id, map, lang = 'ko') { try { localStorage.setItem(trKey(id, lang), JSON.stringify(map)); } catch { /* private window */ } }
+export const canTranslate = () => typeof window.Translator !== 'undefined';
+// Translate every line on this device. Returns { key: text }.
+export async function translateLines(lines, lang = 'ko', from = 'en', onProgress) {
+  if (!canTranslate()) throw new Error('This browser can’t translate on the device. Type the translations instead.');
+  const ok = await window.Translator.availability({ sourceLanguage: from, targetLanguage: lang });
+  if (ok === 'unavailable') throw new Error('This browser can’t translate this language yet. Type the translations instead.');
+  const tr = await window.Translator.create({ sourceLanguage: from, targetLanguage: lang });
+  const out = {};
+  let n = 0;
+  for (const l of lines) { out[l.key] = await tr.translate(l.text); onProgress?.(++n, lines.length); }
+  return out;
+}
+// Packs whose title says they're in a language (e.g. "[KOR]", "한국어", "korean dub").
+const LANG_TAGS = { ko: /\[(KOR?|KR)\]|한국|korean|\p{Script=Hangul}/iu, ru: /\[RUS?\]|russian/i, th: /thai|\p{Script=Thai}/iu, ja: /\[(JPN?|JA)\]|japanese|\p{Script=Hiragana}|\p{Script=Katakana}/iu, es: /\[(ESP?|SPA)\]|spanish|español/i };
+export function packLang(title) { for (const [k, re] of Object.entries(LANG_TAGS)) if (re.test(title || '')) return k; return null; }
+export const searchUrl = (words) => `https://gamebanana.com/search?_sSearchString=${encodeURIComponent(words)}&_idGameRow=${GAME_ID}`;
+
 export function closePack(pack) {
   if (!pack) return;
   for (const u of [pack.video, pack.backing, ...pack.lines.flatMap((l) => [l.image, l.original])]) if (u) URL.revokeObjectURL(u);
