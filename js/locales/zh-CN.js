@@ -1716,4 +1716,9 @@ export default {
   "Close the game": "关闭游戏",
   "Can’t load this game.": "无法加载这个游戏。",
   "This game doesn’t exist any more.": "这个游戏已经不存在了。",
+  "Paste and add": "粘贴并添加",
+  "Browse YouTube": "浏览 YouTube",
+  "Copied a video’s link? Add it in one tap.": "复制了视频链接？一键添加。",
+  "Or find it on YouTube, tap Share → Copy link, and come back.": "或在 YouTube 上找到它，点分享 → 复制链接，然后回来。",
+  "Paste the link into the box": "把链接粘贴到框里",
 };

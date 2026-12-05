@@ -521,9 +521,8 @@ function AddPanel({ room }) {
     const info = infoFor(r);
     if (info) add(info, r.url);
   };
-  const addLink = async (e) => {
-    e && e.preventDefault();
-    const v = text.link.trim();
+  const addLink = (e) => { e && e.preventDefault(); return addUrl(text.link.trim()); };
+  const addUrl = async (v) => {
     if (!v) return;
     if (!classify(v)) { toast('That isn’t a link', { kind: 'error', icon: 'alert' }); return; }
     setAdding('link');
@@ -534,6 +533,34 @@ function AddPanel({ room }) {
     if (allow === 'music' && info.kind === 'youtube' && info.music == null) info = { ...info, music: true };
     if (await add(info, 'link')) setText((x) => ({ ...x, link: '' }));
   };
+  // YouTube can't be shown inside another site, and a site can't see what you
+  // click in a YouTube tab. So: find the video on YouTube, tap its "Copy link",
+  // come back, and "Paste and add" reads the copied link and adds it.
+  const linkRef = useRef(null);
+  const [back, setBack] = useState(false); // came back from looking on YouTube
+  const away = useRef(false);
+  useEffect(() => {
+    const onVisible = () => { if (document.visibilityState === 'visible' && away.current) { away.current = false; setBack(true); } };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onVisible);
+    return () => { document.removeEventListener('visibilitychange', onVisible); window.removeEventListener('focus', onVisible); };
+  }, []);
+  const lookOnYouTube = () => { away.current = true; setBack(false); };
+  const pasteAndAdd = async () => {
+    let copied = '';
+    try { copied = (await navigator.clipboard.readText()).trim(); } catch { /* the browser said no */ }
+    // "Copy link" gives just the link; sharing sometimes adds words around it.
+    const url = (copied.match(/https?:\/\/\S+/) || [])[0] || copied;
+    if (url && classify(url)) { setBack(false); await addUrl(url); return; }
+    // Couldn't read it: paste by hand.
+    setTab('link');
+    setTimeout(() => linkRef.current?.focus(), 50);
+    toast(copied ? 'That isn’t a link' : 'Paste the link into the box', { icon: 'link' });
+  };
+  const pasteBtn = (cls = 'btn btn-outline btn-sm') => html`<button type="button" class=${cls} onClick=${pasteAndAdd} disabled=${!!adding || full}>
+    ${adding === 'link' ? html`<span class="spinner small"></span>` : html`<${Icon} name="clipboard" size=${15}/>`} ${t('Paste and add')}</button>`;
+  const ytBtn = (q) => html`<a class="btn btn-outline btn-sm" href=${q ? youtubeSearchUrl(q) : 'https://www.youtube.com/'} target="_blank" rel="noopener noreferrer" onClick=${lookOnYouTube}>
+    <${Icon} name="external" size=${15}/> ${q ? t('Search on YouTube') : t('Browse YouTube')}</a>`;
   const search = async (e) => {
     e.preventDefault();
     const q = text[tab].trim();
@@ -563,36 +590,35 @@ function AddPanel({ room }) {
     <${Tabs} tabs=${tabs} active=${tab} onChange=${setTab}/>
     <div class="pad party-add-body">
       ${tab === 'link' ? html`<form class="party-search" onSubmit=${addLink}>
-          <input class="input" type="url" inputMode="url" value=${text.link} onInput=${(e) => setQ(e.currentTarget.value)} placeholder="https://…" aria-label="Link"/>
+          <input class="input" type="url" inputMode="url" ref=${linkRef} value=${text.link} onInput=${(e) => setQ(e.currentTarget.value)} placeholder="https://…" aria-label="Link"/>
           <button class="btn btn-primary" type="submit" disabled=${!text.link.trim() || !!adding}>${adding === 'link' ? html`<span class="spinner small"></span>` : html`<${Icon} name="plus" size=${16}/>`} Add</button>
         </form>
-        <p class="field-hint">${t(LINK_HINT[allow])}</p>`
+        <p class="field-hint">${t(LINK_HINT[allow])}</p>
+        <div class="row-gap">${pasteBtn()}</div>`
       : html`<form class="party-search" onSubmit=${search}>
           <input class="input" type="search" enterKeyHint="search" value=${text[tab]} onInput=${(e) => setQ(e.currentTarget.value)}
             placeholder=${tab === 'youtube' ? 'Search YouTube' : 'Search the web'} aria-label=${tab === 'youtube' ? 'Search YouTube' : 'Search the web'}/>
           <button class="btn btn-primary" type="submit" disabled=${!text[tab].trim() || cur.status === 'loading'}><${Icon} name="search" size=${16}/> Search</button>
         </form>
         ${tab === 'web' && cur.status !== 'done' ? html`<p class="field-hint">${t(WEB_HINT[allow] || WEB_HINT.any)}</p>` : null}
+        ${tab === 'youtube' ? html`<div class=${cx('party-yt-copy', back && 'back')}>
+          <span class=${cx('small-text', !back && 'muted')}>${back ? t('Copied a video’s link? Add it in one tap.') : t('Or find it on YouTube, tap Share → Copy link, and come back.')}</span>
+          <div class="row-gap">${ytBtn(text.youtube.trim())}${pasteBtn(back ? 'btn btn-primary btn-sm' : 'btn btn-outline btn-sm')}</div>
+        </div>` : null}
         ${cur.status === 'loading' ? html`<div class="center pad"><${Spinner}/></div>` : null}
         ${cur.status === 'error' ? html`<p class="field-error">${cur.message}</p>
-          ${tab === 'youtube' ? html`<div class="row-gap party-fallback-btns">
-            <a class="btn btn-outline btn-sm" href=${youtubeSearchUrl(cur.q)} target="_blank" rel="noopener noreferrer"><${Icon} name="external" size=${15}/> ${t('Search on YouTube')}</a>
-            <button class="btn btn-ghost btn-sm" onClick=${() => setTab('link')}><${Icon} name="link" size=${15}/> Paste a link</button>
-          </div>` : null}` : null}
+          ${tab === 'youtube' ? html`<div class="row-gap party-fallback-btns">${ytBtn(cur.q)}${pasteBtn()}</div>` : null}` : null}
         ${cur.status === 'done' && cur.fallback === 'quota' ? html`<div class="party-fallback">
           <p class="small-text">${allow === 'youtube' ? t('YouTube search is out of free searches for today. Find the video on YouTube, then paste its link here.')
             : t('YouTube search is out of free searches for today, so these are from the web instead. For a YouTube video, find it on YouTube, then paste its link here.')}</p>
-          <div class="row-gap">
-            <a class="btn btn-outline btn-sm" href=${youtubeSearchUrl(cur.q)} target="_blank" rel="noopener noreferrer"><${Icon} name="external" size=${15}/> ${t('Search on YouTube')}</a>
-            <button class="btn btn-ghost btn-sm" onClick=${() => setTab('link')}><${Icon} name="link" size=${15}/> Paste a link</button>
-          </div>
+          <div class="row-gap">${ytBtn(cur.q)}${pasteBtn()}</div>
         </div>` : null}
         ${cur.status === 'unconfigured' ? html`<div class="party-fallback">
           <p class="small-text">${REMOTE ? t('Search inside Anarchytext isn’t switched on yet.') : t('Search isn’t available in the demo.')} ${t('Search in a new tab, then copy the link and paste it here.')}</p>
           <div class="row-gap">
-            <a class="btn btn-outline btn-sm" href=${tab === 'youtube' ? youtubeSearchUrl(cur.q) : webSearchUrl(cur.q)} target="_blank" rel="noopener noreferrer">
-              <${Icon} name="external" size=${15}/> ${tab === 'youtube' ? t('Search on YouTube') : t('Search the web')}</a>
-            <button class="btn btn-ghost btn-sm" onClick=${() => setTab('link')}><${Icon} name="link" size=${15}/> Paste a link</button>
+            ${tab === 'youtube' ? ytBtn(cur.q) : html`<a class="btn btn-outline btn-sm" href=${webSearchUrl(cur.q)} target="_blank" rel="noopener noreferrer" onClick=${lookOnYouTube}>
+              <${Icon} name="external" size=${15}/> ${t('Search the web')}</a>`}
+            ${pasteBtn()}
           </div>
         </div>` : null}
         ${cur.status === 'done' ? (cur.results.length ? html`<ul class="party-results">

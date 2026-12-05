@@ -1717,4 +1717,9 @@ export default {
   "Close the game": "Закрыть игру",
   "Can’t load this game.": "Не удаётся загрузить игру.",
   "This game doesn’t exist any more.": "Этой игры больше нет.",
+  "Paste and add": "Вставить и добавить",
+  "Browse YouTube": "Открыть YouTube",
+  "Copied a video’s link? Add it in one tap.": "Скопировали ссылку на видео? Добавьте одним нажатием.",
+  "Or find it on YouTube, tap Share → Copy link, and come back.": "Или найдите на YouTube, нажмите «Поделиться» → «Копировать ссылку» и вернитесь.",
+  "Paste the link into the box": "Вставьте ссылку в поле",
 };

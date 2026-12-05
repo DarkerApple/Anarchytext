@@ -1692,4 +1692,9 @@ export default {
   "Close the game": "Cerrar el juego",
   "Can’t load this game.": "No se puede cargar este juego.",
   "This game doesn’t exist any more.": "Este juego ya no existe.",
+  "Paste and add": "Pegar y añadir",
+  "Browse YouTube": "Explorar YouTube",
+  "Copied a video’s link? Add it in one tap.": "¿Copiaste el enlace de un video? Añádelo con un toque.",
+  "Or find it on YouTube, tap Share → Copy link, and come back.": "O búscalo en YouTube, toca Compartir → Copiar enlace y vuelve.",
+  "Paste the link into the box": "Pega el enlace en el cuadro",
 };

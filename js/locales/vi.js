@@ -1707,4 +1707,9 @@ export default {
   "Close the game": "Đóng trò chơi",
   "Can’t load this game.": "Không tải được trò chơi này.",
   "This game doesn’t exist any more.": "Trò chơi này không còn nữa.",
+  "Paste and add": "Dán và thêm",
+  "Browse YouTube": "Duyệt YouTube",
+  "Copied a video’s link? Add it in one tap.": "Đã sao chép liên kết video? Thêm chỉ với một chạm.",
+  "Or find it on YouTube, tap Share → Copy link, and come back.": "Hoặc tìm trên YouTube, chạm Chia sẻ → Sao chép đường liên kết rồi quay lại.",
+  "Paste the link into the box": "Dán liên kết vào ô",
 };

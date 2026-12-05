@@ -1873,3 +1873,7 @@ input, textarea, select, [contenteditable], [contenteditable] * { -webkit-user-s
 .mini-game-note { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; border-radius: var(--r); background: var(--sunken); min-width: 0; overflow-wrap: anywhere; }
 .mini-game .game-board { min-width: 0; }
 .mini-game .game-board > * { max-width: 100%; }
+
+/* Watch Party: find it on YouTube, copy its link, paste and add. */
+.party-yt-copy { display: grid; gap: 8px; padding: 10px 12px; border: 1px dashed var(--border-strong); border-radius: var(--r); min-width: 0; }
+.party-yt-copy.back { border-style: solid; border-color: var(--accent); background: var(--accent-softer, var(--sunken)); }

@@ -1716,4 +1716,9 @@ export default {
   "Close the game": "ゲームを閉じる",
   "Can’t load this game.": "ゲームを読み込めません。",
   "This game doesn’t exist any more.": "このゲームはもうありません。",
+  "Paste and add": "貼り付けて追加",
+  "Browse YouTube": "YouTubeを見る",
+  "Copied a video’s link? Add it in one tap.": "動画のリンクをコピーしましたか？ワンタップで追加できます。",
+  "Or find it on YouTube, tap Share → Copy link, and come back.": "またはYouTubeで探して「共有」→「リンクをコピー」を押し、戻ってきてください。",
+  "Paste the link into the box": "ボックスにリンクを貼り付けてください",
 };

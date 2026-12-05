@@ -1665,4 +1665,9 @@ export default {
   "Close the game": "Fermer la partie",
   "Can’t load this game.": "Impossible de charger la partie.",
   "This game doesn’t exist any more.": "Cette partie n’existe plus.",
+  "Paste and add": "Coller et ajouter",
+  "Browse YouTube": "Parcourir YouTube",
+  "Copied a video’s link? Add it in one tap.": "Lien d’une vidéo copié ? Ajoutez-le d’un geste.",
+  "Or find it on YouTube, tap Share → Copy link, and come back.": "Ou trouvez-la sur YouTube, touchez Partager → Copier le lien, puis revenez.",
+  "Paste the link into the box": "Collez le lien dans la case",
 };

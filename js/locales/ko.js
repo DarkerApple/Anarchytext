@@ -1716,4 +1716,9 @@ export default {
   "Close the game": "게임 닫기",
   "Can’t load this game.": "게임을 불러올 수 없어요.",
   "This game doesn’t exist any more.": "이 게임은 더 이상 없어요.",
+  "Paste and add": "붙여 넣고 추가",
+  "Browse YouTube": "YouTube 둘러보기",
+  "Copied a video’s link? Add it in one tap.": "영상 링크를 복사했나요? 한 번에 추가하세요.",
+  "Or find it on YouTube, tap Share → Copy link, and come back.": "또는 YouTube에서 찾아 공유 → 링크 복사를 누르고 돌아오세요.",
+  "Paste the link into the box": "상자에 링크를 붙여 넣으세요",
 };

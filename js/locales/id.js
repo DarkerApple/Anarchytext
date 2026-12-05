@@ -1678,4 +1678,9 @@ export default {
   "Close the game": "Tutup game",
   "Can’t load this game.": "Tidak bisa memuat game ini.",
   "This game doesn’t exist any more.": "Game ini sudah tidak ada.",
+  "Paste and add": "Tempel dan tambahkan",
+  "Browse YouTube": "Jelajahi YouTube",
+  "Copied a video’s link? Add it in one tap.": "Sudah menyalin tautan video? Tambahkan dengan sekali ketuk.",
+  "Or find it on YouTube, tap Share → Copy link, and come back.": "Atau cari di YouTube, ketuk Bagikan → Salin link, lalu kembali.",
+  "Paste the link into the box": "Tempel tautannya ke kotak",
 };
