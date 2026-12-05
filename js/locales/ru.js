@@ -1938,4 +1938,13 @@ export default {
   "Ding": "Дзынь",
   "Crickets": "Сверчки",
   "Ta-da": "Та-да",
+  "Full screen (soundboard)": "Во весь экран (звуки)",
+  "Exit full screen": "Выйти из полноэкранного режима",
+  "Bruh": "Бро",
+  "Au yeah": "О да",
+  "Laugh": "Смех",
+  "Boom": "Бум",
+  "Gong": "Гонг",
+  "Splash": "Плюх",
+  "Flush": "Смыв",
 };

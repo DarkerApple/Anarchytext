@@ -9,7 +9,7 @@ import { useEffect, useReducer, useState } from './lib.js';
 import * as R from './remote.js';
 import { state, REMOTE, ActionError } from './store.js';
 import { uid as localId } from './utils.js';
-import { soundById, playSound } from './sounds.js';
+import { soundById, playSound, preloadSounds } from './sounds.js';
 
 export const MAX_VOICE = 8;
 // Public servers that help two browsers find a way to each other.
@@ -101,6 +101,7 @@ class Voice {
     this.pendingIce = {};
     this.speaking = new Set();
     this.bursts = []; // a sound's emoji floating over who played it: { id, peer, emoji }
+    this.big = false; // the full-screen call is open
     this.lastSound = 0;
     this.muted = false;
     this.deafened = false;
@@ -136,6 +137,7 @@ class Voice {
     }
     if (this.room !== room) return;
     this.status = 'live';
+    preloadSounds();
     this.emit();
   }
   leave() { this.cleanup(); }
@@ -254,7 +256,8 @@ class Voice {
   // floats up over your picture, so they know who it was).
   sound(id) {
     const s = soundById(id);
-    if (!this.me || !s || Date.now() - this.lastSound < 900) return;
+    // Sounds are sent from the full-screen call only.
+    if (!this.me || !s || !this.big || Date.now() - this.lastSound < 900) return;
     this.lastSound = Date.now();
     this.link?.send('sfx', { peer: this.me.peer, id });
     if (!this.deafened && this.soundsOn) playSound(id, this.soundVolume);
@@ -271,6 +274,7 @@ class Voice {
     if (!this.deafened && this.soundsOn) playSound(s.id, this.soundVolume);
     this.burst(p.peer, s.emoji);
   }
+  setBig(on) { this.big = !!on && this.joined; this.emit(); }
   setSoundsOn(on) {
     this.soundsOn = on;
     try { localStorage.setItem('anarchytext.voiceSounds', on ? '1' : '0'); } catch { /* private window */ }

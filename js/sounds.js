@@ -1,13 +1,20 @@
-// Soundboard sounds for voice calls, made right in the browser (no sound
-// files): short, silly effects anyone in a call can play for everyone.
+// Soundboard sounds for voice calls: meme sounds (free CC0 recordings from
+// OpenGameArt, in assets/sounds; see CREDITS.txt there) and a few made right
+// in the browser. Anyone in a call can play one for everyone.
 export const SOUNDS = [
+  { id: 'bruh', emoji: '🗿', name: 'Bruh', file: 'bruh' },
+  { id: 'auyeah', emoji: '😎', name: 'Au yeah', file: 'au-yeah' },
+  { id: 'laugh', emoji: '😂', name: 'Laugh', file: 'laugh' },
+  { id: 'boom', emoji: '💥', name: 'Boom', file: 'boom' },
   { id: 'airhorn', emoji: '📯', name: 'Airhorn' },
   { id: 'rimshot', emoji: '🥁', name: 'Ba-dum-tss' },
-  { id: 'applause', emoji: '👏', name: 'Applause' },
   { id: 'trombone', emoji: '🎺', name: 'Sad trombone' },
-  { id: 'boing', emoji: '🤸', name: 'Boing' },
-  { id: 'ding', emoji: '🔔', name: 'Ding' },
+  { id: 'boing', emoji: '🤸', name: 'Boing', file: 'boing' },
+  { id: 'gong', emoji: '🔔', name: 'Gong', file: 'gong' },
+  { id: 'splash', emoji: '💦', name: 'Splash', file: 'splash' },
+  { id: 'flush', emoji: '🚽', name: 'Flush', file: 'flush' },
   { id: 'crickets', emoji: '🦗', name: 'Crickets' },
+  { id: 'applause', emoji: '👏', name: 'Applause' },
   { id: 'tada', emoji: '🎉', name: 'Ta-da' },
 ];
 export const soundById = (id) => SOUNDS.find((s) => s.id === id) || null;
@@ -81,13 +88,6 @@ const MAKERS = {
   trombone(c, o) {
     [[294, 0, 0.35], [277, 0.4, 0.35], [262, 0.8, 0.35], [247, 1.2, 1.1]].forEach(([f, at, dur], i) => tone(c, o, { type: 'sawtooth', freq: f, to: i === 3 ? 230 : undefined, at, dur, vol: 0.16, attack: 0.04, vibrato: i === 3 ? 6 : 2 }));
   },
-  boing(c, o) {
-    tone(c, o, { freq: 120, to: 520, dur: 0.12, vol: 0.4 });
-    tone(c, o, { freq: 520, to: 160, at: 0.12, dur: 0.5, vol: 0.35, vibrato: 30 });
-  },
-  ding(c, o) {
-    for (const [f, v] of [[1318, 0.3], [2636, 0.1], [3955, 0.05]]) tone(c, o, { freq: f, dur: 1.4, vol: v, attack: 0.003 });
-  },
   crickets(c, o) {
     for (let r = 0; r < 3; r++) for (let i = 0; i < 4; i++) tone(c, o, { type: 'triangle', freq: 4400, at: r * 0.55 + i * 0.05, dur: 0.035, vol: 0.12, attack: 0.003 });
   },
@@ -97,16 +97,36 @@ const MAKERS = {
   },
 };
 
+// The recorded ones, loaded once.
+const loaded = new Map();
+function load(file) {
+  if (!loaded.has(file)) {
+    const p = fetch(new URL(`assets/sounds/${file}.mp3`, document.baseURI)).then((r) => r.arrayBuffer()).then((b) => audio().decodeAudioData(b));
+    p.catch(() => loaded.delete(file));
+    loaded.set(file, p);
+  }
+  return loaded.get(file);
+}
+export function preloadSounds() { for (const s of SOUNDS) if (s.file) load(s.file).catch(() => {}); }
+
 // Play one (volume 0..1).
-export function playSound(id, volume = 0.8) {
-  const make = MAKERS[id];
-  if (!make) return;
+export async function playSound(id, volume = 0.8) {
+  const s = soundById(id);
+  if (!s) return;
   try {
     const c = audio();
     const out = c.createGain();
     out.gain.value = Math.max(0, Math.min(1, volume));
     out.connect(c.destination);
-    make(c, out);
-    setTimeout(() => out.disconnect(), 3500);
+    if (s.file) {
+      const src = c.createBufferSource();
+      src.buffer = await load(s.file);
+      src.connect(out);
+      src.start();
+      src.onended = () => out.disconnect();
+    } else {
+      MAKERS[id]?.(c, out);
+      setTimeout(() => out.disconnect(), 3500);
+    }
   } catch { /* no sound in this browser */ }
 }

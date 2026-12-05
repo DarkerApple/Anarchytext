@@ -1876,4 +1876,10 @@ export default {
   "Sad trombone": "Trauriges Posaune",
   "Crickets": "Grillen",
   "Ta-da": "Tadaa",
+  "Full screen (soundboard)": "Vollbild (Soundboard)",
+  "Exit full screen": "Vollbild beenden",
+  "Laugh": "Lachen",
+  "Boom": "Bumm",
+  "Splash": "Platsch",
+  "Flush": "Spülung",
 };

@@ -1891,4 +1891,11 @@ export default {
   "Sad trombone": "Trombone triste",
   "Crickets": "Grilos",
   "Ta-da": "Tcharam",
+  "Full screen (soundboard)": "Tela cheia (efeitos)",
+  "Exit full screen": "Sair da tela cheia",
+  "Laugh": "Risada",
+  "Boom": "Bum",
+  "Gong": "Gongo",
+  "Splash": "Tchibum",
+  "Flush": "Descarga",
 };

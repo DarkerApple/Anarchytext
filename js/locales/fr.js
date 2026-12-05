@@ -1876,4 +1876,10 @@ export default {
   "Boing": "Boïng",
   "Crickets": "Criquets",
   "Ta-da": "Tadaa",
+  "Full screen (soundboard)": "Plein écran (boîte à sons)",
+  "Exit full screen": "Quitter le plein écran",
+  "Laugh": "Rire",
+  "Boom": "Boum",
+  "Splash": "Plouf",
+  "Flush": "Chasse d’eau",
 };

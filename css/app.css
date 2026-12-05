@@ -2151,4 +2151,23 @@ a.voice-where:hover { text-decoration: underline; color: var(--text); }
   80% { opacity: 1; }
   100% { opacity: 0; transform: translate(calc(-50% + var(--dx, 0px)), -46px) scale(1); }
 }
-@media (max-width: 699px) { .voice-board { flex: 1 1 100%; order: 3; } }
+
+/* the full-screen call */
+.voice-face { position: relative; display: inline-flex; border-radius: 50%; }
+.voice-person.talking .voice-face { box-shadow: 0 0 0 2px var(--repost); }
+.voice-person.talking { box-shadow: none; }
+.voice-person.tile { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 14px; border-radius: var(--r-lg); background: var(--surface); border: 1px solid var(--border); min-width: 140px; }
+.voice-person.tile.talking .voice-face { box-shadow: 0 0 0 4px var(--repost); }
+.voice-person.tile .voice-flag { width: 24px; height: 24px; right: 0; bottom: 0; }
+.voice-person.tile .voice-burst { font-size: 2.4rem; }
+.voice-name { font-weight: 700; max-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.voice-screen { position: fixed; inset: 0; z-index: 95; display: flex; flex-direction: column; gap: 16px; padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom)); background: var(--bg); animation: page-in .2s var(--ease); overflow-y: auto; }
+.voice-screen-head { display: flex; align-items: center; gap: 12px; }
+.voice-screen-head strong { flex: 1; min-width: 0; font-size: 1.1rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.voice-tiles { flex: 1; display: flex; flex-wrap: wrap; align-content: center; justify-content: center; gap: 14px; min-height: 160px; }
+.voice-screen .voice-board { max-width: 700px; width: 100%; margin: 0 auto; grid-template-columns: repeat(7, 1fr); }
+.voice-screen .voice-sfx { font-size: 1.6rem; padding: 10px 2px; }
+.voice-screen .voice-sfx-name { font-size: .7rem; }
+.voice-actions.big { justify-content: center; gap: 10px; }
+.voice-actions.big .voice-act { flex: none; width: 52px; height: 48px; border-radius: 14px; }
+@media (max-width: 699px) { .voice-screen .voice-board { grid-template-columns: repeat(4, 1fr); } .voice-person.tile { min-width: 120px; } }

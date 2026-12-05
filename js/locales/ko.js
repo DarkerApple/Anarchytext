@@ -1941,4 +1941,13 @@ export default {
   "Ding": "띵",
   "Crickets": "귀뚜라미",
   "Ta-da": "짜잔",
+  "Full screen (soundboard)": "전체 화면 (사운드보드)",
+  "Exit full screen": "전체 화면 나가기",
+  "Bruh": "브러",
+  "Au yeah": "오 예",
+  "Laugh": "웃음",
+  "Boom": "쾅",
+  "Gong": "징",
+  "Splash": "첨벙",
+  "Flush": "물 내리기",
 };

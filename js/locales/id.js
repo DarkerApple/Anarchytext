@@ -1888,4 +1888,10 @@ export default {
   "Sad trombone": "Trombon sedih",
   "Crickets": "Jangkrik",
   "Ta-da": "Tada",
+  "Full screen (soundboard)": "Layar penuh (papan suara)",
+  "Exit full screen": "Keluar layar penuh",
+  "Laugh": "Tawa",
+  "Boom": "Duar",
+  "Splash": "Byur",
+  "Flush": "Siram",
 };

@@ -1941,4 +1941,13 @@ export default {
   "Ding": "チーン",
   "Crickets": "コオロギ",
   "Ta-da": "ジャジャーン",
+  "Full screen (soundboard)": "全画面（サウンドボード）",
+  "Exit full screen": "全画面を終了",
+  "Bruh": "ブラ",
+  "Au yeah": "オーイェー",
+  "Laugh": "笑い声",
+  "Boom": "ドーン",
+  "Gong": "ゴング",
+  "Splash": "バシャッ",
+  "Flush": "トイレの水",
 };

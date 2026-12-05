@@ -1902,4 +1902,10 @@ export default {
   "Sad trombone": "Trombón triste",
   "Crickets": "Grillos",
   "Ta-da": "Tachán",
+  "Full screen (soundboard)": "Pantalla completa (efectos)",
+  "Exit full screen": "Salir de pantalla completa",
+  "Laugh": "Risa",
+  "Boom": "Bum",
+  "Splash": "Chapuzón",
+  "Flush": "Cisterna",
 };

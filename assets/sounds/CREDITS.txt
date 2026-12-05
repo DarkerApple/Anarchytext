@@ -1,0 +1,7 @@
+Soundboard sounds (all CC0 / public domain, from OpenGameArt.org):
+- bruh.mp3     "Bruh Sound effect"          https://opengameart.org/content/bruh-sound-effect
+- au-yeah.mp3  "Au yeah!"                   https://opengameart.org/content/au-yeah
+- laugh.mp3    "Do you remember laughter?"  https://opengameart.org/content/do-you-remember-laughter
+- boom.mp3, boing.mp3, gong.mp3, splash.mp3, flush.mp3
+               "100 CC0 SFX"                https://opengameart.org/content/100-cc0-sfx
+Trimmed and loudness-matched. The other soundboard sounds are made in the browser (js/sounds.js).

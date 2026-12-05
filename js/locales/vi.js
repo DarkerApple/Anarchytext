@@ -1917,4 +1917,11 @@ export default {
   "Applause": "Vỗ tay",
   "Sad trombone": "Kèn buồn",
   "Crickets": "Tiếng dế",
+  "Full screen (soundboard)": "Toàn màn hình (bảng âm thanh)",
+  "Exit full screen": "Thoát toàn màn hình",
+  "Laugh": "Cười",
+  "Boom": "Bùm",
+  "Gong": "Cồng",
+  "Splash": "Tõm",
+  "Flush": "Xả nước",
 };

@@ -1941,4 +1941,13 @@ export default {
   "Ding": "叮",
   "Crickets": "蟋蟀",
   "Ta-da": "鐺鐺",
+  "Full screen (soundboard)": "全螢幕（音效板）",
+  "Exit full screen": "退出全螢幕",
+  "Bruh": "無語",
+  "Au yeah": "噢耶",
+  "Laugh": "笑聲",
+  "Boom": "轟",
+  "Gong": "鑼",
+  "Splash": "撲通",
+  "Flush": "沖水",
 };
