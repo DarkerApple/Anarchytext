@@ -1712,7 +1712,9 @@ textarea.chat-input { flex: 1; min-width: 0; resize: none; min-height: 40px; max
 .chat-count { position: absolute; right: 62px; top: -18px; font-size: .72rem; font-weight: 700; color: var(--text-2); }
 .chat-count.over { color: var(--danger); }
 .chat-btn { position: relative; }
-.chat-badge { position: absolute; top: 2px; right: 0; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px; background: var(--accent); color: var(--on-accent); font-size: .68rem; font-weight: 800; line-height: 17px; text-align: center; pointer-events: none; }
+/* Unread messages: a red bubble, like a phone's, whatever the theme's colors. */
+.chat-badge { position: absolute; top: -1px; right: -3px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 999px; background: #ff3b30; color: #fff; border: 2px solid var(--surface);
+  box-sizing: content-box; font-size: .68rem; font-weight: 800; line-height: 17px; text-align: center; pointer-events: none; animation: badge-pop .35s var(--ease-spring); }
 /* the chat page */
 .modal-body:has(> .chat-dialog) { overflow: hidden; display: flex; flex-direction: column; }
 .chat-dialog { display: flex; flex-direction: column; height: min(640px, 80vh); min-height: 0; }

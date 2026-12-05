@@ -3,6 +3,7 @@ import { initLanguage, onLangChange, getLang } from './i18n.js';
 import { init, useStore, state, me, onError, onTitleUnlocked, setTitle, flushSave, saveAppearance } from './store.js';
 import { useRoute, startRouter, navigate, route } from './router.js';
 import { applyAppearance, loadDeviceAppearance, watchSystemChanges, DEFAULT_APPEARANCE } from './themes.js';
+import { watchTyping } from './fontWarm.js';
 import { toast, openDrawer, layerDepth } from './ui.js';
 import { isTypingTarget } from './utils.js';
 import { Sidebar, BottomNav, Rail, Fab, writeThread } from './components/Layout.js';
@@ -196,6 +197,7 @@ async function boot() {
   const app = applyAppearance(loadDeviceAppearance());
   document.documentElement.dataset.cute = app.cute === false ? 'off' : 'on';
   watchSystemChanges(() => loadDeviceAppearance());
+  watchTyping();
   startRouter();
   setDrawerOpener(() => openDrawer());
   await initLanguage();

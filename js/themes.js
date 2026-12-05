@@ -1,4 +1,6 @@
 import { contrast, ensureContrast, mix, isHex } from './utils.js';
+import { getLang, onLangChange } from './i18n.js';
+import { setWarmFamilies } from './fontWarm.js';
 
 // Each theme only defines a few base colours; everything else is derived so
 // custom accents stay readable on any background.
@@ -21,15 +23,61 @@ export const THEMES = {
 
 export const ACCENT_SWATCHES = ['#3f3f46', '#ec5f93', '#ff7a6b', '#f0743f', '#f2c12e', '#8bc34a', '#1fa584', '#26b4c9', '#2f8be0', '#5b6cf0', '#7a64e4', '#b55fd6', '#8a6a55'];
 
+// Each look is a set of fonts that match: one for Latin letters (with
+// accents, Vietnamese and Cyrillic, so no letter drops into another font),
+// one for Korean, and ones for Japanese and Chinese. The page's language
+// decides which of the East Asian ones comes first.
+const GF = (spec) => `https://fonts.googleapis.com/css2?family=${spec}&display=swap`;
+const PRETENDARD = 'https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css';
+const SANS = 'system-ui, -apple-system, "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif';
+const SERIF = 'Georgia, "Times New Roman", "AppleMyungjo", serif';
+const MONO = 'ui-monospace, "SF Mono", Menlo, Consolas, monospace';
+const NOTO_SANS = { sc: ['Noto Sans SC'], tc: ['Noto Sans TC'], scCss: GF('Noto+Sans+SC:wght@400..800'), tcCss: GF('Noto+Sans+TC:wght@400..800') };
+const NOTO_SERIF = { sc: ['Noto Serif SC'], tc: ['Noto Serif TC'], scCss: GF('Noto+Serif+SC:wght@400..800'), tcCss: GF('Noto+Serif+TC:wght@400..800') };
+const HAND_ZH = { sc: ['ZCOOL KuaiLe', 'Noto Sans SC'], tc: ['LXGW WenKai TC'], scCss: GF('ZCOOL+KuaiLe'), tcCss: GF('LXGW+WenKai+TC:wght@400;700') };
+
 export const FONTS = {
-  rounded: { name: 'Rounded', sample: 'Soft & friendly', stack: '"Nunito", "Pretendard Variable", Pretendard, system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif', css: ['https://fonts.googleapis.com/css2?family=Nunito:ital,wght@0,400..900;1,400..700&display=swap', PRETENDARD()] },
-  clean: { name: 'Clean', sample: 'Crisp & neutral', stack: '"Pretendard Variable", Pretendard, system-ui, -apple-system, "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif', css: [PRETENDARD()] },
-  serif: { name: 'Bookish', sample: 'Cozy serif', stack: '"Lora", "Gowun Batang", Georgia, "Times New Roman", serif', css: ['https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=Lora:ital,wght@0,400..700;1,400..700&display=swap'], scale: 1.02 },
-  hand: { name: 'Handwritten', sample: 'Diary vibes', stack: '"Gaegu", "Pretendard Variable", system-ui, sans-serif', css: ['https://fonts.googleapis.com/css2?family=Gaegu:wght@400;700&display=swap', PRETENDARD()], scale: 1.14 },
+  rounded: { name: 'Rounded', sample: 'Soft & friendly', latin: ['Nunito'], ko: ['Pretendard Variable', 'Pretendard'], ja: ['M PLUS Rounded 1c'], ...NOTO_SANS, fallback: SANS,
+    css: { latin: GF('Nunito:ital,wght@0,400..900;1,400..700'), ko: PRETENDARD, ja: GF('M+PLUS+Rounded+1c:wght@400;500;700;800') } },
+  clean: { name: 'Clean', sample: 'Crisp & neutral', latin: ['Pretendard Variable', 'Pretendard', 'Inter'], ko: ['Pretendard Variable'], ja: ['Noto Sans JP'], ...NOTO_SANS, fallback: SANS,
+    css: { latin: GF('Inter:wght@400..800'), ko: PRETENDARD, ja: GF('Noto+Sans+JP:wght@400..800') } },
+  soft: { name: 'Gentle', sample: 'Soft & airy', latin: ['Mulish'], ko: ['Gowun Dodum'], ja: ['Zen Maru Gothic'], ...NOTO_SANS, fallback: SANS,
+    css: { latin: GF('Mulish:wght@400..900'), ko: GF('Gowun+Dodum'), ja: GF('Zen+Maru+Gothic:wght@400;500;700') } },
+  modern: { name: 'Modern', sample: 'Sharp & tidy', latin: ['IBM Plex Sans'], ko: ['IBM Plex Sans KR'], ja: ['IBM Plex Sans JP'], ...NOTO_SANS, fallback: SANS,
+    css: { latin: GF('IBM+Plex+Sans:wght@400;500;600;700'), ko: GF('IBM+Plex+Sans+KR:wght@400;500;600;700'), ja: GF('IBM+Plex+Sans+JP:wght@400;500;600;700') } },
+  serif: { name: 'Bookish', sample: 'Cozy serif', latin: ['Lora'], ko: ['Gowun Batang'], ja: ['Noto Serif JP'], ...NOTO_SERIF, fallback: SERIF, scale: 1.02,
+    css: { latin: GF('Lora:ital,wght@0,400..700;1,400..700'), ko: GF('Gowun+Batang:wght@400;700'), ja: GF('Noto+Serif+JP:wght@400..800') } },
+  classic: { name: 'Classic', sample: 'Old-school serif', latin: ['Noto Serif'], ko: ['Nanum Myeongjo'], ja: ['Noto Serif JP'], ...NOTO_SERIF, fallback: SERIF,
+    css: { latin: GF('Noto+Serif:wght@400..800'), ko: GF('Nanum+Myeongjo:wght@400;700;800'), ja: GF('Noto+Serif+JP:wght@400..800') } },
+  // Gaegu has the 2,350 everyday syllables; rarer ones come from a look-alike.
+  hand: { name: 'Handwritten', sample: 'Diary vibes', latin: ['Pangolin'], ko: ['Gaegu', 'Poor Story'], ja: ['Yomogi'], ...HAND_ZH, fallback: SANS, scale: 1.1,
+    css: { latin: GF('Pangolin'), ko: GF('Gaegu:wght@400;700') + '\n' + GF('Poor+Story'), ja: GF('Yomogi') } },
+  doodle: { name: 'Doodle', sample: 'Playful scribbles', latin: ['Patrick Hand', 'Pangolin'], ko: ['Gamja Flower'], ja: ['Hachi Maru Pop'], ...HAND_ZH, fallback: SANS, scale: 1.06,
+    css: { latin: GF('Patrick+Hand') + '\n' + GF('Pangolin'), ko: GF('Gamja+Flower'), ja: GF('Hachi+Maru+Pop') } },
+  pen: { name: 'Pen', sample: 'Quick notes', latin: ['Caveat', 'Patrick Hand'], ko: ['Nanum Pen Script'], ja: ['Klee One'], ...HAND_ZH, fallback: SANS, scale: 1.25,
+    css: { latin: GF('Caveat:wght@400..700') + '\n' + GF('Patrick+Hand'), ko: GF('Nanum+Pen+Script'), ja: GF('Klee+One:wght@400;600') } },
+  mono: { name: 'Typewriter', sample: 'Even letters', latin: ['IBM Plex Mono'], ko: ['Nanum Gothic Coding'], ja: ['M PLUS 1 Code'], ...NOTO_SANS, fallback: MONO, scale: 0.94,
+    css: { latin: GF('IBM+Plex+Mono:wght@400;500;600;700'), ko: GF('Nanum+Gothic+Coding:wght@400;700'), ja: GF('M+PLUS+1+Code:wght@400..700') } },
 };
 
-function PRETENDARD() {
-  return 'https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css';
+// The East Asian fonts in the order the page's language wants them.
+const cjkOrder = (lang) => (lang === 'ja' ? ['ja', 'ko', 'sc', 'tc'] : lang === 'zh-CN' ? ['sc', 'tc', 'ja', 'ko'] : lang === 'zh-TW' ? ['tc', 'sc', 'ja', 'ko'] : ['ko', 'ja', 'sc', 'tc']);
+export function fontStack(f, lang = getLang()) {
+  const names = [...new Set([...f.latin, ...cjkOrder(lang).flatMap((k) => f[k] || [])])];
+  return names.map((n) => `"${n}"`).join(', ') + ', ' + f.fallback;
+}
+// Stylesheets for a look: its Latin and Korean fonts always (they only download
+// the letters actually shown), plus Japanese or Chinese for those languages.
+function fontCss(f, lang) {
+  const out = [f.css.latin, f.css.ko];
+  if (lang === 'ja') out.push(f.css.ja);
+  if (lang === 'zh-CN') out.push(f.scCss, f.tcCss);
+  if (lang === 'zh-TW') out.push(f.tcCss, f.scCss);
+  return out.flatMap((x) => String(x || '').split('\n')).filter(Boolean);
+}
+// The Appearance page shows every look, so it loads their (small) Latin and Korean styles.
+export function previewFonts() {
+  for (const f of Object.values(FONTS)) fontCss(f, 'en').forEach(ensureCss);
 }
 
 export const DEFAULT_APPEARANCE = {
@@ -126,6 +174,20 @@ function ensureCss(href) {
   document.head.appendChild(l);
 }
 
+// The look's fonts, in the order the current language wants.
+let lastFont = null;
+function applyFont(a) {
+  lastFont = a;
+  const lang = getLang();
+  const font = FONTS[a.font] || FONTS.rounded;
+  fontCss(font, lang).forEach(ensureCss);
+  const root = document.documentElement;
+  root.style.setProperty('--font', fontStack(font, lang));
+  root.style.setProperty('--fs', `${(a.textSize || 15) * (font.scale || 1)}px`);
+  setWarmFamilies({ ko: font.ko.slice(0, 1), ja: lang === 'ja' ? font.ja : [] });
+}
+onLangChange(() => { if (lastFont) applyFont(lastFont); });
+
 export function applyAppearance(app, { persist = true } = {}) {
   const a = { ...DEFAULT_APPEARANCE, ...app };
   const { key, theme } = resolveTheme(a);
@@ -134,10 +196,7 @@ export function applyAppearance(app, { persist = true } = {}) {
   vars['--brand-ink'] = theme.dark ? '#18181b' : '#ffffff';
   const root = document.documentElement;
   for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v);
-  const font = FONTS[a.font] || FONTS.rounded;
-  font.css.forEach(ensureCss);
-  root.style.setProperty('--font', font.stack);
-  root.style.setProperty('--fs', `${(a.textSize || 15) * (font.scale || 1)}px`);
+  applyFont(a);
   root.dataset.scheme = theme.dark ? 'dark' : 'light';
   root.dataset.theme = key;
   root.dataset.radius = a.radius;

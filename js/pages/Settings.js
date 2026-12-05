@@ -9,7 +9,7 @@ import {
   validateHandle, storage, flushSave, REMOTE,
 } from '../store.js';
 import { useRoute } from '../router.js';
-import { THEMES, FONTS, ACCENT_SWATCHES, applyAppearance, loadDeviceAppearance, themeVars, DEFAULT_APPEARANCE } from '../themes.js';
+import { THEMES, FONTS, ACCENT_SWATCHES, applyAppearance, loadDeviceAppearance, themeVars, DEFAULT_APPEARANCE, fontStack, previewFonts } from '../themes.js';
 import { toast, errorToast, confirmDialog } from '../ui.js';
 import { downloadText, compact } from '../utils.js';
 import { useTitle } from './util.js';
@@ -138,6 +138,7 @@ const keepAuto = (app, pickedDark) => app.mode === 'system' && systemDark() === 
 
 function AppearanceSettings() {
   const [app, setApp] = useState(loadDeviceAppearance);
+  useEffect(() => { previewFonts(); }, []);
   const set = (patch) => {
     const next = applyAppearance({ ...app, ...patch, customized: true });
     setApp(next);
@@ -174,7 +175,7 @@ function AppearanceSettings() {
     </section>
     <section class="card pad">
       <h2 class="card-title">Font</h2>
-      <div class="font-grid">${Object.entries(FONTS).map(([id, f]) => html`<button type="button" class=${cx('font-card', app.font === id && 'on')} onClick=${() => set({ font: id })} style=${{ fontFamily: f.stack }}>
+      <div class="font-grid">${Object.entries(FONTS).map(([id, f]) => html`<button type="button" class=${cx('font-card', app.font === id && 'on')} onClick=${() => set({ font: id })} style=${{ fontFamily: fontStack(f), fontSize: (f.scale || 1) + 'em' }}>
         <span class="font-aa">Aa 가</span><span class="font-name">${f.name}</span><span class="muted small-text">${f.sample}</span></button>`)}</div>
       <div class="toggle-row">
         <span class="toggle-text"><span class="toggle-label">Text size</span><span class="toggle-desc">${app.textSize}px</span></span>
